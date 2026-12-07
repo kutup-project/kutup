@@ -241,7 +241,7 @@ These are observations to gather, not fixes. The Phase 6 lock plumbing remains t
 
 ## Sources
 
-### CryptPad source (clone at `/home/aa/_e/development/cryptpad`)
+### CryptPad source (clone at `cryptpad`)
 - `lib/historyKeeper.js:13-140, 142, 38-43, 106` — Netflux server hooks
 - `lib/hk-util.js:38, 39, 43, 537, 577, 631-763, 1015-1020, 1109` — message types, ACK, history streaming
 - `www/components/chainpad/chainpad.dist.js` — hash-chain consensus
@@ -250,7 +250,7 @@ These are observations to gather, not fixes. The Phase 6 lock plumbing remains t
 - `www/common/onlyoffice/inner.js:71, 91-206, 951-1016, 1028-1064, 1080-1142, 1108-1141, 1166-1177, 1179-1184, 1187-1249, 1251-1338, 1340-1443, 1538, 1562-1572, 1596-1652, 1613, 2002-2024, 2342, 2631-2637` — OnlyOffice integration
 - `www/common/sframe-common-outer.js:427` — key derivation from URL hash
 
-### kutup source (clone at `/home/aa/_e/development/kutup`)
+### kutup source (clone at `kutup`)
 - `backend/services/envelope/envelope.go:10-63` — wire format
 - `backend/services/envelope/sign.go` — Ed25519 verify
 - `backend/handlers/collab.go:300-340, 351-385` — frame validation + persist

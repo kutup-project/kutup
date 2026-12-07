@@ -13,7 +13,7 @@ current architecture and asset delivery are documented in
 
 Single-user editing works. Two-tab editing doesn't. Symptom from the last session: OnlyOffice v9's spreadsheet emits **only empty `saveChanges` heartbeats** over our `connectMockServer` config — cell commits never reach our `fromOO` handler with non-empty `changes`. WS relay is correct; envelope codec is correct; the gate is somewhere inside OnlyOffice's editor that decides "should I emit content right now."
 
-We don't have to guess the gate. CryptPad ships a working integration against the same OnlyOffice fork, with a clone of its source at `/home/aa/_e/development/cryptpad/`. The plan is **diff-driven** — make ours behaviour-equivalent to CryptPad's at the postMessage layer until saveChanges starts carrying content.
+We don't have to guess the gate. CryptPad ships a working integration against the same OnlyOffice fork, with a clone of its source at `cryptpad/`. The plan is **diff-driven** — make ours behaviour-equivalent to CryptPad's at the postMessage layer until saveChanges starts carrying content.
 
 ---
 
@@ -29,7 +29,7 @@ We'll need a known-good baseline: clone the CryptPad project's saveChanges trace
 
 ### Step 2 — Diff against CryptPad's `inner.js`
 
-Reference (full local clone): `/home/aa/_e/development/cryptpad/www/common/onlyoffice/inner.js` (~3400 LOC). Suspect lines from §11 of the parent spec:
+Reference (full local clone): `cryptpad/www/common/onlyoffice/inner.js` (~3400 LOC). Suspect lines from §11 of the parent spec:
 
 - `handleAuth` (line ~1187) — auth response shape, required fields.
 - `getInitialChanges` (line ~1164) — initial state expected by editor.

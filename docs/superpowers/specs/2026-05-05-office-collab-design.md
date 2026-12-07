@@ -338,7 +338,7 @@ These are bounded follow-ups, not protocol gaps:
 
 ### Reference for any deeper diff work
 
-CryptPad source clone available locally at `/home/aa/_e/development/cryptpad/`. Canonical reference lines from `www/common/onlyoffice/inner.js`:
+CryptPad source clone available locally at `cryptpad/`. Canonical reference lines from `www/common/onlyoffice/inner.js`:
 - `parseChanges` (1340) — JSON-parse + wrap pattern (the Phase 5a fix mirrored this).
 - `handleChanges` (1357) — outbound emit + cpIndex bookkeeping.
 - `fromOOHandler` (1538) — switch over OO's emitted message types.

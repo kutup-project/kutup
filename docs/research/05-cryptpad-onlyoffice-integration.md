@@ -1,7 +1,7 @@
 # Research: How CryptPad Integrates OnlyOffice for E2EE Office-Doc Collaboration
 
 **Captured:** 2026-05-04
-**Source:** Code-grounded analysis of `/home/aa/_e/development/cryptpad`. Targets the exact pattern kutup needs to replicate.
+**Source:** Code-grounded analysis of `cryptpad`. Targets the exact pattern kutup needs to replicate.
 **Reading order:** This file is the deepest research artifact. Read `04-office-collab-engines.md` first for the high-level decision rationale.
 
 ---

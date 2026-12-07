@@ -9,7 +9,7 @@ result and a rough duration, so it can be run without guesswork. Every step
 says what "pass" means. A failure is recorded in §9 and fixed on the tree,
 and the steps it touches run again; nothing is waved through.
 
-Durations are rough, from earlier runs on agentic01 (50 cores, Docker on
+Durations are rough, from earlier runs on a 50-core host (Docker on
 tmpfs). Lane N means `source ../move-to-vm/lanes/laneN.sh` first, from the
 worktree root (one lane per session: 1 main, 2 second, 3 third).
 
