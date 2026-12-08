@@ -59,7 +59,7 @@ no table. Both are cheapest before the wipe.
 | Background read of older photos' details | (on upload only) | ✅ `library/catchUp.ts` fills date, place, hash, thumbnails for files uploaded elsewhere |
 | Resumable uploads after a reload | upload progress UI | ✅ Drive's tus uploads, `InterruptedUploads` |
 | Google Takeout import (sidecar JSON dates, places) | `TakeoutOptions.tsx`, `gallery/services/upload/metadata-json.ts` | ✅ `upload/takeout.ts`: the `.json` sidecars chosen with the photos (or in an uploaded folder) are read on the device, matched by Takeout's naming (clipped names, moved "(n)", "-edited", `.supplemental-metadata`), and their time and place win over EXIF, the description becoming the caption, as Ente; the time is filed as `exif` (the camera's, as Google records it); sidecars are not uploaded |
-| Download one, a selection, an album as ZIP | `apps/photos/src/services/save.ts`, `gallery/services/save-core.ts` | 🟡 one or a selection as ZIP; large ZIPs need Chrome or Edge (File System Access); no "download album" button; live photos not split |
+| Download one, a selection, an album as ZIP | `apps/photos/src/services/save.ts`, `gallery/services/save-core.ts` | 🟡 one, a selection or an album (its menu's "Download album", named after it) as ZIP; large ZIPs need Chrome or Edge (File System Access); live photos not split |
 | Export to a folder, continuous | `desktop/src/main/services/fs.ts`, `apps/photos/src/services/export.ts` | 🟡 `kutup download` / `kutup sync` of the upload folder (no album structure, no metadata sidecars) |
 | Watch folders | `desktop/src/main/services/watch.ts` | 🟡 `kutup sync --watch` into the upload folder; the CLI writes no media details (Photos fills them later, `catchUp.ts`) |
 
@@ -124,7 +124,7 @@ no table. Both are cheapest before the wipe.
 | Feature | Ente (Proton) | Kutup |
 |---|---|---|
 | Restore, delete forever | `new/photos/services/trash.ts`, `SelectedFileOptions.tsx` | ✅ photos-only view of Drive's trash (`trash/TrashPage.tsx`) |
-| Empty trash | `CollectionHeader.tsx` | 🟡 in Drive's trash (linked); not in Photos |
+| Empty trash | `CollectionHeader.tsx` | ✅ "Empty trash" on Photos' trash deletes its photos and videos forever (Drive's other files stay in Drive's trash) |
 | Auto-delete after 30 days, shown per item | `deleteBy` per item | 🟡 the server's trash sweeper (`jobs.rs`, `trash_retention_days` from the environment); not an admin setting, and no "deleted in N days" on items |
 
 ## Settings
