@@ -55,7 +55,8 @@ export function TrashPage() {
   const restore = useRestore(restoreName.ask)
   const purge = usePurge()
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
-  const [confirming, setConfirming] = useState(false)
+  // What "delete forever" is asked for: the selection, or every photo here (Ente's "Empty trash").
+  const [confirming, setConfirming] = useState<'selection' | 'all' | null>(null)
   const photos = useMemo(
     () =>
       (trash.data ?? []).filter(
@@ -64,11 +65,12 @@ export function TrashPage() {
     [trash.data],
   )
   const chosen = photos.filter((p) => selected.has(p.id))
+  const targets = confirming === 'all' ? photos : chosen
 
-  async function each(run: (entry: TrashedPhoto) => Promise<void>, done: string, failed: string) {
+  async function each(entries: readonly TrashedPhoto[], run: (entry: TrashedPhoto) => Promise<void>, done: string, failed: string) {
     let failures = 0
     let left = 0
-    for (const entry of chosen) {
+    for (const entry of entries) {
       try {
         await run(entry)
       } catch (error) {
@@ -79,14 +81,24 @@ export function TrashPage() {
     }
     setSelected(new Set())
     if (failures) toast.error(t(failed, { count: failures }))
-    else if (chosen.length > left) toast.success(t(done, { count: chosen.length - left }))
+    else if (entries.length > left) toast.success(t(done, { count: entries.length - left }))
   }
 
   if (trash.isPending) return <GridSkeleton label={t('trash.loading')} />
   return (
     <PageBody className="px-4 py-6 md:px-8 md:py-8">
       {restoreName.dialog}
-      <PageHeader title={t('trash.title')} description={t('trash.description')} />
+      <PageHeader
+        title={t('trash.title')}
+        description={t('trash.description')}
+        actions={
+          photos.length > 0 ? (
+            <Button variant="outline" size="sm" onClick={() => setConfirming('all')} data-testid="trash-empty">
+              <Trash2 /> {t('trash.empty')}
+            </Button>
+          ) : undefined
+        }
+      />
       {trash.isError ? (
         <Alert variant="error" title={t('trash.failed')}>
           {t('timeline.failedDescription')}
@@ -102,11 +114,11 @@ export function TrashPage() {
             variant="outline"
             size="sm"
             disabled={restore.isPending}
-            onClick={() => void each((entry) => restore.mutateAsync(entry), 'trash.restored', 'trash.restoreFailed')}
+            onClick={() => void each(chosen, (entry) => restore.mutateAsync(entry), 'trash.restored', 'trash.restoreFailed')}
           >
             <RotateCcw /> {t('trash.restore')}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>
+          <Button variant="outline" size="sm" onClick={() => setConfirming('selection')}>
             <Trash2 /> <span className="hidden sm:inline">{t('trash.deleteForever')}</span>
           </Button>
         </div>
@@ -141,16 +153,18 @@ export function TrashPage() {
         </div>
       )}
       <ConfirmDestructive
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={t('trash.deleteTitle', { count: chosen.length })}
-        description={t('trash.deleteDescription', { count: chosen.length })}
+        open={confirming !== null}
+        onOpenChange={(open) => !open && setConfirming(null)}
+        title={confirming === 'all' ? t('trash.emptyConfirmTitle') : t('trash.deleteTitle', { count: targets.length })}
+        description={
+          confirming === 'all' ? t('trash.emptyConfirmDescription', { count: targets.length }) : t('trash.deleteDescription', { count: targets.length })
+        }
         warning={t('trash.deleteWarning')}
-        submit={t('trash.deleteForever')}
+        submit={confirming === 'all' ? t('trash.empty') : t('trash.deleteForever')}
         pending={purge.isPending}
-        errorFallback={t('trash.deleteFailed', { count: chosen.length })}
+        errorFallback={t('trash.deleteFailed', { count: targets.length })}
         onConfirm={() => {
-          void each((entry) => purge.mutateAsync(entry.id), 'trash.deleted', 'trash.deleteFailed').then(() => setConfirming(false))
+          void each(targets, (entry) => purge.mutateAsync(entry.id), 'trash.deleted', 'trash.deleteFailed').then(() => setConfirming(null))
         }}
       />
     </PageBody>

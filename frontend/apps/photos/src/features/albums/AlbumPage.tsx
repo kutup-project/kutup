@@ -1,4 +1,4 @@
-import { ArrowDownUp, LogOut, MoreVertical, Pencil, Share2, Trash2, Upload } from 'lucide-react'
+import { ArrowDownUp, Download, LogOut, MoreVertical, Pencil, Share2, Trash2, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -21,6 +21,7 @@ import { GridSkeleton } from '@kutup/ui/components/skeleton'
 import { EmptyState } from '@kutup/ui/components/states'
 import { useLibraryContext } from '../library/libraryContext'
 import { PhotoGrid } from '../timeline/PhotoGrid'
+import { saveZipWithProgress } from '../timeline/downloads'
 import { NameAlbumDialog } from './NameAlbumDialog'
 import { ShareAlbumDialog } from './ShareAlbumDialog'
 import {
@@ -58,6 +59,7 @@ export function AlbumPage() {
   const [deleting, setDeleting] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  const [downloading, setDownloading] = useState(false)
   // Upload into this album (Ente's): into the library, then here once the
   // library lists them all (those it had already go in too).
   const picker = useRef<HTMLInputElement>(null)
@@ -165,6 +167,17 @@ export function AlbumPage() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {/* Ente's "Download album": what this page shows, as one ZIP named after the album. */}
+              <DropdownMenuItem
+                disabled={downloading || shown.length === 0}
+                data-testid="album-download"
+                onSelect={() => {
+                  setDownloading(true)
+                  void saveZipWithProgress(shown, album.name, t).finally(() => setDownloading(false))
+                }}
+              >
+                <Download /> {t('albums.download')}
+              </DropdownMenuItem>
               {album.owned ? (
                 <>
                   <DropdownMenuItem onSelect={() => setSharing(true)}>

@@ -13,7 +13,7 @@ import { useLibraryContext } from '../library/libraryContext'
 import { notYours, useSaveToLibrary } from '../library/saveToLibrary'
 import type { MarkKind } from '../library/marks'
 import { filesOf, type Photo } from '../library/library'
-import { downloadPhoto, downloadPhotosZip, FsaRequiredError } from './downloads'
+import { downloadPhoto, FsaRequiredError, saveZipWithProgress } from './downloads'
 import { mayTrash } from './mayTrash'
 import { mayWrite } from '../library/catchUp'
 import { FixDetailsDialog } from '../viewer/FixDetailsDialog'
@@ -89,18 +89,7 @@ export function useSelectionActions(photos: Photo[], album: Album | undefined, o
     setDownloading(true)
     try {
       if (only) await downloadPhoto(only)
-      else {
-        const id = toast.loading(t('selection.zipping', { done: 0, count: photos.length }))
-        try {
-          await downloadPhotosZip(photos.flatMap(filesOf), t('selection.archiveName'), (done, total) =>
-            toast.loading(t('selection.zipping', { done, count: total }), { id }),
-          )
-          toast.dismiss(id)
-        } catch (error) {
-          toast.dismiss(id)
-          throw error
-        }
-      }
+      else await saveZipWithProgress(photos, t('selection.archiveName'), t)
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return
       toast.error(error instanceof FsaRequiredError ? t('selection.tooLargeForBrowser') : t('selection.downloadFailed'))

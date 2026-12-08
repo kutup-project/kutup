@@ -183,6 +183,19 @@ test('photos uploaded from an album land in it', async ({ browser }) => {
   for (const name of ['trip-1.png', 'trip-2.png']) {
     await expect(page.getByRole('button', { name: new RegExp(`^${name.replace('.', '\\.')},`) })).toBeVisible({ timeout: 60_000 })
   }
+
+  // Ente's "Download album": the album as one ZIP named after it, both photos
+  // in it. Without a save picker the browser saves the small ZIP itself.
+  await page.evaluate(() => {
+    delete (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker
+  })
+  await page.getByRole('button', { name: 'Album actions' }).click()
+  const [zip] = await Promise.all([page.waitForEvent('download'), page.getByTestId('album-download').click()])
+  expect(zip.suggestedFilename()).toBe('Trip.zip')
+  const bytes = await (await zip.createReadStream()).toArray()
+  const body = Buffer.concat(bytes).toString('latin1')
+  expect(body).toContain('trip-1.png')
+  expect(body).toContain('trip-2.png')
   await context.close()
 })
 
@@ -429,6 +442,17 @@ test('large files are listed biggest first and moved to the trash', async ({ bro
   await expect(page.getByText(/^1 file moved to the trash/)).toBeVisible({ timeout: 60_000 })
   await expect(items).toHaveCount(1, { timeout: 60_000 })
   await expect(items.first()).toHaveAttribute('data-name', 'small.png')
+
+  // Ente's "Empty trash": every photo in Photos' trash deleted forever.
+  await page.goto(appUrl('photos', '/trash'))
+  await expect(page.getByRole('checkbox', { name: /^Select big\.png,/ })).toBeVisible({ timeout: 60_000 })
+  await page.getByTestId('trash-empty').click()
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm).toContainText('Empty the trash?')
+  await confirm.getByRole('button', { name: 'Empty trash' }).click()
+  await expect(page.getByText('No photos in the trash')).toBeVisible({ timeout: 60_000 })
+  await page.reload()
+  await expect(page.getByText('No photos in the trash')).toBeVisible({ timeout: 60_000 })
   await context.close()
 })
 
