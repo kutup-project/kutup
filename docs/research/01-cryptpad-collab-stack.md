@@ -1,7 +1,7 @@
 # Research: CryptPad's Collaborative Editing Stack (text / markdown / code path)
 
 **Captured:** 2026-05-04
-**Source:** Code-grounded analysis of `/home/aa/_e/development/cryptpad`, supplemented by CryptPad's published architecture docs.
+**Source:** Code-grounded analysis of `cryptpad`, supplemented by CryptPad's published architecture docs.
 **Scope:** Only the text-shaped editing path (Pad, Code, Markdown). Office docs (Sheet/Presentation) and Whiteboard are covered in a separate research file.
 
 ---

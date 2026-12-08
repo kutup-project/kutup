@@ -26,7 +26,7 @@ code-grounded against a local libsignal checkout at **v0.97.2** (2026).
 > **device-list authenticity** (a signed per-account device manifest / cross-signing) is a
 > v1 wire-contract requirement, not deferred research — server-assigned device lists
 > otherwise reproduce the malicious-homeserver break that defeated Matrix/Megolm.
-**Scope:** A WhatsApp/Signal-class chat feature for kutup — 1:1 + group text, media, voice/video — federated between kutup instances (like Matrix), E2EE with the Signal protocol as the reference (libsignal checkout studied at `~/_e/development/libsignal`), with algorithm agility (post-quantum negotiable at the protocol level), media stored in the user's existing E2EE drive, and **clients + servers needing only port 443**. Working name: **ileti** (`ileti.kutup.dev` for the chat UI, `depo.kutup.dev` for the drive UI — same backend, same port).
+**Scope:** A WhatsApp/Signal-class chat feature for kutup — 1:1 + group text, media, voice/video — federated between kutup instances (like Matrix), E2EE with the Signal protocol as the reference (a libsignal checkout was studied), with algorithm agility (post-quantum negotiable at the protocol level), media stored in the user's existing E2EE drive, and **clients + servers needing only port 443**. Working name: **ileti** (`ileti.kutup.dev` for the chat UI, `depo.kutup.dev` for the drive UI — same backend, same port).
 
 Priorities set by the user: **#1 security, #2 stability. No quick hacks; enterprise-grade.**
 

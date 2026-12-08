@@ -4,7 +4,7 @@ Status: draft for approval by the main and third sessions (2026-10-15), before t
 wipe release.
 - Companion: the third session's client note (Chat on Signal's ACI model).
 - Source: the identifier audit of 2026-10-15
-  (`/home/aa/.cache/kutup-pool/identifier-audit-2026-10-15.md`).
+  (`~/.cache/kutup-pool/identifier-audit-2026-10-15.md`).
 
 ## The rule
 

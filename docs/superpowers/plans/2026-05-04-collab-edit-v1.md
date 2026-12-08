@@ -171,7 +171,7 @@ DROP TABLE user_devices;
 - [ ] **Step 3: Verify migration applies cleanly**
 
 ```bash
-cd /home/aa/_e/development/kutup/backend
+cd backend
 go build ./... && go vet ./...
 # Start the stack briefly to apply the migration:
 cd ..
@@ -279,7 +279,7 @@ Apply the identical edit to `docker-compose-volume.yml`.
 - [ ] **Step 5: Validate compose**
 
 ```bash
-cd /home/aa/_e/development/kutup
+cd "$(git rev-parse --show-toplevel)"
 chmod +x seaweedfs-init.sh
 POSTGRES_PASSWORD=x JWT_SECRET=$(printf 'x%.0s' {1..40}) S3_SECRET_KEY=x \
   docker compose -f docker-compose.yml config > /dev/null && echo OK
@@ -291,7 +291,7 @@ Expected: `OK` twice.
 - [ ] **Step 6: End-to-end smoke check**
 
 ```bash
-cd /home/aa/_e/development/kutup
+cd "$(git rev-parse --show-toplevel)"
 docker compose down -v
 docker compose up -d --build
 sleep 20
@@ -391,7 +391,7 @@ func TestUnpackBadCiphertextLen(t *testing.T) {
 - [ ] **Step 2: Run, expect FAIL**
 
 ```bash
-cd /home/aa/_e/development/kutup/backend
+cd backend
 go test ./services/envelope/... 2>&1 | head -10
 ```
 Expected: build error (`undefined: Frame`).
@@ -501,7 +501,7 @@ func SignatureBody(bs []byte) []byte {
 - [ ] **Step 4: Run tests, expect PASS**
 
 ```bash
-cd /home/aa/_e/development/kutup/backend
+cd backend
 go test ./services/envelope/... -v
 ```
 Expected: 3 PASS.
@@ -632,7 +632,7 @@ git commit -m "feat(envelope): Ed25519 sign/verify for collab frames"
 - [ ] **Step 1: Add Vitest as a devDependency**
 
 ```bash
-cd /home/aa/_e/development/kutup/frontend
+cd frontend
 pnpm add -D vitest
 ```
 
@@ -700,7 +700,7 @@ describe('envelope', () => {
 - [ ] **Step 4: Run, expect FAIL**
 
 ```bash
-cd /home/aa/_e/development/kutup/frontend && pnpm test envelope 2>&1 | tail -15
+cd frontend && pnpm test envelope 2>&1 | tail -15
 ```
 Expected: cannot find module './envelope'.
 
@@ -824,7 +824,7 @@ git commit -m "feat(frontend): TS envelope module mirroring Go layout + Vitest s
 
 Run a tiny Go helper (one-shot script):
 ```bash
-cd /home/aa/_e/development/kutup/backend
+cd backend
 mkdir -p services/envelope/testdata
 cat > /tmp/genvec.go <<'GO'
 package main
@@ -893,7 +893,7 @@ it('decodes the canonical vector_v1.bin', () => {
 - [ ] **Step 4: Run both**
 
 ```bash
-cd /home/aa/_e/development/kutup/backend && go test ./services/envelope/... -v && cd ../frontend && pnpm test envelope
+cd backend && go test ./services/envelope/... -v && cd ../frontend && pnpm test envelope
 ```
 Expected: all pass.
 
@@ -1107,7 +1107,7 @@ devices.Delete("/:id", devicesH.Revoke)
 - [ ] **Step 4: Build, vet, run smoke test**
 
 ```bash
-cd /home/aa/_e/development/kutup/backend && go build ./... && go vet ./...
+cd backend && go build ./... && go vet ./...
 cd .. && docker compose up -d --build backend
 sleep 5
 # Login and grab a token (assumes admin login flow works):
@@ -1161,7 +1161,7 @@ describe('devices', () => {
 - [ ] **Step 2: Run, expect FAIL**
 
 ```bash
-cd /home/aa/_e/development/kutup/frontend && pnpm test devices 2>&1 | tail -5
+cd frontend && pnpm test devices 2>&1 | tail -5
 ```
 Expected: cannot find module.
 
@@ -1320,7 +1320,7 @@ Add to the persisted set in `frontend/src/store/index.ts` (the load + subscribe 
 - [ ] **Step 3: Build + type-check**
 
 ```bash
-cd /home/aa/_e/development/kutup/frontend && pnpm tsc --noEmit
+cd frontend && pnpm tsc --noEmit
 ```
 
 - [ ] **Step 4: Commit**
@@ -1343,7 +1343,7 @@ git commit -m "feat(frontend): device REST helpers + currentDeviceId in auth sta
 - [ ] **Step 1: Add dependency**
 
 ```bash
-cd /home/aa/_e/development/kutup/backend
+cd backend
 go get github.com/gofiber/contrib/websocket
 go mod tidy
 ```
@@ -1398,7 +1398,7 @@ func (h *CollabHandler) PreUpgrade() fiber.Handler {
 - [ ] **Step 3: Build**
 
 ```bash
-cd /home/aa/_e/development/kutup/backend && go build ./... && go vet ./...
+cd backend && go build ./... && go vet ./...
 ```
 
 - [ ] **Step 4: Commit**
@@ -2042,7 +2042,7 @@ api.Get("/files/:fileId/collab/ws",
 - [ ] **Step 4: Build + validate compose**
 
 ```bash
-cd /home/aa/_e/development/kutup/backend && go build ./... && go vet ./...
+cd backend && go build ./... && go vet ./...
 ```
 
 - [ ] **Step 5: Commit**
@@ -2571,7 +2571,7 @@ export class CollabTransport {
 - [ ] **Step 3: Run tests**
 
 ```bash
-cd /home/aa/_e/development/kutup/frontend && pnpm test transport
+cd frontend && pnpm test transport
 ```
 
 - [ ] **Step 4: Commit**
@@ -2592,7 +2592,7 @@ git commit -m "feat(frontend): WebSocket collab transport + reconnect"
 - [ ] **Step 1: Install deps**
 
 ```bash
-cd /home/aa/_e/development/kutup/frontend
+cd frontend
 pnpm add yjs y-codemirror.next y-protocols \
          codemirror @codemirror/state @codemirror/view \
          @codemirror/lang-markdown @codemirror/lang-javascript \
@@ -3093,7 +3093,7 @@ api.Post("/files/:fileId/snapshot-blob", authMW.Required(), fvH.UploadSnapshotBl
 - [ ] **Step 3: Build + commit**
 
 ```bash
-cd /home/aa/_e/development/kutup/backend && go build ./... && go vet ./...
+cd backend && go build ./... && go vet ./...
 cd ../frontend && pnpm tsc --noEmit
 git add backend/handlers/file_versions.go backend/services/storage.go backend/main.go frontend/src/collab/snapshot.ts
 git commit -m "feat(snapshot): client trigger + S3 versioned PUT + announce"

@@ -121,7 +121,7 @@ identical failures. Most likely missing piece:
 
 ## Session 2 (2026-05-07 PM) — deeper attempts, still blocked
 
-User pointed at `/home/aa/_e/development/cryptpad-documentation` (mostly
+User pointed at `cryptpad-documentation` (mostly
 admin/user-facing — not protocol-level help) so dug back into the
 cryptpad source proper. Made several successive alignments and tested
 each. **All ultimately reverted.**
