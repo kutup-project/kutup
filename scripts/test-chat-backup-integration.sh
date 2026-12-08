@@ -240,8 +240,7 @@ for test in sessions_live thumbnails_live versions_live albums_live; do
 done
 # Live tests no gate ran before 2026-12-08: Drive blocks, commits, integrity,
 # listing, file shares, link passwords and expiry, share revocation, identity,
-# contacts, calendar invitations and security keys. (fresh_pre_v1_migrations_live
-# needs its own empty database, KUTUP_TEST_DB, and stays out.)
+# contacts, calendar invitations and security keys.
 for test in drive_blocks_live drive_commit_live drive_integrity_live drive_listing_live \
   file_shares_live link_password_live share_revocation_live identity_live \
   contacts_live calendar_invitations_live security_keys_live; do
@@ -250,6 +249,14 @@ for test in drive_blocks_live drive_commit_live drive_integrity_live drive_listi
     KUTUP_LIVE_DATABASE_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@127.0.0.1:$db_port/$POSTGRES_DB" \
     cargo test -p kutup-server --test "$test" -- --nocapture --test-threads 1
 done
+# Every migration from nothing builds the v1 schema (fresh_pre_v1_migrations_live):
+# its own empty database beside the gate's, dropped after.
+compose exec -T postgres psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  -v ON_ERROR_STOP=1 -c 'DROP DATABASE IF EXISTS kutup_fresh_migrations' -c 'CREATE DATABASE kutup_fresh_migrations' >/dev/null
+KUTUP_TEST_DB="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@127.0.0.1:$db_port/kutup_fresh_migrations" \
+  cargo test -p kutup-server --test fresh_pre_v1_migrations_live -- --nocapture
+compose exec -T postgres psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  -v ON_ERROR_STOP=1 -c 'DROP DATABASE kutup_fresh_migrations' >/dev/null
 # The account head chain (docs/plans/rollback-protection.md): every listed
 # write carries the next head; two first heads at once; a wipe starts again.
 KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
