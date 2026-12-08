@@ -377,6 +377,29 @@ for check in verify-cli verify-pass-sync verify-pass-ssh verify-mk-rotation; do
   KUTUP_SERVER="http://127.0.0.1:$port" "$root_dir/scripts/$check.sh"
 done
 
+# Live tests no gate ran before 2026-12-08: Drive blocks, commits, integrity,
+# listing, file shares, link passwords and expiry, share revocation, identity,
+# contacts, calendar invitations and security keys. After the purge checks
+# above, which expect no account's bytes left.
+for test in drive_blocks_live drive_commit_live drive_integrity_live drive_listing_live \
+  file_shares_live link_password_live share_revocation_live identity_live \
+  contacts_live calendar_invitations_live security_keys_live; do
+  # The Drive origin this server's links live on (a reported link must name it).
+  KUTUP_DRIVE_URL="https://drive.$KUTUP_BASE_DOMAIN" \
+    KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
+    KUTUP_LIVE_ADMIN="$test_admin_username:$test_admin_password" \
+    KUTUP_LIVE_DATABASE_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@127.0.0.1:$db_port/$POSTGRES_DB" \
+    cargo test -p kutup-server --test "$test" -- --nocapture --test-threads 1
+done
+# Every migration from nothing builds the v1 schema (fresh_pre_v1_migrations_live):
+# its own empty database beside the gate's, dropped after.
+compose exec -T postgres psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  -v ON_ERROR_STOP=1 -c 'DROP DATABASE IF EXISTS kutup_fresh_migrations' -c 'CREATE DATABASE kutup_fresh_migrations' >/dev/null
+KUTUP_TEST_DB="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@127.0.0.1:$db_port/kutup_fresh_migrations" \
+  cargo test -p kutup-server --test fresh_pre_v1_migrations_live -- --nocapture
+compose exec -T postgres psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  -v ON_ERROR_STOP=1 -c 'DROP DATABASE kutup_fresh_migrations' >/dev/null
+
 # A reset server (docs/plans/api-surface.md §5): another instance id makes
 # the CLI drop what its profile keeps for the server and ask for a new
 # sign-in (exit 3); the profile is then signed out. Last, since it restarts

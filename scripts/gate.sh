@@ -54,6 +54,8 @@ static() {
   step "Crypto lint exceptions (docs/plans/crypto-primitives.md)"
   python3 scripts/check-crypto-exceptions.py
   python3 scripts/check-browser-fold.py
+  step "Every live test in a gate (docs/contributing.md)"
+  scripts/check-live-tests.sh
   step "Labels in the registry (docs/plans/w6-key-hierarchy.md §3)"
   scripts/check-labels.sh
   step "API names (docs/plans/api-surface.md §8)"

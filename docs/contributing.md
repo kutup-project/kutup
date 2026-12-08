@@ -197,6 +197,16 @@ KUTUP_SERVER=… ./scripts/verify-pass-ssh.sh     # the kutup SSH agent against 
 pnpm -C frontend run test:pass-wasm             # Kutup Pass WASM: edits, saves, merges (after build:wasm)
 ```
 
+The live tests (`crates/kutup-server/tests/*_live.rs` and the `live_` unit
+tests) return at once without `KUTUP_LIVE_SERVER` (or `KUTUP_TEST_DB`), so a
+plain `cargo test` passes them without running anything. Each one runs only
+where a gate script names it, mostly `test-chat-backup-integration.sh`. A new
+live test goes into a gate in the same change. On 2026-12-08, twelve were
+found in no gate. Four of them had broken unnoticed since the block format
+and the W7 table renames (a helper that sealed a bad revision id, a rotate
+sealed at a stale metadata revision, a report link on the wrong origin, old
+table names). All twelve now run in the backup gate.
+
 The frontend image checks the nginx sites `frontend/docker/40-kutup-hosts.sh`
 writes, report-only and enforced, with `nginx -t` when it is built. To check
 them without building it, write them and test them in the image's nginx

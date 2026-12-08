@@ -50,6 +50,13 @@ fn form_upload(
     revision: &str,
     bytes: Vec<u8>,
 ) -> Response {
+    // A revision id that is no UUID (the server must refuse it) can't be
+    // sealed into a content record: that record names a fresh one instead.
+    let sealed_for = if uuid::Uuid::parse_str(revision).is_ok() {
+        revision.to_owned()
+    } else {
+        uuid()
+    };
     let form = multipart::Form::new()
         .text("fileId", file.id.clone())
         .text("collectionId", folder.id.clone())
@@ -60,7 +67,7 @@ fn form_upload(
         .text("metadataRevision", "1")
         .text(
             "revisionContentEnvelope",
-            revision_content_at(file, revision),
+            revision_content_at(file, &sealed_for),
         )
         .part("file", multipart::Part::bytes(bytes).file_name("encrypted"));
     bearer(c.post(format!("{base}/api/v1/drive/files")), &user.token)
