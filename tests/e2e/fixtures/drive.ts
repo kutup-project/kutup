@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Page, type Response } from '@playwright/test'
 import { appOrigin, appUrl } from './apps'
 
 /** Drive's primary navigation: My files, Shared, Trash, … */
@@ -63,14 +63,51 @@ export async function createFolder(page: Page, name: string) {
   await expect(item(page, name)).toBeVisible({ timeout: 30_000 })
 }
 
-/** Renames through the item's menu and waits for the new name. */
+/**
+ * Renames through the item's menu and waits for the new name. When the new
+ * name never shows, it says what happened, in counts and statuses only (no
+ * names: the sanitized CI reporter passes `DRIVE DIAGNOSTIC` lines): the
+ * spec line that called it, the rename request's status, the listings
+ * fetched after it, and whether the list shows the new name, the old one,
+ * or a row it could not open ("Encrypted item"). Spec 50 failed here on CI
+ * only (docs/roadmap.md).
+ */
 export async function renameItem(page: Page, name: string, to: string) {
-  await itemAction(page, name, 'Rename')
-  const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Name').fill(to)
-  await dialog.getByRole('button', { name: 'Rename', exact: true }).click()
-  await expect(dialog).toBeHidden({ timeout: 15_000 })
-  await expect(item(page, to)).toBeVisible({ timeout: 30_000 })
+  const at = /specs\/([\w-]+\.spec\.ts):(\d+)/.exec(new Error().stack ?? '')
+  const writes: string[] = []
+  const listings: string[] = []
+  let renamed = false
+  const seen = (response: Response) => {
+    const method = response.request().method()
+    const path = new URL(response.url()).pathname
+    const write = /^\/api\/v1\/drive\/(files|collections)\/[^/]+$/.exec(path)
+    if (method === 'PUT' && write) {
+      writes.push(`${write[1] === 'files' ? 'file' : 'folder'}:${response.status()}`)
+      renamed = true
+    } else if (renamed && method === 'GET' && /^\/api\/v1\/drive\/collections(\/[^/]+\/files)?$/.test(path)) {
+      listings.push(`${path.endsWith('/files') ? 'files' : 'folders'}:${response.status()}`)
+    }
+  }
+  page.on('response', seen)
+  try {
+    await itemAction(page, name, 'Rename')
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name').fill(to)
+    await dialog.getByRole('button', { name: 'Rename', exact: true }).click()
+    await expect(dialog).toBeHidden({ timeout: 15_000 })
+    await expect(item(page, to)).toBeVisible({ timeout: 30_000 })
+  } catch (error) {
+    const count = (locator: ReturnType<Page['getByRole']>) => locator.count().catch(() => -1)
+    console.log(
+      `DRIVE DIAGNOSTIC rename at=${at ? `${at[1]}:${at[2]}` : 'unknown'}`
+        + ` writes=${writes.join(',') || 'none'} listingsAfter=${listings.join(',') || 'none'}`
+        + ` newShown=${await count(item(page, to))} oldShown=${await count(item(page, name))}`
+        + ` unopened=${await count(page.getByRole('button', { name: 'Actions for Encrypted item', exact: true }))}`,
+    )
+    throw error
+  } finally {
+    page.off('response', seen)
+  }
 }
 
 export function driveUrl(path = '/') {
