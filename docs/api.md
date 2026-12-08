@@ -4427,6 +4427,17 @@ Sets (`{"expiresAt": "<RFC 3339>"}`) or clears (`{"expiresAt": null}`) when a
 link stops opening (the link's owner). `204`; `400 expiryInPast`,
 `expiryTooFar`, or `expiryRequired` (clearing it under a cap).
 
+### PUT /api/v1/drive/public-links/:token/downloads
+
+Whether the link's page offers downloads: `{"allowDownload": false}` hides
+them, `true` (the default for every link) offers them again (the link's
+owner; `204`, `404` for anyone else). Set from album links' settings in Photos
+(docs/plans/photos-link-downloads.md, Ente's `enableDownload`). It only hides
+the page's download actions: no route refuses content on it, since viewing
+needs the content. `GET …/:token` and the owner's
+`GET /api/v1/drive/collections/:id/access` (`publicLinks[]`) return
+`allowDownload`.
+
 ---
 
 ### GET /api/v1/drive/public-links/:token

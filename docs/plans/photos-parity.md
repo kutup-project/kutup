@@ -83,7 +83,7 @@ no table. Both are cheapest before the wipe.
 | Public album link | `CollectionShare.tsx`, `apps/albums/src/public-album/page/PublicAlbumPage.tsx` | ✅ key in the link, several links, remove; report link; admin block |
 | Link password | `access/components/PasswordUnlockScreen.tsx` | ✅ album link settings and the password page ([`drive-link-password.md`](drive-link-password.md)) |
 | Link expiry | `CollectionShare.tsx` | ✅ album link settings ([`drive-link-password.md`](drive-link-password.md)) |
-| Link: downloads off, device limit | `CollectionShare.tsx` | ❌ (**schema**: no columns) |
+| Link: downloads off, device limit | `CollectionShare.tsx` | 🟡 downloads off for album links (the page hides its download button; viewers still see the photos: docs/plans/photos-link-downloads.md); no device limit (it would need anonymous viewers told apart) |
 | Collect link (anyone uploads, with a name) | `upload/components/UploaderNameInput.tsx` | ❌ (**schema**: no upload permission on a link, anonymous uploads need an owner-quota rule) |
 | Join album from a public link | `access/hooks/use-join-album.ts` | ❌ |
 | Comments and likes | `gallery/components/viewer/CommentsSidebar.tsx`, `LikesSidebar.tsx`, `new/photos/services/comment.ts` | ❌ (**schema**: new tables, or Chat) |
