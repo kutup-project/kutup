@@ -51,6 +51,10 @@ export interface WhiteboardEditorProps {
   initialBytes?: Uint8Array
   /** View-only access. */
   readOnly?: boolean
+  /** The version `initialBytes` came from and its log position. */
+  base?: SessionBase
+  /** Claim `base` as the room's new base once (after a restore). */
+  resetBase?: boolean
   /** The file was replaced (a new version from Drive, a restore): reopen from the newest. */
   onOutdated?: (base?: SessionBase, reset?: boolean) => void
 }

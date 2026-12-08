@@ -63,6 +63,7 @@ import { encryptCollabFrame, openCollabFrame } from '@kutup/collab/cryptoFrame'
 import { currentDevice, replaceRefusedDevice, TooManyDevicesError, type CurrentDevice } from '@kutup/session/currentDevice'
 import { randomSenderSeqPrefix, buildAwarenessName } from '@kutup/collab/identity'
 import { localBase } from '@kutup/collab/api'
+import type { SessionBase } from '../office/OfficeEditor'
 import { DeviceLimitNotice } from '../DeviceLimitNotice'
 import { uploadAsset, fetchAsset, QuotaExceededError } from '@kutup/collab/whiteboardAssets'
 import { useResolvedTheme } from '../useResolvedTheme'
@@ -96,6 +97,13 @@ interface Props {
   readOnly?: boolean
   /** The file key of an older generation: images stored before a re-key. */
   fileKeyAt?: (generation: number) => Promise<Uint8Array>
+  /** The version `initialBytes` came from and its log position. */
+  base?: SessionBase
+  /**
+   * This tab restored `base`: claim it once as the room's new base, so the
+   * other tabs on the file are told to reopen (as the office editor does).
+   */
+  resetBase?: boolean
   /**
    * The file was replaced under this tab (a new version from Drive, a
    * restore elsewhere): reopen from the newest version.
@@ -113,7 +121,7 @@ interface CursorPayload {
 }
 
 function WhiteboardEditorBase(
-  { fileId, initialBytes, fileKey, keyGeneration, readOnly = false, fileKeyAt, onOutdated }: Props,
+  { fileId, initialBytes, fileKey, keyGeneration, readOnly = false, fileKeyAt, base, resetBase = false, onOutdated }: Props,
   ref: Ref<WhiteboardEditorHandle>,
 ) {
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null)
@@ -144,6 +152,8 @@ function WhiteboardEditorBase(
   const transportRef = useRef<CollabTransport | null>(null)
   const onOutdatedRef = useRef(onOutdated)
   onOutdatedRef.current = onOutdated
+  // The restored version to claim on the first connect; cleared once sent.
+  const resetClaimRef = useRef<SessionBase | null>(resetBase ? (base ?? { versionId: null, seq: 0 }) : null)
   const deviceRef = useRef<CurrentDevice | null>(null)
   const docKeyIdRef = useRef<number>(1)
   const lastSeenSeqRef = useRef<number>(0)
@@ -300,6 +310,14 @@ function WhiteboardEditorBase(
       const transport = new CollabTransport({
         url: wsUrl,
         lastSeenSeq: () => lastSeenSeqRef.current,
+        // After a restore here: the restored version is the room's base now,
+        // and the server tells every other tab to reopen. Only once: a
+        // reconnect later must not reset the others again.
+        openMessages: () => {
+          const claim = resetClaimRef.current
+          resetClaimRef.current = null
+          return claim ? [{ type: 'base', versionId: claim.versionId, seq: claim.seq, reset: true }] : []
+        },
         // The room's base was reset (the file replaced or restored): what
         // this tab draws on is gone, so it reopens from the newest version.
         onBase: (message: BaseMsg) => {
