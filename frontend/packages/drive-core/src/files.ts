@@ -36,7 +36,13 @@ async function openRow(row: FileRowLike, folder: Folder): Promise<DriveFile> {
         await acceptFileMetadata(row.id, row.metadataRevision)
         return result
       })
-      .catch(() => null)
+      .catch(() => {
+        // Not kept: a failure here can be passing (a key history fetch, a
+        // slow runner), so the next listing opens the row again. A refusal
+        // (older metadata than seen) refuses again on every try.
+        if (opened.get(cacheKey) === pending) opened.delete(cacheKey)
+        return null
+      })
     opened.set(cacheKey, pending)
   }
   return toDriveFile(row, await pending)
