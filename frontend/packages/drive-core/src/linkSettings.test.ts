@@ -34,7 +34,7 @@ const http = vi.hoisted(() => {
 vi.mock('@kutup/session/client', () => ({ default: http }))
 vi.mock('./identity', () => ({ useDriveIdentity: vi.fn() }))
 
-const { linkPassword, linkSecret, setLinkExpiry, setLinkPassword, LinkChanged } = await import('./linkSettings')
+const { linkPassword, linkSecret, setLinkDownloads, setLinkExpiry, setLinkPassword, LinkChanged } = await import('./linkSettings')
 const { forgetLink, linkHeaders, linkKeyOf, linkPasswordFailure, linkRetryAfter, unlockLink } = await import('./publicLinkPassword')
 
 const me = { accountId: 'me', masterKey: new Uint8Array(32), roots: testRoots(0), accountRef: { server: 'kutup.dev', accountId: 'me' }, incarnationId: 'inc-me' }
@@ -94,6 +94,13 @@ describe('link settings, for the owner', () => {
     expect(http.put).toHaveBeenLastCalledWith('/drive/public-links/tok/expiry', { expiresAt: '2027-01-02T20:59:59.999Z' })
     await setLinkExpiry(plain, null)
     expect(http.put).toHaveBeenLastCalledWith('/drive/public-links/tok/expiry', { expiresAt: null })
+  })
+
+  it('turns downloads off and on (album links: docs/plans/photos-link-downloads.md)', async () => {
+    await setLinkDownloads(plain, false)
+    expect(http.put).toHaveBeenLastCalledWith('/drive/public-links/tok/downloads', { allowDownload: false })
+    await setLinkDownloads(plain, true)
+    expect(http.put).toHaveBeenLastCalledWith('/drive/public-links/tok/downloads', { allowDownload: true })
   })
 })
 

@@ -129,7 +129,7 @@ async function saveOriginal(token: string, photo: PublicPhoto): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
 
-function Viewer({ token, photos, index, onIndex, onClose }: { token: string; photos: PublicPhoto[]; index: number; onIndex: (i: number) => void; onClose: () => void }) {
+function Viewer({ token, photos, index, allowDownload, onIndex, onClose }: { token: string; photos: PublicPhoto[]; index: number; allowDownload: boolean; onIndex: (i: number) => void; onClose: () => void }) {
   const { t, i18n } = useTranslation()
   const photo = photos[index]
   const taken = formatTaken(photo, i18n.language)
@@ -157,15 +157,19 @@ function Viewer({ token, photos, index, onIndex, onClose }: { token: string; pho
           <p className="truncate text-sm font-medium">{photo.dated ? taken.date : (photo.file.name ?? '')}</p>
           {photo.dated ? <p className="truncate text-xs text-white/70">{`${taken.time}${taken.zone ? ` · ${taken.zone}` : ''}`}</p> : null}
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="text-white hover:bg-white/15 hover:text-white"
-          aria-label={t('viewer.download')}
-          onClick={() => void saveOriginal(token, photo).catch(() => toast.error(t('selection.downloadFailed')))}
-        >
-          <Download />
-        </Button>
+        {/* Its owner may turn downloads off: the button goes, the photo stays (docs/plans/photos-link-downloads.md). */}
+        {allowDownload ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="text-white hover:bg-white/15 hover:text-white"
+            aria-label={t('viewer.download')}
+            onClick={() => void saveOriginal(token, photo).catch(() => toast.error(t('selection.downloadFailed')))}
+            data-testid="public-download"
+          >
+            <Download />
+          </Button>
+        ) : null}
       </div>
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 pb-4 sm:px-16">
         <Shown key={photo.id} token={token} photo={photo} />
@@ -241,7 +245,7 @@ export function PublicAlbumPage() {
               ))}
             </div>
             {open !== null && album.data.photos[open] ? (
-              <Viewer token={token} photos={album.data.photos} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />
+              <Viewer token={token} photos={album.data.photos} index={open} allowDownload={album.data.allowDownload} onIndex={setOpen} onClose={() => setOpen(null)} />
             ) : null}
           </>
         ) : null}

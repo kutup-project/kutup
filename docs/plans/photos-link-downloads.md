@@ -1,6 +1,6 @@
 # Album links: downloads off (proposal)
 
-Status: **proposal, 2026-12-08**, for review. The Photos parity list's gap 3
+Status: **approved 2026-12-08** (album links only; the wording as proposed), **built** (see "As built"). The Photos parity list's gap 3
 (docs/plans/photos-parity.md, "Link: downloads off, device limit").
 
 ## What the references do
@@ -59,3 +59,25 @@ no owner believes otherwise.
    too, which Proton does not have)? Proposed: album links only.
 2. The wording above, that downloads off only hides the buttons: as written,
    or stronger?
+
+## Decisions (the user, 2026-12-08)
+
+1. Album links only.
+2. The wording as proposed.
+
+## As built
+
+- Migration `20261219000000_link_allow_download`: `drive_public_shares
+  .allow_download boolean NOT NULL DEFAULT true`.
+- `PUT /api/v1/drive/public-links/:token/downloads` (`link_settings.rs`),
+  owner only; `GET …/:token` and the folder access list return
+  `allowDownload`. File links' listing doesn't carry it (album links only).
+- `LinkSettingsDialog` takes `downloads` (only Photos' album share dialog
+  passes it): an "Offer downloads" switch with the decided wording, saved
+  through `setLinkDownloads` with the other settings.
+- Photos' public album viewer drops its download button when the link says
+  so; the photos show as before.
+- Tests: `albums_live` (default on, owner only, read by the page and the
+  access list, content still served), `linkSettings.test.ts` (the request),
+  spec 121 ("an album link's page offers downloads only while its owner
+  allows them").

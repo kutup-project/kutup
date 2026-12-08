@@ -31,6 +31,8 @@ export interface LinkSettingsLink {
   /** A protected link's secret and password for the owner. */
   ownerSecretEnvelope?: string
   expiresAt: string | null
+  /** Whether the link's page offers downloads (album links: docs/plans/photos-link-downloads.md). */
+  allowDownload?: boolean
 }
 
 /** What the link opens, with its key now: a folder (or album) at its epoch, or a file at its generation. */
@@ -94,6 +96,15 @@ export async function setLinkPassword(
   }
 }
 
+/**
+ * Whether a link's page offers downloads (docs/plans/photos-link-downloads.md).
+ * Off only hides the page's download actions: viewers still see, and so can
+ * save, what it shows.
+ */
+export async function setLinkDownloads(link: Pick<LinkSettingsLink, 'token'>, allowDownload: boolean): Promise<void> {
+  await api.put(`/drive/public-links/${encodeURIComponent(link.token)}/downloads`, { allowDownload })
+}
+
 /** Sets when a link stops opening, or never (null). */
 export async function setLinkExpiry(link: Pick<LinkSettingsLink, 'token'>, expiresAt: Date | null): Promise<void> {
   await api.put(`/drive/public-links/${encodeURIComponent(link.token)}/expiry`, {
@@ -108,6 +119,8 @@ export interface LinkSettingsChange {
   password?: string
   /** The new expiry (null: never); undefined leaves it. */
   expiresAt?: Date | null
+  /** Whether the page offers downloads; undefined leaves it. */
+  allowDownload?: boolean
 }
 
 /** Saves a link's settings dialog: expiry first, then the password. */
@@ -119,6 +132,7 @@ export function useSaveLinkSettings() {
       const me = identity.data
       if (!me) throw new Error('drive identity is not ready')
       if (change.expiresAt !== undefined) await setLinkExpiry(change.link, change.expiresAt)
+      if (change.allowDownload !== undefined) await setLinkDownloads(change.link, change.allowDownload)
       if (change.password !== undefined) await setLinkPassword(change.link, change.target, change.password || null, me)
     },
     onSettled: () =>

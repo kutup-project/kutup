@@ -45,6 +45,8 @@ export interface AccessLink {
   createdAt: string
   /** Why an operator blocked what the link reaches; it doesn't open until they lift it. */
   blockedReason?: 'legalOrder' | 'abuse' | 'other'
+  /** Whether the link's page offers downloads (docs/plans/photos-link-downloads.md). */
+  allowDownload: boolean
 }
 
 export interface AccessFederated {
