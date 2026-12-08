@@ -7,13 +7,17 @@ import en from './locales/en.json'
 import tr from './locales/tr.json'
 import editorsEn from '@kutup/editors/locales/en.json'
 import editorsTr from '@kutup/editors/locales/tr.json'
+import screensEn from '@kutup/drive-screens/locales/en.json'
+import screensTr from '@kutup/drive-screens/locales/tr.json'
+import kutupEn from '@kutup/drive-kutup/locales/en.json'
+import kutupTr from '@kutup/drive-kutup/locales/tr.json'
 
 describe('locales', () => {
   it('define every key the app uses, identically in en and tr, none empty', () => {
     const report = checkLocales({
-      // As main.tsx loads them: the file page's strings too.
-      en: mergeMessages(mergeMessages(sharedEn, en), editorsEn),
-      tr: mergeMessages(mergeMessages(sharedTr, tr), editorsTr),
+      // As main.tsx loads them: the file page's strings and its dialogs' too.
+      en: mergeMessages(mergeMessages(mergeMessages(mergeMessages(sharedEn, en), screensEn), editorsEn), kutupEn),
+      tr: mergeMessages(mergeMessages(mergeMessages(mergeMessages(sharedTr, tr), screensTr), editorsTr), kutupTr),
       sourceDirs: [__dirname],
     })
     expect(report).toEqual({ onlyInEn: [], onlyInTr: [], empty: [], missing: [] })

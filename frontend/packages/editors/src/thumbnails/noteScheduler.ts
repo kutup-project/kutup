@@ -1,7 +1,6 @@
-import { extensionOf } from '@kutup/drive-core/editorKind'
+import { extensionOf } from '@kutup/drive-source/editorKind'
+import type { DocumentStore, OpenDocument } from '../store'
 import { thumbnailsOfText, thumbnailSourceFor } from './make'
-import { enqueueThumbnail } from '@kutup/drive-core/thumbnailQueue'
-import { storeThumbnails, type ThumbnailTarget } from '@kutup/drive-core/thumbnails'
 
 /** Autosaves redraw at most this often; explicit saves always do. */
 const MIN_INTERVAL_MS = 60_000
@@ -10,9 +9,9 @@ const MIN_INTERVAL_MS = 60_000
  * Redraws a note's thumbnail as its versions are saved: at once for Save /
  * Save version, otherwise at most once a minute, from the text as it was
  * when that version was saved. `flush` draws any pending one (the editor is
- * closing) — the queue outlives the editor.
+ * closing) — the store's queue outlives the editor.
  */
-export function noteThumbnailScheduler(target: ThumbnailTarget, filename: string) {
+export function noteThumbnailScheduler(store: Pick<DocumentStore, 'storeThumbnails'>, doc: OpenDocument, filename: string) {
   const mode = thumbnailSourceFor(filename) === 'prose' ? 'prose' : 'code'
   let lastAt = 0
   let pending: { versionId: string; text: string } | null = null
@@ -21,9 +20,7 @@ export function noteThumbnailScheduler(target: ThumbnailTarget, filename: string
   const draw = (versionId: string, text: string) => {
     lastAt = Date.now()
     pending = null
-    enqueueThumbnail(target.fileId, async () =>
-      storeThumbnails(target, await thumbnailsOfText(text, mode, undefined, mode === 'code' ? extensionOf(filename) : undefined), versionId),
-    )
+    store.storeThumbnails(doc, versionId, () => thumbnailsOfText(text, mode, undefined, mode === 'code' ? extensionOf(filename) : undefined))
   }
   const clear = () => {
     if (timer) clearTimeout(timer)

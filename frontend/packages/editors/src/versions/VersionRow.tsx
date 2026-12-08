@@ -2,43 +2,43 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Pin, PinOff, Pencil, RotateCcw, Loader2, Trash2 } from 'lucide-react'
-import { deleteVersion, patchVersion, type VersionRow as VR } from '@kutup/collab/api'
 import { Button } from '@kutup/ui/components/button'
 import { ConfirmDestructive } from '@kutup/ui/components/confirm-destructive'
 import { Input } from '@kutup/ui/components/input'
 import { cn } from '@kutup/ui/lib/cn'
 import { formatBytes } from '@kutup/ui/lib/format'
+import type { DocumentVersion, OpenDocument } from '../store'
+import { useDocumentStore } from '../storeContext'
 
 interface Props {
-  fileId: string
-  v: VR
-  onChange: (updated: VR) => void
+  doc: OpenDocument
+  v: DocumentVersion
+  onChange: (updated: DocumentVersion) => void
   /** The file's newest version: its current content, which cannot be deleted. */
   newest?: boolean
   onDeleted?: () => void
   onRestore?: (versionId: string) => void
   /** View-only access: the history is shown, not changed. */
   readOnly?: boolean
-  /** A file on another server: its calls go through this server. */
-  base?: string
 }
 
-export default function VersionRow({ fileId, v, onChange, newest = false, onDeleted, onRestore, readOnly = false, base }: Props) {
+export default function VersionRow({ doc, v, onChange, newest = false, onDeleted, onRestore, readOnly = false }: Props) {
   const { t, i18n } = useTranslation()
+  const store = useDocumentStore()
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState(v.label ?? '')
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<unknown>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  // Deleting is for files on this server; the server checks owner or author.
-  const canDelete = !newest && !base && onDeleted !== undefined
+  // The newest is the file's current content; the store says whether earlier ones may go.
+  const canDelete = !newest && doc.mayDeleteVersions && onDeleted !== undefined
 
   async function remove() {
     setDeleting(true)
     setDeleteError(null)
     try {
-      await deleteVersion(fileId, v.id)
+      await store.deleteVersion(doc, v.id)
       setConfirmingDelete(false)
       toast.success(t('editor.versions.deleted'))
       onDeleted?.()
@@ -66,10 +66,10 @@ export default function VersionRow({ fileId, v, onChange, newest = false, onDele
     return `${date}, ${time}`
   }
 
-  async function update(patch: Parameters<typeof patchVersion>[2]): Promise<boolean> {
+  async function update(patch: { label?: string; keepForever?: boolean }): Promise<boolean> {
     setBusy(true)
     try {
-      onChange(await patchVersion(fileId, v.id, patch, base))
+      onChange(await store.labelVersion(doc, v.id, patch))
       return true
     } catch {
       toast.error(t('editor.versions.updateFailed'))
@@ -123,7 +123,9 @@ export default function VersionRow({ fileId, v, onChange, newest = false, onDele
             <div className="mt-0.5 text-xs text-muted-foreground">{formatTimestamp(v.createdAt)}</div>
           )}
           <div className="mt-1 text-xs text-muted-foreground">
-            {t('editor.versions.meta', { size: formatBytes(v.sizeBytes, i18n.language), key: v.docKeyId })}
+            {v.docKeyId === null
+              ? formatBytes(v.sizeBytes, i18n.language)
+              : t('editor.versions.meta', { size: formatBytes(v.sizeBytes, i18n.language), key: v.docKeyId })}
           </div>
 
           {readOnly ? null : naming ? (

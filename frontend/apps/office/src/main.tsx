@@ -14,9 +14,17 @@ import en from './locales/en.json'
 import tr from './locales/tr.json'
 import editorsEn from '@kutup/editors/locales/en.json'
 import editorsTr from '@kutup/editors/locales/tr.json'
+import screensEn from '@kutup/drive-screens/locales/en.json'
+import screensTr from '@kutup/drive-screens/locales/tr.json'
+import kutupEn from '@kutup/drive-kutup/locales/en.json'
+import kutupTr from '@kutup/drive-kutup/locales/tr.json'
 
-// The file page's strings (@kutup/editors) come with it.
-initI18n({ en: mergeMessages(en, editorsEn), tr: mergeMessages(tr, editorsTr) })
+// The file page's strings (@kutup/editors) come with it, and its dialogs'
+// (@kutup/drive-screens, Kutup's source's @kutup/drive-kutup).
+initI18n({
+  en: mergeMessages(mergeMessages(mergeMessages(en, screensEn), editorsEn), kutupEn),
+  tr: mergeMessages(mergeMessages(mergeMessages(tr, screensTr), editorsTr), kutupTr),
+})
 configureClient({ clientType: 'web-office' })
 registerFilesSignOutCleanup()
 

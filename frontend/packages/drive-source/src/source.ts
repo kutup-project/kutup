@@ -417,6 +417,12 @@ export interface DriveSourceBase {
 
   /** Shown above an item's details (Kutup: the check of the content's signature); null for none. */
   DetailsBanner: ComponentType<{ folder: FolderView; file: FileView }> | null
+  /**
+   * In the file page's header, about who shared the file (Kutup: the
+   * identity warnings for the sharer and owner, `below` the header, and
+   * Verify beside the name, in its `title`); null for none.
+   */
+  FileHeaderBanner: ComponentType<{ folder: FolderView; file: FileView; place: 'title' | 'below' }> | null
 
   useVersionHistory: (folder: FolderView, file: FileView) => VersionHistory
   /** Who saved a version, as a name to show; null when not known. */

@@ -63,9 +63,9 @@ import { encryptCollabFrame, openCollabFrame } from '@kutup/collab/cryptoFrame'
 import { currentDevice, replaceRefusedDevice, TooManyDevicesError, type CurrentDevice } from '@kutup/session/currentDevice'
 import { randomSenderSeqPrefix, buildAwarenessName } from '@kutup/collab/identity'
 import { localBase } from '@kutup/collab/api'
-import type { SessionBase } from '../office/OfficeEditor'
+import type { OpenDocument, SessionBase } from '../store'
+import { useDocumentStore } from '../storeContext'
 import { DeviceLimitNotice } from '../DeviceLimitNotice'
-import { uploadAsset, fetchAsset, QuotaExceededError } from '@kutup/collab/whiteboardAssets'
 import { useResolvedTheme } from '../useResolvedTheme'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
@@ -89,14 +89,14 @@ export interface WhiteboardEditorHandle {
 interface Props {
   fileId: string
   filename: string
-  /** The file key frames and images are sealed under, and its generation. */
+  /** The open document: its pictures are stored with it (`DocumentStore.assets`). */
+  doc: OpenDocument
+  /** The file key frames are sealed under, and its generation. */
   fileKey: Uint8Array
   keyGeneration: number
   initialBytes?: Uint8Array
   /** View-only access: follow edits live, draw nothing. */
   readOnly?: boolean
-  /** The file key of an older generation: images stored before a re-key. */
-  fileKeyAt?: (generation: number) => Promise<Uint8Array>
   /** The version `initialBytes` came from and its log position. */
   base?: SessionBase
   /**
@@ -121,11 +121,12 @@ interface CursorPayload {
 }
 
 function WhiteboardEditorBase(
-  { fileId, initialBytes, fileKey, keyGeneration, readOnly = false, fileKeyAt, base, resetBase = false, onOutdated }: Props,
+  { fileId, doc, initialBytes, fileKey, keyGeneration, readOnly = false, base, resetBase = false, onOutdated }: Props,
   ref: Ref<WhiteboardEditorHandle>,
 ) {
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null)
   const { t } = useTranslation()
+  const store = useDocumentStore()
   const session = useRequiredSession()
   /** The account has 20 devices in use: drawing stays local until one is removed. */
   const [deviceLimit, setDeviceLimit] = useState(false)
@@ -540,15 +541,11 @@ function WhiteboardEditorBase(
       void (async () => {
         try {
           const plain = new TextEncoder().encode(data.dataURL)
-          await uploadAsset({
-            fileId,
-            assetId: fid,
-            generation: keyGeneration,
-          }, plain, fileKey)
+          await store.assets.put(doc, fid, plain)
           assetSavedRef.current.add(fid)
           flipImageStatus(elemId, 'saved')
         } catch (e) {
-          if (e instanceof QuotaExceededError) {
+          if (store.isQuotaExceeded(e)) {
             // 413: don't retry. Surface to the user and flip the element to
             // "error" so the upload-side scan ignores it on next onChange.
             toast.error(t('editor.whiteboard.imageQuota'))
@@ -583,11 +580,7 @@ function WhiteboardEditorBase(
       fetchedAssetsRef.current.add(fid)
       void (async () => {
         try {
-          const plain = await fetchAsset({
-            fileId,
-            assetId: fid,
-            generation: keyGeneration,
-          }, fileKey, fileKeyAt)
+          const plain = await store.assets.get(doc, fid)
           const dataURL = new TextDecoder().decode(plain)
           // Recover mimeType from the dataURL prefix; default to png.
           const match = dataURL.match(/^data:([^;]+);/i)

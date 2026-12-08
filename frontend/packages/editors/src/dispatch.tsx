@@ -2,8 +2,8 @@
 // OnlyOffice bridge are each large and only one is ever needed per page.
 // Which one a file gets is editorKindFor()'s decision (./editorKind).
 import { lazy, type ForwardRefExoticComponent, type RefAttributes } from 'react'
-import type { SessionBase } from './office/OfficeEditor'
 import type { OfficeEditorHandle } from './office/OfficeEditor'
+import type { OpenDocument, SessionBase } from './store'
 import type { WhiteboardEditorHandle } from './whiteboard/WhiteboardEditor'
 
 export const TextCollabEditor = lazy(() => import('./text/TextCollabEditor'))
@@ -18,6 +18,8 @@ export const WhiteboardEditor = lazy(() => import('./whiteboard/WhiteboardEditor
 export interface OfficeEditorProps {
   fileId: string
   filename: string
+  /** OnlyOffice's origin (the store's `officeOrigin`; a public link's page: Kutup's). */
+  officeOrigin: string
   /** The file's current key and its generation (docs/plans/drive-move.md). */
   fileKey: Uint8Array
   keyGeneration: number
@@ -42,11 +44,11 @@ export interface OfficeEditorProps {
 export interface WhiteboardEditorProps {
   fileId: string
   filename: string
+  /** The open document: its pictures are stored with it (`DocumentStore.assets`). */
+  doc: OpenDocument
   /** The file's current key and its generation (docs/plans/drive-move.md). */
   fileKey: Uint8Array
   keyGeneration: number
-  /** The file key of an older generation: images stored before a re-key. */
-  fileKeyAt?: (generation: number) => Promise<Uint8Array>
   /** Decrypted .excalidraw JSON bytes if the file already exists. */
   initialBytes?: Uint8Array
   /** View-only access. */

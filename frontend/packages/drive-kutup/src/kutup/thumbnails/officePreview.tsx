@@ -3,6 +3,7 @@ import type { OfficeEditorHandle } from '@kutup/editors/office/OfficeEditor'
 import { THUMBNAIL_MAX_SIDE } from '@kutup/crypto/thumbnail'
 import { renderPdfFirstPageV1 } from '@kutup/files/mediaPreview'
 import { thumbnailsOfPicture, type MadeThumbnails } from '@kutup/files/thumbnails'
+import { getAppDirectory } from '@kutup/session/apps'
 
 // Office files' previews at upload (docs/plans/drive-office-previews.md):
 // nothing but OnlyOffice lays an office document out, so a hidden,
@@ -109,6 +110,8 @@ export function OfficePreviewer() {
           ref={editor}
           fileId={request.fileId}
           filename={request.name}
+          // Kutup's OnlyOffice origin, as every office editor here.
+          officeOrigin={getAppDirectory().editor}
           fileKey={request.fileKey}
           keyGeneration={request.keyGeneration}
           initialBytes={request.bytes}

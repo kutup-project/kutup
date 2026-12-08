@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { lazy, useEffect } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { useKeepFileSharesCurrent } from '@kutup/drive-core/fileShares'
 import { FileRoute } from '@kutup/editors/FileRoute'
@@ -13,7 +13,10 @@ import { TooltipProvider } from '@kutup/ui/components/tooltip'
 import { Boot } from './app/Boot'
 import { OfficeShell } from './app/OfficeShell'
 import { HomePage } from './features/home/HomePage'
-import { NotFoundPage } from './NotFoundPage'
+import { NotFoundPage } from '@kutup/drive-screens/NotFoundPage'
+
+// The file page, its editors and Kutup's sources and document store load when a document is opened.
+const FilePage = lazy(() => import('./app/FilePage'))
 
 /** When the sign-in ends (signed out elsewhere, expired), ask the account app again. */
 function UnauthenticatedHandler() {
@@ -49,8 +52,8 @@ function SignedIn() {
       <Routes>
         {/* A document opens full screen, outside the Office frame: the
             same page and address as Drive's (@kutup/editors/paths). */}
-        <Route path="/file/:cid/:fid" element={<FileRoute />} />
-        <Route path="/shared/file/:fid" element={<FileRoute shared />} />
+        <Route path="/file/:cid/:fid" element={<FileRoute page={FilePage} />} />
+        <Route path="/shared/file/:fid" element={<FileRoute shared page={FilePage} />} />
         <Route element={<OfficeShell />}>
           <Route index element={<HomePage />} />
           <Route path="/notes" element={<HomePage kind="note" />} />

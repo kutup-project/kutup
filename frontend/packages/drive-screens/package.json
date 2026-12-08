@@ -10,6 +10,7 @@
     "./PublicSharePage": "./src/public/PublicSharePage.tsx",
     "./currentFolder": "./src/features/drive/currentFolder.tsx",
     "./LinkDialog": "./src/features/dialogs/LinkDialog.tsx",
+    "./NotFoundPage": "./src/NotFoundPage.tsx",
     "./locales/*": "./src/locales/*"
   },
   "dependencies": {

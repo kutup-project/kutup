@@ -13,18 +13,16 @@
 //   6. the relay transport, which replays everything after that state.
 import * as Y from 'yjs'
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness'
-import { manifestSignerOf, newRevisionId, openDriveObject, sealDriveFile } from '@kutup/crypto/driveBlocks'
-import { getSession } from '@kutup/session/store'
 import { yjsSeedClientId } from '@kutup/crypto/yjsSeed'
-import api from '@kutup/session/client'
 import { currentDevice, replaceRefusedDevice } from '@kutup/session/currentDevice'
-import { claimSeed, listVersions, localBase, newestYjsVersion } from './api'
+import { localBase } from './api'
 import { encryptCollabFrame, openCollabFrameAtGeneration } from './cryptoFrame'
 import { LogPosition } from './logPosition'
 import type { SenderCheck } from './senders'
 import { KIND } from './envelope'
 import { buildAwarenessName, randomSenderSeqPrefix, withAlpha } from './identity'
-import { SnapshotTrigger, type StateCommit } from './snapshot'
+import { SnapshotTrigger } from './snapshot'
+import type { CollabStates } from './states'
 import { collabSocketUrl } from './socketUrl'
 import { CollabTransport, type HelloMsg, type PositionMsg } from './transport'
 
@@ -57,23 +55,23 @@ const RESYNC_AFTER_MS = 60_000
 export interface CollabSessionOptions {
   fileId: string
   /**
-   * Where the file's calls go (versions, the seed, the socket): here by
-   * default; for a file on another server, its route through this server
-   * (docs/plans/collab-federation.md).
+   * Where the relay socket goes: here by default; for a file on another
+   * server, its route through this server (docs/plans/collab-federation.md).
    */
   base?: string
-  /** The file's current key and its generation: frames and saved states are sealed under it. */
+  /** The file's current key and its generation: frames are sealed under it. */
   fileKey: Uint8Array
   keyGeneration: number
-  /** Older generations' keys, for what was stored before a re-key. */
+  /** Older generations' keys, for frames sealed before a re-key. */
   fileKeyAt?: (generation: number) => Promise<Uint8Array>
   /** Follow edits live, change nothing (no saving, no restoring). */
   readOnly: boolean
   /**
-   * How a saved state commits with the file's next metadata naming it
-   * (drive-core `stateCommitter`); editors only.
+   * The file's saved states, bound to it: loaded on open, saved by the
+   * trigger, the seed claimed (Kutup: `kutupStates`; the editors: their
+   * `DocumentStore`'s).
    */
-  commitState?: StateCommit
+  states: CollabStates
   /** The signed-in user, for the cursor label. */
   username: string | null
   cursorColor: string
@@ -167,50 +165,22 @@ export async function openCollabSession(options: CollabSessionOptions): Promise<
   let transport: CollabTransport | null = null
 
   // 3. Saving versions (editors only) and restoring one.
+  const { states } = options
   const trigger = readOnly
     ? null
     : new SnapshotTrigger({
         onSnapshot: (versionId, explicit) => options.onSnapshot?.(versionId, explicit),
-        fileId,
-        base,
         ydoc: doc,
-        getSeq: () => position.applied,
-        commitState: options.commitState,
-        encryptSnapshot: async (bytes: Uint8Array) => {
-          // A note's state is a revision of its own, signed by this account;
-          // its id becomes the version's (docs/plans/drive-block-format.md §2).
-          const session = getSession()
-          if (!session) throw new Error('not signed in')
-          const revisionId = newRevisionId()
-          const out = await sealDriveFile(bytes, fileKey, { fileId, revisionId, generation: keyGeneration }, await manifestSignerOf(session.roots.identityRoot, session.accountId))
-          return {
-            ciphertext: out.bytes,
-            revisionId,
-            revisionContentEnvelope: out.revisionContentEnvelope,
-            storageHints: { docKeyId, sizeBytes: out.bytes.length },
-          }
-        },
+        states,
+        getPosition: () => ({ seq: position.applied, docKeyId }),
         onError: (error) => options.onSaveError?.(error),
       })
 
   const restore =
     trigger &&
     (async (versionId: string, choice: RestoreChoice) => {
-      const r = await api.get(`${base}/versions/${versionId}/download`, { responseType: 'arraybuffer' })
-      const blob = new Uint8Array(r.data as ArrayBuffer)
-      const version = (await listVersions(fileId, base)).find((v) => v.id === versionId)
-      if (!version) throw new Error('no such version')
-      const generation = version.keyGeneration
-      // A version opens against its own sealed record: the digest and size
-      // whoever saved it committed to, under its revision id.
-      const state = await openDriveObject(blob, await keyOf(generation), {
-        fileId,
-        generation,
-        revisionId: versionId,
-        revisionContentEnvelope: version.revisionContentEnvelope,
-      })
       const old = new Y.Doc()
-      Y.applyUpdateV2(old, state)
+      Y.applyUpdateV2(old, await states.loadStateAt(versionId))
       if (choice === 'save-and-restore') await trigger.forceSave(options.labels.preRestore())
       options.replaceContent(doc, old)
       old.destroy()
@@ -277,26 +247,14 @@ export async function openCollabSession(options: CollabSessionOptions): Promise<
   let maySeed = false
   let neverSaved = false
   try {
-    // Only Yjs state is decoded here: a whole-file version (never offered
-    // for these files, but stored all the same) is left alone.
-    const latest = newestYjsVersion(await listVersions(fileId, base))
-    neverSaved = latest === undefined
-    if (latest) {
-      const r = await api.get(`${base}/versions/${latest.id}/download`, { responseType: 'arraybuffer' })
-      const blob = new Uint8Array(r.data as ArrayBuffer)
-      if (blob.length > 0) {
-        const state = await openDriveObject(blob, await keyOf(latest.keyGeneration), {
-          fileId,
-          generation: latest.keyGeneration,
-          revisionId: latest.id,
-          revisionContentEnvelope: latest.revisionContentEnvelope,
-        })
-        Y.applyUpdateV2(doc, state, 'remote')
-        position.loaded(latest.seqAtSnapshot)
-      }
-    } else if (options.seed && !readOnly) {
+    const saved = await states.loadState()
+    neverSaved = saved === null
+    if (saved && saved.state.length > 0) {
+      Y.applyUpdateV2(doc, saved.state, 'remote')
+      position.loaded(saved.seq)
+    } else if (!saved && options.seed && !readOnly) {
       try {
-        maySeed = (await claimSeed(fileId, base)).committed
+        maySeed = await states.claimSeed()
       } catch (error) {
         console.warn('collab: claimSeed failed, opening without seed', error)
       }
@@ -335,20 +293,10 @@ export async function openCollabSession(options: CollabSessionOptions): Promise<
   // A saved version trimmed the log past where this document was: merge
   // that version in (merging is safe), and the log continues from there.
   const catchUp = async () => {
-    const latest = newestYjsVersion(await listVersions(fileId, base))
-    if (!latest) return 0
-    const r = await api.get(`${base}/versions/${latest.id}/download`, { responseType: 'arraybuffer' })
-    const blob = new Uint8Array(r.data as ArrayBuffer)
-    if (blob.length > 0) {
-      const state = await openDriveObject(blob, await keyOf(latest.keyGeneration), {
-        fileId,
-        generation: latest.keyGeneration,
-        revisionId: latest.id,
-        revisionContentEnvelope: latest.revisionContentEnvelope,
-      })
-      Y.applyUpdateV2(doc, state, 'remote')
-    }
-    return latest.seqAtSnapshot
+    const saved = await states.loadState()
+    if (!saved) return 0
+    if (saved.state.length > 0) Y.applyUpdateV2(doc, saved.state, 'remote')
+    return saved.seq
   }
 
   // 6. The relay: replays what came after the saved state, then live frames.

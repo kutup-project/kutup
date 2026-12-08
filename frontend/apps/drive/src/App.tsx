@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { lazy, useEffect, useMemo, type ReactNode } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { useKeepFileSharesCurrent } from '@kutup/drive-core/fileShares'
 import { FileRoute } from '@kutup/editors/FileRoute'
@@ -23,6 +23,9 @@ import { kutupSessionSource } from '@kutup/drive-kutup/kutupSession'
 import { useUploadActions } from '@kutup/drive-kutup/uploads/useUploadActions'
 import { OfficePreviewer } from '@kutup/drive-kutup/thumbnails/officePreview'
 import { setThumbnailStoredListener } from '@kutup/drive-core/thumbnailQueue'
+
+// The file page, its editors and Kutup's document store load when a file is opened.
+const FilePage = lazy(() => import('./app/FilePage'))
 
 /** Thumbnails stored in the background show up without a reload. */
 function ThumbnailRefresh() {
@@ -74,8 +77,8 @@ function SignedIn() {
         <CurrentFolderProvider>
           <Routes>
             {/* A file opens full screen, outside the Drive frame. */}
-            <Route path="/file/:cid/:fid" element={<FileRoute />} />
-            <Route path="/shared/file/:fid" element={<FileRoute shared />} />
+            <Route path="/file/:cid/:fid" element={<FileRoute page={FilePage} />} />
+            <Route path="/shared/file/:fid" element={<FileRoute shared page={FilePage} />} />
             {/* Drive's pages, in the frame with Kutup's account parts. */}
             <Route path="*" element={<DriveRoutes frame={<KutupFrame />} />} />
           </Routes>

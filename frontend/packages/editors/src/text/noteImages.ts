@@ -1,14 +1,13 @@
-// Images in Markdown notes, stored inside the note: each is sealed under the
-// note's file key as one of its assets (the per-file asset store whiteboards
-// use, bound to the file, the asset id and the key's generation), named by
-// its content hash, and written into the note as
+// Images in Markdown notes, stored inside the note: each is one of its assets
+// (the per-file asset store whiteboards use, `DocumentStore.assets`; Kutup
+// seals it under the note's file key, bound to the file, the asset id and the
+// key's generation), named by its content hash, and written into the note as
 //
 //   ![name](kutup:asset/<id>)
 //
 // The preview opens it in the browser and shows it from a blob: URL. Anyone
-// the note is shared with can see its images; the server sees neither.
+// the note is shared with can see its images; Kutup's server sees neither.
 
-import { fetchAsset, uploadAsset } from '@kutup/collab/whiteboardAssets'
 import { hash } from '@kutup/crypto/hash'
 
 /** Pictures every browser shows. SVG is left out (it is a document, not a picture). */
@@ -51,25 +50,21 @@ export function imageTypeOf(bytes: Uint8Array): string | null {
   return null
 }
 
-export interface NoteAssetTarget {
-  fileId: string
-  fileKey: Uint8Array
-  generation: number
-  /** Keys of older generations: an image stored before the note was re-keyed. */
-  keyAt?: (generation: number) => Promise<Uint8Array>
-  /** A note on another server: its relay through this one (see `collabBase`). */
-  base?: string
+/** The note's own assets: `DocumentStore.assets` for the open note. */
+export interface NoteAssets {
+  put(assetId: string, bytes: Uint8Array): Promise<void>
+  get(assetId: string): Promise<Uint8Array>
 }
 
-/** Seals and stores one pasted or dropped image; resolves to its asset id. */
-export async function storeNoteImage(target: NoteAssetTarget, file: File): Promise<string> {
+/** Stores one pasted or dropped image; resolves to its asset id. */
+export async function storeNoteImage(assets: NoteAssets, file: File): Promise<string> {
   if (!NOTE_IMAGE_TYPES.has(file.type)) throw new NoteImageTypeError(file.type)
   if (file.size > MAX_NOTE_IMAGE_BYTES) throw new NoteImageTooLargeError(String(file.size))
   const bytes = new Uint8Array(await file.arrayBuffer())
   // The bytes must be the picture they say they are.
   if (imageTypeOf(bytes) === null) throw new NoteImageTypeError(file.type)
   const assetId = await assetIdOf(bytes)
-  await uploadAsset({ fileId: target.fileId, assetId, generation: target.generation }, bytes, target.fileKey, target.base)
+  await assets.put(assetId, bytes)
   return assetId
 }
 
@@ -77,13 +72,14 @@ export async function storeNoteImage(target: NoteAssetTarget, file: File): Promi
  * Opens a note's images once each, as blob: URLs, for this note's session;
  * `dispose` releases them.
  */
-export function noteImageResolver(target: NoteAssetTarget) {
+export function noteImageResolver(assets: NoteAssets) {
   const cache = new Map<string, Promise<string | null>>()
   return {
     resolve(assetId: string): Promise<string | null> {
       let hit = cache.get(assetId)
       if (!hit) {
-        hit = fetchAsset({ fileId: target.fileId, assetId, generation: target.generation }, target.fileKey, target.keyAt, target.base)
+        hit = assets
+          .get(assetId)
           .then((bytes) => {
             const type = imageTypeOf(bytes)
             return type ? URL.createObjectURL(new Blob([bytes as BlobPart], { type })) : null

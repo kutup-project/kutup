@@ -1,23 +1,23 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
-import { listVersions, type VersionRow as VR } from '@kutup/collab/api'
+import type { DocumentVersion, OpenDocument } from '../store'
+import { useDocumentStore } from '../storeContext'
 import VersionRow from './VersionRow'
 
 interface Props {
-  fileId: string
+  doc: OpenDocument
   /** Optional callback when the user clicks "Restore" on a version. The editor
    *  is responsible for actually restoring; the panel just emits the click. */
   onRestore?: (versionId: string) => void
   /** View-only access: no naming, keeping or restoring. */
   readOnly?: boolean
-  /** A file on another server: its calls go through this server. */
-  base?: string
 }
 
-export default function VersionHistoryPanel({ fileId, onRestore, readOnly = false, base }: Props) {
+export default function VersionHistoryPanel({ doc, onRestore, readOnly = false }: Props) {
   const { t } = useTranslation()
-  const [versions, setVersions] = useState<VR[]>([])
+  const store = useDocumentStore()
+  const [versions, setVersions] = useState<DocumentVersion[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
 
@@ -27,7 +27,7 @@ export default function VersionHistoryPanel({ fileId, onRestore, readOnly = fals
     setFailed(false)
     void (async () => {
       try {
-        const v = await listVersions(fileId, base)
+        const v = await store.versions(doc)
         if (alive) setVersions(v)
       } catch {
         if (alive) setFailed(true)
@@ -36,7 +36,7 @@ export default function VersionHistoryPanel({ fileId, onRestore, readOnly = fals
       }
     })()
     return () => { alive = false }
-  }, [fileId, base])
+  }, [store, doc])
 
   if (loading) {
     return (
@@ -61,8 +61,7 @@ export default function VersionHistoryPanel({ fileId, onRestore, readOnly = fals
       {versions.map((v, index) => (
         <VersionRow
           key={v.id}
-          fileId={fileId}
-          base={base}
+          doc={doc}
           v={v}
           // Newest first: the newest is the file's current content and stays.
           newest={index === 0}

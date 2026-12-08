@@ -9,7 +9,7 @@ import { editorKindFor, extensionOf, opensInOffice } from '@kutup/drive-core/edi
 import { PublicLinkPassword } from '@kutup/drive-ui/PublicLinkPassword'
 import { PublicNotice } from '@kutup/drive-ui/PublicNotice'
 import { reportPublicLink } from '@kutup/drive-core/linkReports'
-import { loadAppDirectory } from '@kutup/session/apps'
+import { getAppDirectory, loadAppDirectory } from '@kutup/session/apps'
 import { Alert } from '@kutup/ui/components/alert'
 import { KutupLogo } from '@kutup/ui/components/brand'
 import { Button } from '@kutup/ui/components/button'
@@ -233,6 +233,8 @@ function Shown({ token, file, bytes }: { token: string; file: PublicFile; bytes:
         readOnly
         fileId={file.row.id}
         filename={name}
+        // Loaded with the share (above): Kutup's OnlyOffice origin.
+        officeOrigin={getAppDirectory().editor}
         fileKey={file.currentKey}
         keyGeneration={file.row.keyGeneration}
         fileKeyAt={fileKeyAt}

@@ -1,59 +1,42 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, BookmarkPlus, Check, Download, Eye, History, Save, UserPlus, WifiOff, X } from 'lucide-react'
 import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type MutableRefObject, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { lostUnsentEdits } from './replacedNotice'
-import { fileKind } from '@kutup/drive-core/kinds'
+import { fileKind } from '@kutup/drive-source/kinds'
+import { useDriveSource, useSessionSource } from '@kutup/drive-source/context'
+import type { DriveSource, FileView, FolderView, PlaybackFallback, SharedWithMeFileView } from '@kutup/drive-source/source'
+import { editorKindFor, extensionOf, type EditorKind } from '@kutup/drive-source/editorKind'
 import { kindTileSvg } from '@kutup/drive-ui/kindTile'
+import { NameDialog } from '@kutup/drive-ui/NameDialog'
 import { appUrl } from '@kutup/session/apps'
 import { useAccountUiPreferences } from '@kutup/session/uiPreferences'
-import { QuotaExceededError } from '@kutup/session/errors'
 import api from '@kutup/session/client'
-import { useRequiredSession } from '@kutup/session/store'
 import { KutupLogo } from '@kutup/ui/components/brand'
 import { Button } from '@kutup/ui/components/button'
 import { LoadingPanel } from '@kutup/ui/components/states'
 import { ThemeToggle } from '@kutup/ui/components/theme-toggle'
 import { formatBytes } from '@kutup/ui/lib/format'
-import { isNameTaken } from '@kutup/drive-core/names'
-import { NameDialog } from '@kutup/drive-ui/NameDialog'
-import { downloadFile, FsaRequiredError } from './files/downloads'
-import { filesKey, useFolderFiles } from '@kutup/drive-core/files'
-import { currentContentOf, fileKeyAt, versionContentOf } from '@kutup/drive-core/keyring'
-import { rekeyFile } from '@kutup/drive-core/rekey'
-import { openPlayback, type PlaybackFallback } from '@kutup/drive-core/playback'
-import { shareRole, useSharedFiles, type ShareRole } from '@kutup/drive-core/fileShares'
-import { useFolders } from '@kutup/drive-core/folders'
-import { useRenameFile } from '@kutup/drive-core/mutations'
-import { personOf, usePeople } from '@kutup/drive-core/people'
-import type { ClaimedKeys } from '@kutup/drive-core/identityPins'
-import { folderOwnerClaim } from '@kutup/drive-core/identityStatus'
-import { IdentityBanner, VerifyPersonButton } from '@kutup/drive-ui/IdentityWarning'
-import { collabBase, contentPath, fileLocation, fileMetadataOf, type DriveFile, type FileLocation, type Folder } from '@kutup/drive-core/model'
-import { appFor, currentApp, filePath, folderPath, mapsListUrl, openedFrom, passVaultUrl } from './paths'
-import { contentAt, currentContent, versionToOpen } from './content'
+import { collabSocketFailures, resetCollabConnectivity, subscribeCollabConnectivity, unsentCollabFrames } from '@kutup/collab/connectivity'
+import { renderPdfFirstPageV1 } from '@kutup/files/mediaPreview'
+import type { MadeThumbnails } from '@kutup/files/thumbnails'
+import { THUMBNAIL_MAX_SIDE } from '@kutup/crypto/thumbnail'
+import { hash } from '@kutup/crypto/hash'
+import { currentApp, folderPath, openedFrom } from './paths'
 import CursorColorPicker from './CursorColorPicker'
 import { OfficeEditor, TextCollabEditor, WhiteboardEditor } from './dispatch'
-import { editorKindFor, extensionOf, type EditorKind } from '@kutup/drive-core/editorKind'
-import type { OfficeEditorHandle, SessionBase } from './office/OfficeEditor'
+import type { OfficeEditorHandle } from './office/OfficeEditor'
 import { EditorNotice } from './office/EditorNotice'
-import { listVersions, patchVersion } from '@kutup/collab/api'
-import { collabSocketFailures, resetCollabConnectivity, subscribeCollabConnectivity, unsentCollabFrames } from '@kutup/collab/connectivity'
-import { loadVersionBytes, saveSnapshot, type LogPosition, type SnapshotTarget } from './snapshots'
-import { renderPdfFirstPageV1 } from '@kutup/files/mediaPreview'
-import { THUMBNAIL_MAX_SIDE } from '@kutup/crypto/thumbnail'
+import { kutupCollab } from './kutupStore'
+import type { LogPosition, OpenDocument, SessionBase } from './store'
+import { useDocumentStore } from './storeContext'
 import { exportScene, thumbnailsOfDrawing, thumbnailsOfPicture } from './thumbnails/make'
-import { enqueueThumbnail } from '@kutup/drive-core/thumbnailQueue'
-import { storeThumbnails } from '@kutup/drive-core/thumbnails'
 import RestoreConfirmDialog, { type RestoreChoice } from './versions/RestoreConfirmDialog'
-import { FileShareDialog } from '@kutup/drive-ui/FileShareDialog'
 import VersionHistoryPanel from './versions/VersionHistoryPanel'
 import { chooseViewer } from './viewers/dispatch'
 import { useCursorColor } from './useCursorColor'
 import type { WhiteboardEditorHandle } from './whiteboard/WhiteboardEditor'
-import { hash } from '@kutup/crypto/hash'
 
 /**
  * Decrypted content lives entirely in tab memory, so a large picture or PDF
@@ -72,13 +55,6 @@ type Opened =
   | { kind: 'none' }
 
 type Failure = 'notFound' | 'undecryptable' | 'tooLarge' | 'mediaTooLarge' | 'busy' | 'loadFailed' | 'waitingForOwner'
-
-interface Keys {
-  /** Where new saves and frames go: the file's current key and generation. */
-  target: SnapshotTarget
-  /** The file key of any generation: older log frames, versions and assets. */
-  fileKeyAt: (generation: number) => Promise<Uint8Array>
-}
 
 /**
  * `/file/:cid/:fid`: one file, full screen. Notes and code open in the
@@ -130,35 +106,98 @@ export function FileEditorPage({ shared = false }: { shared?: boolean }) {
   const { cid = '', fid = '' } = useParams()
   // Outside Drive's shell, with its own theme switch.
   useAccountUiPreferences()
-  return <OpenFile key={`${shared ? 'shared' : cid}/${fid}`} cid={shared ? null : cid} fid={fid} />
+  return shared ? <SharedFile key={`shared/${fid}`} fid={fid} /> : <FolderFile key={`${cid}/${fid}`} cid={cid} fid={fid} />
 }
 
-function OpenFile({ cid, fid }: { cid: string | null; fid: string }) {
+/** The file and where it is, as the source lists them, and how far the lists have loaded. */
+interface Listed {
+  fid: string
+  folder: FolderView | undefined
+  file: FileView | undefined
+  /** A file shared by itself: its share (undefined in a folder). */
+  sharedFile: SharedWithMeFileView | undefined
+  loaded: boolean
+  refetching: boolean
+  failed: boolean
+}
+
+/** `/file/:cid/:fid`: a file in one of the person's folders. */
+function FolderFile({ cid, fid }: { cid: string; fid: string }) {
+  const source = useDriveSource()
+  const folders = source.useFolders()
+  const folder = folders.data?.byId.get(cid)
+  const files = source.useFolderFiles(folder)
+  return (
+    <OpenFile
+      listed={{
+        fid,
+        folder,
+        file: files.data?.find((f) => f.id === fid),
+        sharedFile: undefined,
+        loaded: folders.isSuccess && (!folder || !source.isOpen(folder) || files.isSuccess),
+        refetching: folders.isFetching || files.isFetching,
+        failed: folders.isError || files.isError,
+      }}
+    />
+  )
+}
+
+/** `/shared/file/:fid`: a file someone shared by itself (docs/plans/drive-file-sharing.md); there is no folder behind it. */
+function SharedFile({ fid }: { fid: string }) {
+  const source = useDriveSource()
+  const folders = source.useFolders()
+  const sharedFiles = source.useSharedFiles()
+  const sharedFile = sharedFiles.data?.find((s) => s.file.id === fid)
+  return (
+    <OpenFile
+      listed={{
+        fid,
+        folder: sharedFile?.container,
+        file: sharedFile?.file,
+        sharedFile,
+        loaded: sharedFiles.isSuccess,
+        refetching: folders.isFetching || sharedFiles.isFetching,
+        failed: folders.isError || sharedFiles.isError,
+      }}
+    />
+  )
+}
+
+/** A folder on another server (federation): its files are reached through this one. */
+function onAnotherServer(folder: Pick<FolderView, 'source' | 'remoteShareId' | 'remoteFileShareId'>): boolean {
+  return Boolean(folder.remoteFileShareId) || (folder.source === 'remote' && Boolean(folder.remoteShareId))
+}
+
+/**
+ * Where a file opened in the wrong app goes: its address there, keeping the
+ * app it was opened from (`from`) when the address names one.
+ */
+function leaveFor(url: string): string {
+  const from = new URLSearchParams(window.location.search).get('from')
+  const next = new URL(url, window.location.href)
+  if (from && next.searchParams.has('from')) next.searchParams.set('from', from)
+  return next.href
+}
+
+function OpenFile({ listed }: { listed: Listed }) {
+  const { fid, folder, file, sharedFile } = listed
   // Declared before the hook below, so it runs first for a new file.
   useEffect(() => resetCollabConnectivity(), [fid])
   const live = useLiveEditingBlocked()
   // Read-only only when nothing typed here is still waiting to be sent.
   const liveBlocked = live === 'blocked'
   const { t } = useTranslation()
-  const session = useRequiredSession()
-  const folders = useFolders()
-  const inFolder = folders.data?.byId.get(cid ?? '')
-  const folderFiles = useFolderFiles(inFolder)
-  const sharedFiles = useSharedFiles({ enabled: cid === null })
-  const sharedFile = cid === null ? sharedFiles.data?.find((s) => s.file.id === fid) : undefined
-  const folder = cid === null ? sharedFile?.container : inFolder
-  const file = cid === null ? sharedFile?.file : folderFiles.data?.find((f) => f.id === fid)
-  // Either the folder's listing or, for a file shared by itself, the list of those.
-  const files = cid === null ? sharedFiles : folderFiles
+  const source = useDriveSource()
+  const session = useSessionSource()
+  const store = useDocumentStore()
 
-  // The folder and file as they were when the file opened. Their keys are
-  // what the editors hold: a rename refetches the list, which decrypts fresh
-  // key copies, and handing those over would tear the editors' sessions down
-  // for nothing. Names and permissions are read live below.
-  const queryClient = useQueryClient()
-  const [picked, setPicked] = useState<{ folder: Folder; file: DriveFile } | null>(null)
+  // The folder and file as they were when the file opened. The document is
+  // what the editors hold: a rename refetches the list, and reopening the
+  // document for it would tear the editors' sessions down for nothing.
+  // Names and permissions are read live below.
+  const [picked, setPicked] = useState<{ folder: FolderView; file: FileView } | null>(null)
   const [opened, setOpened] = useState<Opened | null>(null)
-  const [keys, setKeys] = useState<Keys | null>(null)
+  const [doc, setDoc] = useState<OpenDocument | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
   // Bumped to remount a whole-file editor on restored content.
   const [generation, setGeneration] = useState(0)
@@ -168,49 +207,36 @@ function OpenFile({ cid, fid }: { cid: string | null; fid: string }) {
   // A live office session started from this version: open it, not the latest.
   const [openAt, setOpenAt] = useState<SessionBase | null>(null)
 
-  const listsLoaded = cid === null ? files.isSuccess : folders.isSuccess && (!folder?.key || files.isSuccess)
-  const refetching = folders.isFetching || files.isFetching
   useEffect(() => {
-    if (picked || !listsLoaded) return
+    if (picked || !listed.loaded) return
     if (sharedFile?.state === 'waiting') setFailure('waitingForOwner')
-    // A file has one address: one opened in the other app goes there (a
-    // link from before, or one typed in), and a place list to Maps.
-    else if (folder && file && appFor(file.name) === 'maps') window.location.replace(mapsListUrl(folder, file.id))
-    else if (folder && file && appFor(file.name, folder) === 'pass') window.location.replace(passVaultUrl(file.id))
-    else if (folder && file && appFor(file.name, folder) !== currentApp()) {
-      const app = appFor(file.name, folder) as 'drive' | 'office'
-      window.location.replace(appUrl(app, `${filePath(folder, file.id)}${window.location.search}`))
+    else if (folder && file) {
+      // A file has one address: one opened in another app goes there (a
+      // link from before, or one typed in).
+      const address = source.fileAddress(folder, file)
+      if (address.kind === 'url') window.location.replace(leaveFor(address.url))
+      else setPicked({ folder, file })
     }
-    else if (folder && file) setPicked({ folder, file })
     // A document just created from New may not be in the cached list yet:
     // only a list fresh from the server can say the file is not there.
-    else if (!refetching) setFailure(folders.isError || files.isError ? 'loadFailed' : 'notFound')
-  }, [picked, listsLoaded, refetching, folder, file, sharedFile?.state, folders.isError, files.isError])
+    else if (!listed.refetching) setFailure(listed.failed ? 'loadFailed' : 'notFound')
+  }, [picked, listed.loaded, listed.refetching, listed.failed, folder, file, sharedFile?.state, source])
 
   useEffect(() => {
     if (!picked) return
     const { folder: container, file: f } = picked
-    // A file shared by itself has no folder key: its own is enough.
-    if ((!container.key && container.source !== 'file') || !f.fileKey || !f.name) {
+    const name = f.name
+    if (!name) {
       setFailure('undecryptable')
       return
     }
-    const name = f.name
-    const target: SnapshotTarget = {
-      fileKey: f.fileKey,
-      context: { fileId: f.id, generation: f.keyGeneration },
-      // Each whole-file save commits the file's next metadata on top of this.
-      file: { collectionId: f.collectionId, metadataRevision: f.metadataRevision, metadata: f.content ? fileMetadataOf(f) : null },
-    }
-    const keyOf = (generation: number) => fileKeyAt(f, generation)
 
     let cancelled = false
     let blobUrl: string | null = null
     let closePlayback: (() => void) | null = null
     const controller = new AbortController()
     void (async () => {
-      const location = fileLocation(container)
-      const remote = location.kind !== 'local'
+      const remote = onAnotherServer(container)
       // On another server, notes are edited live through this one
       // (docs/plans/collab-federation.md); office documents and whiteboards
       // are not yet.
@@ -218,21 +244,28 @@ function OpenFile({ cid, fid }: { cid: string | null; fid: string }) {
       // A PDF you may change opens in ONLYOFFICE's PDF editor; one you may
       // only read (or on another server) in the viewer.
       const kind = editorKindFor(name) ?? (viewer?.kind === 'pdf' && container.canUpload && !remote ? 'office' : null)
-      const editor = remote && kind !== 'text' ? null : kind
-      // An editor writes only under the folder's current key: a file the
-      // folder rotated past moves to it first (docs/plans/drive-share-revocation.md).
-      if (editor && !remote && container.canUpload && f.keyEpoch < container.keyEpoch) {
-        try {
-          const rekeyed = await rekeyFile(container, f)
-          void queryClient.invalidateQueries({ queryKey: filesKey(container.id) })
-          if (!cancelled) setPicked({ folder: container, file: rekeyed })
-        } catch {
-          if (!cancelled) setFailure('loadFailed')
+      // Office documents open only where the store has an OnlyOffice to open them in.
+      const editor = (remote && kind !== 'text') || (kind === 'office' && !store.officeOrigin) ? null : kind
+      let document: OpenDocument
+      try {
+        const result = await store.open(container, f, { editor: editor !== null, readOnly: !container.canUpload })
+        if (cancelled) return
+        if (result === 'undecryptable' || result === 'waitingForOwner') {
+          setFailure(result)
+          return
         }
+        // Moved to its folder's current key first: open it again as it is now.
+        if ('rekeyed' in result) {
+          setPicked({ folder: container, file: result.rekeyed })
+          return
+        }
+        document = result
+      } catch {
+        if (!cancelled) setFailure('loadFailed')
         return
       }
       if (!editor && !viewer) {
-        setKeys({ target, fileKeyAt: keyOf })
+        setDoc(document)
         setOpened({ kind: 'none' })
         return
       }
@@ -246,14 +279,14 @@ function OpenFile({ cid, fid }: { cid: string | null; fid: string }) {
             if (next.kind === 'ready') setOpened({ kind: 'viewer', blobUrl: next.src, mimeType: viewer.mimeType })
             else setFailure(next.kind === 'busy' ? 'busy' : next.kind === 'tooLarge' ? 'mediaTooLarge' : 'loadFailed')
           }
-          const playback = await openPlayback(container, f, controller.signal, undefined, replaced)
+          const playback = await source.openPlayback(container, f, controller.signal, undefined, replaced)
           if (cancelled) {
             if (playback.kind === 'ready') playback.close()
             return
           }
           if (playback.kind === 'ready') {
             closePlayback = playback.close
-            setKeys({ target, fileKeyAt: keyOf })
+            setDoc(document)
             setOpened({ kind: 'viewer', blobUrl: playback.src, mimeType: viewer.mimeType })
           } else setFailure(playback.kind === 'busy' ? 'busy' : 'mediaTooLarge')
         } catch {
@@ -268,24 +301,19 @@ function OpenFile({ cid, fid }: { cid: string | null; fid: string }) {
       try {
         let bytes: Uint8Array
         let base: SessionBase = { versionId: null, seq: 0 }
-        // Each stored thing opens with the key generation it was sealed under.
         if (editor === 'office' || editor === 'whiteboard' || viewer?.kind === 'pdf') {
           // Reopen what was last saved, not the upload (a PDF edited in
           // ONLYOFFICE is saved as versions, and the viewer shows the latest).
-          const content =
-            editor === 'office' && openAt ? await contentAt(f, openAt.versionId) : await currentContent(container, f)
-          if (content.kind === 'version') base = { versionId: content.versionId, seq: content.seqAtSnapshot }
-          bytes =
-            content.kind === 'version'
-              ? await loadVersionBytes(await versionToOpen(f, content), content.path)
-              : await loadOriginal(location, f)
+          const content = editor === 'office' && openAt ? await store.loadAt(document, openAt.versionId) : await store.loadCurrent(document)
+          bytes = content.bytes
+          base = content.base
         } else {
-          // Notes pick their latest version up themselves; the upload only
-          // seeds a note that has never been edited.
-          bytes = await loadOriginal(location, f)
+          // Notes pick their latest version up themselves; the file as stored
+          // only seeds a note that has never been edited.
+          bytes = await store.loadFile(document)
         }
         if (cancelled) return
-        setKeys({ target, fileKeyAt: keyOf })
+        setDoc(document)
         if (editor === 'text') {
           setOpened({ kind: 'text', initialText: new TextDecoder().decode(bytes) })
         } else if (editor) {
@@ -304,7 +332,7 @@ function OpenFile({ cid, fid }: { cid: string | null; fid: string }) {
       closePlayback?.()
       if (blobUrl) URL.revokeObjectURL(blobUrl)
     }
-  }, [picked, queryClient, reopen, openAt])
+  }, [picked, reopen, openAt, store, source])
 
   // Live: the current name and permissions (a rename shows at once).
   const liveFolder = folder ?? picked?.folder
@@ -345,19 +373,19 @@ function OpenFile({ cid, fid }: { cid: string | null; fid: string }) {
   // file does (hidden, into the cache), instead of after it. First in the
   // tree, so it stays mounted (and its downloads go on) when the editor
   // opens. docs/research/18-web-performance.md.
-  const warmType = officeWarmType(file, folder)
-  const warm = warmType ? (
+  const warmType = officeWarmType(file, folder, store.officeOrigin, source)
+  const warm = warmType && store.officeOrigin ? (
     <iframe
       key="warm"
       hidden
       aria-hidden
       tabIndex={-1}
       title=""
-      src={appUrl('editor', `/onlyoffice/inner.html?${new URLSearchParams({ warm: '1', type: warmType }).toString()}`)}
+      src={new URL(`/onlyoffice/inner.html?${new URLSearchParams({ warm: '1', type: warmType }).toString()}`, store.officeOrigin).href}
     />
   ) : null
 
-  if (!opened || !keys || !liveFolder || !liveFile || !name) {
+  if (!opened || !doc || !liveFolder || !liveFile || !name) {
     return (
       <>
         {warm}
@@ -367,6 +395,10 @@ function OpenFile({ cid, fid }: { cid: string | null; fid: string }) {
       </>
     )
   }
+
+  // Someone else's file: who shared it with this account, and whose it is.
+  const sharer = sharedFile?.sharerAccount ?? (liveFolder.source !== 'owned' ? liveFolder.ownerAccount : null)
+  const owner = sharedFile?.ownerAccount ?? sharer
 
   return (
     <>
@@ -379,31 +411,16 @@ function OpenFile({ cid, fid }: { cid: string | null; fid: string }) {
         file={liveFile}
         name={name}
         opened={opened}
-        keys={keys}
+        doc={doc}
         // As the file opened: an editor stays one for the session (the server
         // drops a narrowed share's edits and closes its socket).
         readOnly={!(picked?.folder ?? liveFolder).canUpload || liveBlocked}
         liveBlocked={live !== 'live'}
         unsentEdits={live === 'blockedWithEdits'}
         notice={sharedFile?.state === 'editsWait' && sharedFile.canEdit ? t('file.editsWait') : null}
-        shareRole={shareRole(liveFolder, liveFile, sharedFile)}
-        sharedBy={
-          sharedFile
-            ? {
-                sharer: sharedFile.sharerAccount,
-                owner: sharedFile.ownerAccount,
-                sharerClaim: sharedFile.sharerClaim,
-                ownerClaim: sharedFile.ownerClaim,
-              }
-            : liveFolder.source !== 'owned' && liveFolder.ownerAccount
-              ? {
-                  sharer: liveFolder.ownerAccount,
-                  owner: liveFolder.ownerAccount,
-                  sharerClaim: folderOwnerClaim(liveFolder),
-                  ownerClaim: folderOwnerClaim(liveFolder),
-                }
-              : null
-        }
+        // An editor the owner lets share a file shared with them may share it on.
+        mayShare={source.mayShare({ folder: liveFolder, file: liveFile }) || Boolean(sharedFile?.canShare && source.isFileOpen(liveFile))}
+        sharedBy={sharer && owner ? { sharer, owner } : null}
         mayRename={
           liveFolder.source === 'file'
             ? liveFolder.canUpload
@@ -435,28 +452,29 @@ function OpenFile({ cid, fid }: { cid: string | null; fid: string }) {
  * (not on another server), on the Office site — elsewhere it is about to
  * move there, and only Office may frame the sandbox.
  */
-function officeWarmType(file: DriveFile | undefined, folder: Folder | undefined): 'docx' | 'xlsx' | 'pptx' | null {
-  if (!file?.name || !folder || fileLocation(folder).kind !== 'local' || currentApp() !== 'office') return null
+function officeWarmType(
+  file: FileView | undefined,
+  folder: FolderView | undefined,
+  officeOrigin: string | null,
+  source: DriveSource,
+): 'docx' | 'xlsx' | 'pptx' | null {
+  if (!officeOrigin || !file?.name || !folder || onAnotherServer(folder) || source.fileAddress(folder, file).kind !== 'page') return null
   const ext = file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase()
   return ext === 'docx' || ext === 'xlsx' || ext === 'pptx' ? ext : null
 }
 
-/** The file's current content, opened against what its metadata commits to. */
-async function loadOriginal(location: FileLocation, file: DriveFile): Promise<Uint8Array> {
-  return loadVersionBytes(await currentContentOf(file), contentPath(location, file.id))
-}
-
-function useDownload(folder: Folder | undefined, file: DriveFile | undefined) {
+function useDownload(folder: FolderView | undefined, file: FileView | undefined) {
   const { t } = useTranslation()
+  const source = useDriveSource()
   return useCallback(async () => {
     if (!folder || !file) return
     try {
-      await downloadFile(folder, file)
+      await source.downloadFile(folder, file)
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return
-      toast.error(error instanceof FsaRequiredError ? t('file.zipTooLarge') : t('file.downloadFailed'))
+      toast.error(source.downloadFailure(error) === 'zipTooLarge' ? t('file.zipTooLarge') : t('file.downloadFailed'))
     }
-  }, [folder, file, t])
+  }, [folder, file, source, t])
 }
 
 /**
@@ -465,7 +483,7 @@ function useDownload(folder: Folder | undefined, file: DriveFile | undefined) {
  * or else this app's own place for it — Office's home, or the file's folder
  * in Drive.
  */
-function useBack(folder: Folder | undefined): { app: 'drive' | 'office'; path: string; label: string } {
+function useBack(folder: FolderView | undefined): { app: 'drive' | 'office'; path: string; label: string } {
   const { t } = useTranslation()
   const [params] = useSearchParams()
   const app = openedFrom(params.get('from')) ?? currentApp()
@@ -494,7 +512,7 @@ function BackLink({ back, children, labelled }: { back: ReturnType<typeof useBac
   )
 }
 
-function FailurePanel({ failure, folder, file }: { failure: Failure; folder?: Folder; file?: DriveFile }) {
+function FailurePanel({ failure, folder, file }: { failure: Failure; folder?: FolderView; file?: FileView }) {
   const { t, i18n } = useTranslation()
   const back = useBack(folder)
   const download = useDownload(folder, file)
@@ -534,22 +552,22 @@ function Workspace({
   file,
   name,
   opened,
-  keys,
+  doc,
   readOnly,
   liveBlocked,
   unsentEdits,
   notice,
-  shareRole: mayShare,
+  mayShare,
   sharedBy,
   mayRename,
   onRestored,
   onOutdated,
 }: {
-  folder: Folder
-  file: DriveFile
+  folder: FolderView
+  file: FileView
   name: string
   opened: Opened
-  keys: Keys
+  doc: OpenDocument
   /** A view-only share: editors open read-only, nothing is saved. */
   readOnly: boolean
   /** This network blocks live editing: say so above the document. */
@@ -558,10 +576,10 @@ function Workspace({
   unsentEdits: boolean
   /** Why an editor opened read-only when that is not its share. */
   notice: string | null
-  /** How this account may share the file from here, if at all. */
-  shareRole: ShareRole | null
+  /** Whether this account may share the file from here. */
+  mayShare: boolean
   /** Someone else's file: who shared it with this account, and whose it is. */
-  sharedBy: { sharer: string; owner: string; sharerClaim: ClaimedKeys; ownerClaim: ClaimedKeys } | null
+  sharedBy: { sharer: string; owner: string } | null
   mayRename: boolean
   onRestored: (bytes: Uint8Array, base: SessionBase) => void
   /** The office session's base is another version: reopen from it. */
@@ -569,9 +587,11 @@ function Workspace({
   onOutdated: (base?: SessionBase, reset?: boolean, unsavedDrawing?: boolean) => void
 }) {
   const { t } = useTranslation()
+  const source = useDriveSource()
+  const store = useDocumentStore()
   const back = useBack(folder)
   const download = useDownload(folder, file)
-  const rename = useRenameFile()
+  const rename = source.useRenameFile()
   const [renaming, setRenaming] = useState(false)
   const [sharing, setSharing] = useState(false)
   const officeRef = useRef<OfficeEditorHandle | null>(null)
@@ -581,34 +601,36 @@ function Workspace({
   const saveShortcut = useRef<(() => void) | null>(null)
   const wholeFile: EditorKind | null =
     opened.kind === 'office' || opened.kind === 'whiteboard' ? opened.kind : null
+  const { FileHeaderBanner, ShareDialog } = source
 
   const editor = (() => {
+    // Live editing seals its frames with Kutup's keys until CollabCrypto (3e).
+    const live = kutupCollab(doc)
     const common = {
       fileId: file.id,
       filename: name,
-      fileKey: keys.target.fileKey,
-      keyGeneration: keys.target.context.generation,
-      fileKeyAt: keys.fileKeyAt,
+      fileKey: live.fileKey,
+      keyGeneration: live.keyGeneration,
     }
     switch (opened.kind) {
-      case 'text': {
-        const location = fileLocation(folder)
+      case 'text':
         return (
           <TextCollabEditor
             {...common}
+            fileKeyAt={live.fileKeyAt}
+            doc={doc}
             initialContent={opened.initialText}
-            contentRevisionId={file.content?.revisionId ?? null}
-            metadataTarget={keys.target}
             readOnly={readOnly}
-            base={location.kind === 'local' ? undefined : collabBase(location, file.id)}
+            base={live.base}
           />
         )
-      }
       case 'office':
         return (
           <OfficeEditor
             ref={officeRef}
             {...common}
+            fileKeyAt={live.fileKeyAt}
+            officeOrigin={store.officeOrigin ?? ''}
             initialBytes={opened.bytes}
             base={opened.base}
             resetBase={opened.resetBase}
@@ -622,6 +644,7 @@ function Workspace({
           <WhiteboardEditor
             ref={whiteboardRef}
             {...common}
+            doc={doc}
             initialBytes={opened.bytes}
             base={opened.base}
             resetBase={opened.resetBase}
@@ -662,7 +685,7 @@ function Workspace({
         {sharedBy ? (
           <>
             <SharedBy sharer={sharedBy.sharer} owner={sharedBy.owner} />
-            <VerifyPersonButton account={sharedBy.sharer} claimed={sharedBy.sharerClaim} />
+            {FileHeaderBanner ? <FileHeaderBanner folder={folder} file={file} place="title" /> : null}
           </>
         ) : null}
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -672,17 +695,11 @@ function Workspace({
             </span>
           ) : null}
           {wholeFile && readOnly ? (
-            <ViewOnlyActions fileId={file.id} />
+            <ViewOnlyActions doc={doc} />
           ) : wholeFile ? (
             <WholeFileActions
-              openVersion={async (versionId) => {
-                // A version opens with the key generation it was saved under.
-                const version = (await listVersions(file.id)).find((v) => v.id === versionId)
-                if (!version) throw new Error('version not found')
-                return loadVersionBytes(await versionContentOf(file, version), `/drive/files/${file.id}/versions/${versionId}/download`)
-              }}
+              doc={doc}
               kind={wholeFile}
-              keys={keys}
               saveShortcut={saveShortcut}
               getBytes={async () =>
                 wholeFile === 'office' ? { bytes: (await officeRef.current!.save()).bytes } : whiteboardRef.current!.save()
@@ -723,9 +740,8 @@ function Workspace({
           </div>
         </div>
       </header>
-      {/* Who shared it may not be who the server says (docs/plans/drive-identity-pins.md). */}
-      {sharedBy ? <IdentityBanner account={sharedBy.sharer} claimed={sharedBy.sharerClaim} /> : null}
-      {sharedBy && sharedBy.owner !== sharedBy.sharer ? <IdentityBanner account={sharedBy.owner} claimed={sharedBy.ownerClaim} /> : null}
+      {/* Who shared it may not be who the server says (Kutup: docs/plans/drive-identity-pins.md). */}
+      {sharedBy && FileHeaderBanner ? <FileHeaderBanner folder={folder} file={file} place="below" /> : null}
       {liveBlocked && (wholeFile || opened.kind === 'text') ? (
         <div role="status" data-testid="editor-live-blocked" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-muted/60 px-3 py-2 text-sm">
           <WifiOff className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -743,7 +759,7 @@ function Workspace({
         <Suspense fallback={<LoadingPanel label={t('file.opening')} />}>{editor}</Suspense>
       </div>
       <NameDialog
-        nameTaken={isNameTaken}
+        nameTaken={source.isNameTaken}
         open={renaming}
         title={t('file.rename.title')}
         initial={name}
@@ -753,10 +769,7 @@ function Workspace({
         onClose={() => (setRenaming(false), rename.reset())}
         onSubmit={(next) => rename.mutate({ folder, file, name: next }, { onSuccess: () => setRenaming(false) })}
       />
-      <FileShareDialog
-        target={sharing && mayShare ? { folder, file, role: mayShare } : null}
-        onClose={() => setSharing(false)}
-      />
+      <ShareDialog open={sharing && mayShare} onOpenChange={setSharing} target={mayShare ? { folder, file } : null} />
     </div>
   )
 }
@@ -764,9 +777,9 @@ function Workspace({
 /** Who shared the file (by their name once they gave it), beside its name. */
 function SharedBy({ sharer, owner }: { sharer: string; owner: string }) {
   const { t } = useTranslation()
-  const people = usePeople()
-  const sharerName = personOf(people.data, sharer).name
-  const ownerName = personOf(people.data, owner).name
+  const source = useDriveSource()
+  const sharerName = source.usePersonName(sharer)
+  const ownerName = source.usePersonName(owner)
   return (
     <span
       data-testid="file-shared-by"
@@ -798,9 +811,8 @@ function NoPreview({ onDownload }: { onDownload: () => void }) {
  * (The text editor carries its own, driven by its Yjs snapshots.)
  */
 function WholeFileActions({
-  openVersion,
+  doc,
   kind,
-  keys,
   saveShortcut,
   getBytes,
   officePdf,
@@ -808,10 +820,8 @@ function WholeFileActions({
   logPosition,
   onRestored,
 }: {
-  /** A stored version's plaintext. */
-  openVersion: (versionId: string) => Promise<Uint8Array>
+  doc: OpenDocument
   kind: EditorKind
-  keys: Keys
   saveShortcut: MutableRefObject<(() => void) | null>
   /** The content to store, and (whiteboards) whom to tell whether it was stored. */
   getBytes: () => Promise<{ bytes: Uint8Array; settle?: (stored: boolean) => void }>
@@ -824,7 +834,8 @@ function WholeFileActions({
   onRestored: (bytes: Uint8Array, base: SessionBase) => void
 }) {
   const { t } = useTranslation()
-  const queryClient = useQueryClient()
+  const store = useDocumentStore()
+  const source = useDriveSource()
   const [saving, setSaving] = useState(false)
   const [justSaved, setJustSaved] = useState(false)
   const [naming, setNaming] = useState(false)
@@ -854,7 +865,7 @@ function WholeFileActions({
           // Stored already, by the save that produced it.
           settle?.(true)
           if (opts.label) {
-            await patchVersion(keys.target.context.fileId, previous.versionId, {
+            await store.labelVersion(doc, previous.versionId, {
               label: opts.label,
               keepForever: Boolean(opts.keepForever),
             })
@@ -865,13 +876,13 @@ function WholeFileActions({
           }
           return true
         }
-        const { id: versionId } = await saveSnapshot(keys.target, bytes, { ...opts, position })
+        const { id: versionId } = await store.saveFile(doc, bytes, { label: opts.label, keepForever: opts.keepForever, position })
         settle?.(true)
-        // The file's metadata moved on (its size and content): listings read it again.
-        void queryClient.invalidateQueries({ queryKey: filesKey(keys.target.file.collectionId) })
+        // What shows the file (its size and content) reads it again.
+        store.saved(doc)
         lastSaved.current = { digest, versionId }
-        if (kind === 'whiteboard') redrawWhiteboard(keys.target, versionId, bytes)
-        if (kind === 'office' && officePdf) redrawOffice(keys.target, versionId, officePdf, isSpreadsheet)
+        if (kind === 'whiteboard') store.storeThumbnails(doc, versionId, () => drawWhiteboard(bytes))
+        if (kind === 'office' && officePdf) store.storeThumbnails(doc, versionId, () => drawOffice(officePdf, isSpreadsheet))
         if (!opts.quiet) {
           setJustSaved(true)
           setTimeout(() => setJustSaved(false), 1500)
@@ -879,14 +890,14 @@ function WholeFileActions({
         return true
       } catch (error) {
         settle?.(false)
-        if (!opts.quiet) toast.error(error instanceof QuotaExceededError ? t('editor.quotaSave') : t('common.tryAgain'))
+        if (!opts.quiet) toast.error(store.isQuotaExceeded(error) ? t('editor.quotaSave') : t('common.tryAgain'))
         return false
       } finally {
         savingRef.current = false
         setSaving(false)
       }
     },
-    [getBytes, keys.target, kind, officePdf, isSpreadsheet, logPosition, queryClient, t],
+    [getBytes, doc, store, kind, officePdf, isSpreadsheet, logPosition, t],
   )
 
   // Ctrl/Cmd+S anywhere on the page. OnlyOffice runs in a frame and forwards
@@ -913,7 +924,8 @@ function WholeFileActions({
   async function restore(versionId: string, choice: RestoreChoice) {
     const id = toast.loading(t('file.restoring'))
     try {
-      const old = await openVersion(versionId)
+      // A version opens as it was stored.
+      const old = (await store.loadAt(doc, versionId)).bytes
       const time = new Date().toLocaleString()
       if (choice === 'save-and-restore') {
         await save({ label: t('editor.preRestoreLabel', { time }), quiet: true })
@@ -921,12 +933,12 @@ function WholeFileActions({
       // Restoring appends: the old content becomes the newest version, and
       // the log so far (edits to what it replaces) is behind it.
       const position = logPosition?.() ?? null
-      const restored = await saveSnapshot(keys.target, old, { label: t('editor.restoredLabel', { time }), position })
-      void queryClient.invalidateQueries({ queryKey: filesKey(keys.target.file.collectionId) })
+      const restored = await store.saveFile(doc, old, { label: t('editor.restoredLabel', { time }), position })
+      store.saved(doc)
       toast.success(t('editor.restored'), { id })
       onRestored(old, { versionId: restored.id, seq: restored.seqAtSnapshot })
     } catch (error) {
-      toast.error(error instanceof QuotaExceededError ? t('editor.quotaSave') : t('editor.restoreFailed'), { id })
+      toast.error(store.isQuotaExceeded(error) ? t('editor.quotaSave') : t('editor.restoreFailed'), { id })
     }
   }
 
@@ -967,13 +979,12 @@ function WholeFileActions({
 
       {historyOpen ? (
         <HistoryDrawer onClose={() => setHistoryOpen(false)}>
-          <VersionHistoryPanel fileId={keys.target.context.fileId} onRestore={setRestoring} />
+          <VersionHistoryPanel doc={doc} onRestore={setRestoring} />
         </HistoryDrawer>
       ) : null}
 
       <NameDialog
-
-        nameTaken={isNameTaken}
+        nameTaken={source.isNameTaken}
         open={naming}
         title={t('editor.nameVersion.title')}
         description={t('editor.nameVersion.description')}
@@ -1004,44 +1015,28 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** A saved whiteboard's thumbnail, drawn from the scene that was saved. */
-function redrawWhiteboard(target: SnapshotTarget, versionId: string, bytes: Uint8Array): void {
-  const json = new TextDecoder().decode(bytes)
-  enqueueThumbnail(target.context.fileId, async () => {
-    const png = await exportScene(json)
-    if (!png) return false
-    return storeThumbnails(
-      // Drawn from the version just saved, now the file's content.
-      { fileId: target.context.fileId, fileKey: target.fileKey, keyGeneration: target.context.generation, revisionId: versionId },
-      await thumbnailsOfDrawing(png),
-      versionId,
-    )
-  })
+/** A saved whiteboard's thumbnails, drawn from the scene that was saved (null: nothing to draw). */
+async function drawWhiteboard(bytes: Uint8Array): Promise<MadeThumbnails | null> {
+  const png = await exportScene(new TextDecoder().decode(bytes))
+  return png ? thumbnailsOfDrawing(png) : null
 }
 
 /**
- * A saved office document's thumbnail: OnlyOffice lays it out as a PDF in
+ * A saved office document's thumbnails: OnlyOffice lays it out as a PDF in
  * its sandbox (print → x2t), and page one is drawn here with PDF.js.
  */
-function redrawOffice(target: SnapshotTarget, versionId: string, pdf: () => Promise<Uint8Array>, trim: boolean): void {
-  enqueueThumbnail(target.context.fileId, async () => {
-    const bytes = await pdf()
-    // Printed with gridlines: its top-left corner, at a size cells can be read.
-    const png = await renderPdfFirstPageV1(bytes.slice().buffer, THUMBNAIL_MAX_SIDE.lg, undefined, trim ? { trim: 'corner' } : {})
-    if (!png) return false
-    return storeThumbnails(
-      { fileId: target.context.fileId, fileKey: target.fileKey, keyGeneration: target.context.generation, revisionId: versionId },
-      await thumbnailsOfPicture(png, true),
-      versionId,
-    )
-  })
+async function drawOffice(pdf: () => Promise<Uint8Array>, trim: boolean): Promise<MadeThumbnails | null> {
+  const bytes = await pdf()
+  // Printed with gridlines: its top-left corner, at a size cells can be read.
+  const png = await renderPdfFirstPageV1(bytes.slice().buffer, THUMBNAIL_MAX_SIDE.lg, undefined, trim ? { trim: 'corner' } : {})
+  return png ? thumbnailsOfPicture(png, true) : null
 }
 
 /**
  * What a viewer gets instead of Save: a note that the file is view-only,
  * and the history to look through.
  */
-function ViewOnlyActions({ fileId }: { fileId: string }) {
+function ViewOnlyActions({ doc }: { doc: OpenDocument }) {
   const { t } = useTranslation()
   const [historyOpen, setHistoryOpen] = useState(false)
   return (
@@ -1061,7 +1056,7 @@ function ViewOnlyActions({ fileId }: { fileId: string }) {
       </Button>
       {historyOpen ? (
         <HistoryDrawer onClose={() => setHistoryOpen(false)}>
-          <VersionHistoryPanel fileId={fileId} readOnly />
+          <VersionHistoryPanel doc={doc} readOnly />
         </HistoryDrawer>
       ) : null}
     </>

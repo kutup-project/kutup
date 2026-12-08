@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type * as Y from 'yjs'
 import { getCursorColor } from '@kutup/collab/identity'
 import { accountKeyOf } from '@kutup/crypto/accountRef'
+import { kutupStates } from '@kutup/collab/kutupStates'
 import { deterministicSeed, openCollabSession } from '@kutup/collab/session'
 import { stateCommitterOf } from '@kutup/drive-core/metadataCommit'
 import { SenderCheck } from '@kutup/collab/senders'
@@ -49,8 +50,15 @@ async function editOnce(
     keyGeneration: file.keyGeneration,
     fileKeyAt: (generation) => fileKeyAt(file, generation),
     readOnly: false,
-    // Each saved state commits with the list's next metadata naming it.
-    commitState: stateCommitterOf(file),
+    // The list's saved states; each commits with its next metadata naming it.
+    states: kutupStates({
+      fileId: file.id,
+      base: location.kind === 'local' ? undefined : collabBase(location, file.id),
+      fileKey: file.fileKey,
+      keyGeneration: file.keyGeneration,
+      fileKeyAt: (generation) => fileKeyAt(file, generation),
+      commitState: stateCommitterOf(file),
+    }),
     username: identity.username,
     cursorColor: identity.color,
     seed: {

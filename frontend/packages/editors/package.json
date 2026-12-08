@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./FileRoute": "./src/FileRoute.tsx",
+    "./FileEditorPage": "./src/FileEditorPage.tsx",
     "./PublicFileRoute": "./src/PublicFileRoute.tsx",
     "./public/share": "./src/public/share.ts",
     "./viewers/dispatch": "./src/viewers/dispatch.tsx",
