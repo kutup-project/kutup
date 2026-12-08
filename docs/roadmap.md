@@ -260,6 +260,25 @@ core plus Drive blocks, account and identity work loaded on demand) is left
 until the base runtime grows near its budget again; each part would get its
 own budget.
 
+### Chat restore: a restored message not shown (intermittent, CI only)
+
+Master CI on d17bd3864 (2026-12-04, job "Clean-browser Chat backup
+recovery") failed spec 169 at its last step: Alice's cleared browser
+restores her history and Bob's reply after the identity reset is not shown.
+The spec's own diagnostic says the restore was complete, not late:
+`protectedCursor=7 state=Protected cursor=7 pendingLines=0 messagesShown=6
+arrivedWithin60sMore=0`. Every record was backed up and restored, and one
+was still not displayed after another minute. Earlier spec 169 fixes (#339,
+2026-10-22) were for a backup that had not finished; this is a different
+failure. Five local runs on the same commit passed (2026-12-04), so it is
+rare and has only shown on CI so far.
+
+Next time it fails: the record the restore produced for the missing message
+(present in the reduced backup, absent from the list), and whether it is the
+first message after the reset (sealed to the new identity), are what to
+look at. Until then it is a known flake of the recovery job, not a reason to
+hold a merge whose own suites pass.
+
 ### Chat backup: the reducer and content schema in Rust (after the wipe)
 
 The format already carries what this needs (docs/plans/format-evolution.md,
@@ -1486,7 +1505,7 @@ configuration and the loading skeleton stays. The bridge
 (`frontend/apps/editor/public/onlyoffice/inner.html`) recovers by mounting the
 editor again after 7 seconds, at most twice, so the document opens, but
 late. The cause is inside the vendored editor build
-(`kutupbt/onlyoffice-editor`); fix it there and drop the watchdog. The office
+(`kutup-project/onlyoffice-editor`); fix it there and drop the watchdog. The office
 editing spec (`tests/e2e/specs/03-office-editing.spec.ts`) exercises reloads.
 
 ### Chat · two-server browser gate: sanitized output hides start-up failures

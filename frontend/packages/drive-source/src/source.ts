@@ -12,7 +12,9 @@
 import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
 import type { ComponentType, ReactNode } from 'react'
 import type { FileKind, ItemKind } from './kinds'
+import type { NewDocument } from './documents'
 import type { AskRestoreName } from './restore'
+import type { SearchFilters, SearchOrder, ServerSearch } from './search'
 
 /** A folder as the screens show it. */
 export interface FolderView {
@@ -32,6 +34,13 @@ export interface FolderView {
   /** Rename, colour, share, links, subfolders, delete. */
   canManage: boolean
   isRoot: boolean
+  /**
+   * The top of a place beside My files (a plain drive's group folder or
+   * storage): like the root, never renamed, moved, copied or moved to trash.
+   * Sharing, links, colour and what is made inside stay as `canManage` says.
+   * Kutup sets it nowhere. See `isFixed` and `mayRemove` (`./tree`).
+   */
+  fixed?: boolean
   /** One's own, shared with one, on another server, or a single shared file's place. */
   source: 'owned' | 'shared' | 'remote' | 'file'
   /** Federation: the share a folder on another server is reached through (its route, `/remote/:id`). */
@@ -265,13 +274,53 @@ export interface Capabilities {
   invites: boolean
   /** Folder colours. */
   folderColors: boolean
+  /**
+   * What the New menu offers to make, of `NEW_DOCUMENTS` (`./documents`):
+   * the kinds this source can create and open. None: folders and uploads only.
+   */
+  newDocuments: readonly NewDocument[]
 }
+
+/**
+ * Where a file opens. `page` is a route of this app (the screens navigate
+ * to it): Kutup's file page `/file/:cid/:fid`, or a route a source's app
+ * keeps beside `DriveRoutes`. `url` is another app or page (the screens
+ * leave for it): Kutup's Office, Maps or Pass.
+ */
+export type FileAddress = { kind: 'page'; path: string } | { kind: 'url'; url: string }
+
+/** What searching over the browser's own index needs. */
+export interface SearchIndex {
+  index: FolderTree | undefined
+  files: { folder: FolderView; file: FileView }[]
+  loading: boolean
+}
+
+/**
+ * How a source searches: exactly one of the two, which the compiler holds
+ * it to. In the browser over everything the person can read (Kutup: only
+ * the browser can read names), or on the source's server, page by page in
+ * the order asked for.
+ */
+export type SearchCapability =
+  | {
+      /** Everything to search, by name, in the browser: the folder tree and every file the person can read. */
+      useSearchIndex: (enabled: boolean) => SearchIndex
+      useSearch?: never
+    }
+  | {
+      useSearchIndex?: never
+      /** The source's server answers `query` with `filters` (`order.modifiedSince` in place of `filters.modified`), sorted and kind-filtered as `order` says. */
+      useSearch: (query: string, filters: SearchFilters, order: SearchOrder) => ServerSearch
+    }
 
 /**
  * The data source of the Drive screens. A source is one object for the whole
  * app, never replaced; its hooks follow the rules of hooks like any other.
  */
-export interface DriveSource {
+export type DriveSource = DriveSourceBase & SearchCapability
+
+export interface DriveSourceBase {
   readonly capabilities: Capabilities
 
   /** Whether a folder can be opened and listed (Kutup: its key is at hand). */
@@ -307,6 +356,10 @@ export interface DriveSource {
   useMove: () => (tree: FolderTree, items: ItemRef[], dest: FolderView) => Promise<void>
   /** Whether an item can be moved at all by this source's rules (where to is `moveRefusal`'s). */
   mayMove: (item: ItemRef) => boolean
+  /** Whether a failed create or rename means the name is taken (Kutup: 409 with `code: nameTaken`). */
+  isNameTaken: (error: unknown) => boolean
+  /** Where a file opens: a route of this app, or another app's address. */
+  fileAddress: (folder: FolderView, file: Pick<FileView, 'id' | 'name'>) => FileAddress
   /** A file's current content, for a viewer in the page. */
   read: (folder: FolderView, file: FileView, signal?: AbortSignal) => Promise<Blob>
   /** A version's content, for a viewer in the page. */
@@ -330,12 +383,6 @@ export interface DriveSource {
   useFolderCreator: (folder: FolderView) => PersonLookup
   /** What the owner shares a folder (or a file in it) with; undefined while loading, null when not shared. */
   useSharingSummary: (folder: FolderView, file?: FileView) => SharingSummary | null | undefined
-  /**
-   * Everything to search, by name, in the browser: the folder tree and every
-   * file the person can read (Kutup decrypts every listing; its own index).
-   * A source that searches on its server can later offer that instead.
-   */
-  useSearchIndex: (enabled: boolean) => { index: FolderTree | undefined; files: { folder: FolderView; file: FileView }[]; loading: boolean }
   /** Files shared with the person by themselves (shared folders are in `useFolders`' `sharedWithMe`). */
   useSharedFiles: () => UseQueryResult<SharedWithMeFileView[]>
   /** Whether the person can leave a folder or a file shared with them (Kutup: shares from other servers). */
