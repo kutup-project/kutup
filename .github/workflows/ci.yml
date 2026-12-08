@@ -325,7 +325,11 @@ jobs:
       - rust-workspace
       - web
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Five suites (Mail, Pass, Calendar, Account, Office collaboration) after
+    # a stack build: about 56 minutes on a good runner (2026-12-08), more when
+    # the runner's apt is slow (ffmpeg took 18 minutes twice that day, and
+    # the job hit 60). Raised from 45 (#379) and 60.
+    timeout-minutes: 90
     env:
       KUTUP_E2E_SAFE_ARTIFACTS: "1"
       KUTUP_E2E_DIAGNOSTICS_DIR: sanitized-results
