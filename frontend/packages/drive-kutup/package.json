@@ -1,0 +1,35 @@
+{
+  "name": "@kutup/drive-kutup",
+  "private": true,
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    "./kutupSource": "./src/kutupSource.ts",
+    "./kutupSession": "./src/kutupSession.ts",
+    "./kutupPublic": "./src/kutupPublic.ts",
+    "./uploads/useUploadActions": "./src/kutup/uploads/useUploadActions.ts",
+    "./locales/*": "./src/locales/*"
+  },
+  "dependencies": {
+    "@kutup/contacts-core": "workspace:*",
+    "@kutup/crypto": "workspace:*",
+    "@kutup/drive-core": "workspace:*",
+    "@kutup/drive-screens": "workspace:*",
+    "@kutup/drive-source": "workspace:*",
+    "@kutup/drive-ui": "workspace:*",
+    "@kutup/editors": "workspace:*",
+    "@kutup/files": "workspace:*",
+    "@kutup/i18n": "workspace:*",
+    "@kutup/map": "workspace:*",
+    "@kutup/session": "workspace:*",
+    "@kutup/ui": "workspace:*",
+    "lucide-react": "^1.8.0",
+    "react-i18next": "^17.0.4",
+    "sonner": "^2.0.7"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5",
+    "react": "^18.3.1"
+  }
+}

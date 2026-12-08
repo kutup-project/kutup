@@ -1,2 +1,5 @@
 @import '@kutup/ui/styles/tokens.css';
 @import '@kutup/editors/styles.css';
+/* Kutup's source (@kutup/drive-kutup): its sharing dialogs and banners, which
+   Tailwind's automatic detection skips in node_modules. */
+@source '../../../packages/drive-kutup/src';

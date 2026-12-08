@@ -16,10 +16,15 @@ import screensEn from '@kutup/drive-screens/locales/en.json'
 import screensTr from '@kutup/drive-screens/locales/tr.json'
 import editorsEn from '@kutup/editors/locales/en.json'
 import editorsTr from '@kutup/editors/locales/tr.json'
+import kutupEn from '@kutup/drive-kutup/locales/en.json'
+import kutupTr from '@kutup/drive-kutup/locales/tr.json'
 
-// The Drive screens' strings (@kutup/drive-screens) and the file page's
-// (@kutup/editors) come with them.
-initI18n({ en: mergeMessages(mergeMessages(en, screensEn), editorsEn), tr: mergeMessages(mergeMessages(tr, screensTr), editorsTr) })
+// The Drive screens' strings (@kutup/drive-screens), the file page's
+// (@kutup/editors) and Kutup's source's (@kutup/drive-kutup) come with them.
+initI18n({
+  en: mergeMessages(mergeMessages(mergeMessages(en, screensEn), editorsEn), kutupEn),
+  tr: mergeMessages(mergeMessages(mergeMessages(tr, screensTr), editorsTr), kutupTr),
+})
 configureClient({ clientType: 'web-drive' })
 registerFilesSignOutCleanup()
 

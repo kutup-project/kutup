@@ -14,6 +14,7 @@
     "@kutup/contacts-core": "workspace:*",
     "@kutup/crypto": "workspace:*",
     "@kutup/drive-core": "workspace:*",
+    "@kutup/drive-kutup": "workspace:*",
     "@kutup/drive-ui": "workspace:*",
     "@kutup/editors": "workspace:*",
     "@kutup/files": "workspace:*",
