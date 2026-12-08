@@ -218,8 +218,9 @@ fn file_share_contract() {
                 "fromGeneration": 1,
                 "fileKeyEnvelope": drive_envelope::seal_b64(&next_key, &folder.key,
                     DriveEnvelopeContextV1::file_key(&file.id, &folder.id, 1, 2).unwrap()).unwrap(),
+                // Revision 2: Carol's saved version committed the file's next metadata.
                 "metadataEnvelope": drive_envelope::seal_b64(br#"{"name":"a.txt","mimeType":"text/plain","size":1}"#, &next_key,
-                    DriveEnvelopeContextV1::file_metadata(&file.id, 2, 1).unwrap()).unwrap(),
+                    DriveEnvelopeContextV1::file_metadata(&file.id, 2, 2).unwrap()).unwrap(),
                 "previousKeyEnvelope": drive_envelope::seal_b64(&file.key, &next_key,
                     DriveEnvelopeContextV1::previous_file_key(&file.id, 2).unwrap()).unwrap(),
                 "members": members,
@@ -237,8 +238,9 @@ fn file_share_contract() {
         json!([{ "accountId": carol.id, "shareEnvelope": file_share(&alice, &file.id, &next_key, 2, &carol) }]),
         json!([bob.id]),
     );
-    assert_eq!(rotated.status(), StatusCode::OK);
-    let rotated: Value = rotated.json().unwrap();
+    let status = rotated.status();
+    let rotated: Value = rotated.json().unwrap_or(Value::Null);
+    assert_eq!(status, StatusCode::OK, "{rotated}");
     assert_eq!(rotated["keyGeneration"], 2);
     assert_eq!(rotated["members"].as_array().unwrap().len(), 1);
 

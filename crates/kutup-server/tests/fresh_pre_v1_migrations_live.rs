@@ -46,7 +46,7 @@ async fn all_migrations_build_the_exact_v1_manifest_schema_without_mls() {
 
     let collection_columns: Vec<String> = sqlx::query_scalar(
         "SELECT column_name FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = 'collections'",
+         WHERE table_schema = 'public' AND table_name = 'drive_collections'",
     )
     .fetch_all(&pool)
     .await
@@ -71,7 +71,7 @@ async fn all_migrations_build_the_exact_v1_manifest_schema_without_mls() {
     }
     let collection_id_has_default: bool = sqlx::query_scalar(
         "SELECT column_default IS NOT NULL FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = 'collections' AND column_name = 'id'",
+         WHERE table_schema = 'public' AND table_name = 'drive_collections' AND column_name = 'id'",
     )
     .fetch_one(&pool)
     .await
@@ -100,6 +100,11 @@ async fn all_migrations_build_the_exact_v1_manifest_schema_without_mls() {
             if table == "drive_files" && required == "file_id" {
                 continue;
             }
+            // An upload carries no metadata: its commit does
+            // (docs/plans/drive-block-format.md §10 slice 3).
+            if table == "drive_uploads" && required.starts_with("metadata_") {
+                continue;
+            }
             assert!(
                 columns.iter().any(|column| column == required),
                 "{table}.{required} must exist"
@@ -119,7 +124,7 @@ async fn all_migrations_build_the_exact_v1_manifest_schema_without_mls() {
     }
     let file_id_has_default: bool = sqlx::query_scalar(
         "SELECT column_default IS NOT NULL FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = 'files' AND column_name = 'id'",
+         WHERE table_schema = 'public' AND table_name = 'drive_files' AND column_name = 'id'",
     )
     .fetch_one(&pool)
     .await
@@ -165,10 +170,10 @@ async fn all_migrations_build_the_exact_v1_manifest_schema_without_mls() {
     .unwrap();
     assert!(federated_share_columns
         .iter()
-        .any(|column| column == "federated_outgoing_shares.named_share_envelope"));
+        .any(|column| column == "drive_federated_outgoing_shares.named_share_envelope"));
     assert!(federated_share_columns
         .iter()
-        .any(|column| column == "federated_incoming_shares.epoch_statement"));
+        .any(|column| column == "drive_federated_incoming_shares.epoch_statement"));
     assert!(!federated_share_columns
         .iter()
         .any(|column| column.ends_with(".encrypted_collection_key")));

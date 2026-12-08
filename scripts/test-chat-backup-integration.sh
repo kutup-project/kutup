@@ -244,7 +244,9 @@ done
 for test in drive_blocks_live drive_commit_live drive_integrity_live drive_listing_live \
   file_shares_live link_password_live share_revocation_live identity_live \
   contacts_live calendar_invitations_live security_keys_live; do
-  KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
+  # The Drive origin this server's links live on (a reported link must name it).
+  KUTUP_DRIVE_URL="https://drive.$KUTUP_BASE_DOMAIN" \
+    KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
     KUTUP_LIVE_ADMIN="$test_admin_username:$test_admin_password" \
     KUTUP_LIVE_DATABASE_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@127.0.0.1:$db_port/$POSTGRES_DB" \
     cargo test -p kutup-server --test "$test" -- --nocapture --test-threads 1
