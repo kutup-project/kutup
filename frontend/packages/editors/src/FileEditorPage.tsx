@@ -623,6 +623,8 @@ function Workspace({
             ref={whiteboardRef}
             {...common}
             initialBytes={opened.bytes}
+            base={opened.base}
+            resetBase={opened.resetBase}
             readOnly={readOnly}
             onOutdated={(base, reset) => onOutdated(base, reset, whiteboardRef.current?.hasUnsavedChanges() ?? false)}
           />
