@@ -238,6 +238,18 @@ for test in sessions_live thumbnails_live versions_live albums_live; do
     KUTUP_LIVE_ADMIN="$test_admin_username:$test_admin_password" \
     cargo test -p kutup-server --test "$test" -- --nocapture
 done
+# Live tests no gate ran before 2026-12-08: Drive blocks, commits, integrity,
+# listing, file shares, link passwords and expiry, share revocation, identity,
+# contacts, calendar invitations and security keys. (fresh_pre_v1_migrations_live
+# needs its own empty database, KUTUP_TEST_DB, and stays out.)
+for test in drive_blocks_live drive_commit_live drive_integrity_live drive_listing_live \
+  file_shares_live link_password_live share_revocation_live identity_live \
+  contacts_live calendar_invitations_live security_keys_live; do
+  KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
+    KUTUP_LIVE_ADMIN="$test_admin_username:$test_admin_password" \
+    KUTUP_LIVE_DATABASE_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@127.0.0.1:$db_port/$POSTGRES_DB" \
+    cargo test -p kutup-server --test "$test" -- --nocapture --test-threads 1
+done
 # The account head chain (docs/plans/rollback-protection.md): every listed
 # write carries the next head; two first heads at once; a wipe starts again.
 KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
