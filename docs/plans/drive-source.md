@@ -23,8 +23,10 @@ contains anything that only the home drive needs.
    hand-over between apps, `fork` and `childBoot`, stays in Kutup's).
 3a. **Where a file opens, search on a server, history without collab**
    (below): the last of Kutup's shared code the screens imported.
-3. **`CollabCrypto` and `DocumentStore`** in the editors (frames, the sender
-   check and devices; loading and saving a document, versions, thumbnails).
+3b. **Fixed folders, reports, the lockup, the New menu** (below).
+3d. **`DocumentStore`** in the editors: loading and saving a document,
+   versions, thumbnails, embedded pictures; the file page over the sources.
+3e. **`CollabCrypto`**: frames, the sender check, devices, the socket.
 4. **A PMTiles provider type** in `@kutup/map` and its config.
 
 ## This PR: the interface
@@ -406,6 +408,202 @@ Tests: `tree.test.ts` (the rule), `useCreateActions.test.tsx` (none, some,
 all, the order kept, the separator), `PublicNotice.test.tsx` (with and
 without reports), `linkReports.test.ts` (Kutup's reasons and request, byte for
 byte), `app-shell.test.tsx` (the lockup).
+
+## PRs 3d and 3e: the editors over a `DocumentStore` and a `CollabCrypto`
+
+**Proposed, for review before any code moves.** The editors (notes and code,
+office files, whiteboards) and their file page read everything that is
+Kutup's security, keys and encrypted API through two interfaces, so that
+another app can run them on plain files. Kutup looks and behaves exactly as
+before; its build never contains a plain implementation.
+
+Checked against `c5b3a482` (after #485). Two PRs, each reviewable alone,
+agreed in the thread (2026-12-08); `DocumentStore` first:
+
+- **3d. The file page and `DocumentStore`:** loading, saving, versions,
+  thumbnails and embedded pictures; `FileEditorPage` reads files, folders,
+  sharing and the session only through `DriveSource` and `SessionSource`.
+- **3e. `CollabCrypto`:** frames, the sender check, the device and the socket.
+  `openCollabSession` takes it too, so Maps' place lists pass Kutup's.
+
+`CollabTransport`, `logPosition`, `connectivity`, `snapshot`'s trigger, the
+viewers, the thumbnail drawing in `thumbnails/make`, and the editors' UI stay as
+they are: none of them reaches Kutup's crypto.
+
+### Where the editors touch Kutup's security today
+
+| Today | Used by | Goes to |
+|---|---|---|
+| `drive-core/keyring` (`fileKeyAt`, `currentContentOf`, `versionContentOf`, `originalContentOf`), `rekeyFile`, the `SnapshotTarget` built in `FileEditorPage` | the page, all editors | `DocumentStore.open` (an opaque `OpenDocument`) |
+| `content.ts` (`currentContent`, `contentAt`, `versionToOpen`), `snapshots.loadVersionBytes`, the note's newest `yjs` version in `session.ts` | the page, text session | `DocumentStore.load*` |
+| `snapshots.saveSnapshot` / `saveFileVersion` (`sealDriveFile`, `commitNextMetadata`, `createVersion`), `stateCommitter` + `encryptSnapshot` in `session.ts`, `claimSeed` | office, whiteboard, text session, Pass | `DocumentStore.saveFile` / `saveState` / `claimSeed` |
+| `collab/api` `listVersions`, `patchVersion`, `deleteVersion` | history panel, `VersionRow`, the page | `DocumentStore.versions` / `labelVersion` / `deleteVersion` |
+| `storeThumbnails` + `enqueueThumbnail` (`sealThumbnailV1`) | the page, note scheduler | `DocumentStore.storeThumbnails` |
+| `whiteboardAssets` `uploadAsset` / `fetchAsset`; `noteImages` (`kutup:asset/<id>`) | whiteboard, notes | `DocumentStore.assets` and `DocumentStore.noteImages` |
+| `useFolders`, `useFolderFiles`, `useSharedFiles`, `useRenameFile`, `openPlayback`, `downloadFile`, `isNameTaken`, `FileShareDialog` + `shareRole`, `appFor` redirects | the page | `DriveSource` (all exist since PR 1–3a) |
+| `IdentityBanner`, `VerifyPersonButton`, `folderOwnerClaim`, `personOf` | the page's header | a `FileHeaderBanner` slot on `DocumentStore` (Kutup's as today; null elsewhere) |
+| `useRequiredSession` (username, colour, accountId), `useCursorColor` (`PATCH /account`) | all editors | `SessionSource` (+ `name`, `useCursorColor`) |
+| `encryptCollabFrame` / `openCollabFrame(AtGeneration)`, `SenderCheck` + `accountAuthorityVerdict` + `accountNameOfKey`, `currentDevice` / `replaceRefusedDevice` / `stillListed` / `deviceRefused`, `collabSocketUrl` (device tickets), `randomSenderSeqPrefix`, `localBase` | office, whiteboard, `openCollabSession` (text, Maps) | `CollabCrypto` (3e) |
+| `api.get('/auth/settings')` in `useLiveEditingBlocked` | the page | `CollabCrypto.reachable` (3e) |
+| `getAppDirectory().editor` (OnlyOffice's origin) | `OfficeEditor` | `DocumentStore.officeOrigin` |
+
+### 3d: `DocumentStore`
+
+In `@kutup/editors/store` (types only, like `@kutup/drive-source/source`),
+given once at the top with `DocumentStoreProvider`. As with the screens, the
+store receives back the objects it made and narrows them.
+
+```ts
+/** A file opened for editing: what the store needs to load and save it (Kutup: keys, generation, metadata target, relay base). */
+export interface OpenDocument { readonly fileId: string; readonly readOnly: boolean }
+
+/** What a file holds and where it came from: the version and log position a whole-file session starts at. */
+export interface DocumentContent { bytes: Uint8Array; base: SessionBase | null }
+
+export interface DocumentStore {
+  /** Prepares a file for editing (Kutup: its keys, a re-key if it is due). */
+  open(folder: FolderView, file: FileView): Promise<OpenDocument | 'undecryptable' | 'waitingForOwner'>
+
+  /** Its current content: the newest version, or the original. */
+  loadCurrent(doc: OpenDocument): Promise<DocumentContent>
+  /** A version's content (null: the original). */
+  loadAt(doc: OpenDocument, versionId: string | null): Promise<DocumentContent>
+  /** A note's newest saved Yjs state and the log position it covers; null when never saved. */
+  loadState(doc: OpenDocument): Promise<{ state: Uint8Array; seq: number } | null>
+  /** Whether this tab seeds a never-saved note (the first to ask). */
+  claimSeed(doc: OpenDocument): Promise<boolean>
+
+  /** A whole file as a new version. `basedOn`: refused with `VersionConflictError` if the file moved on. */
+  saveFile(doc: OpenDocument, bytes: Uint8Array, opts: FileVersionOptions): Promise<VersionRow>
+  /** A note's Yjs state as a new version at `position` (the log up to it can go). */
+  saveState(doc: OpenDocument, state: Uint8Array, opts: StateVersionOptions): Promise<VersionRow>
+
+  versions(doc: OpenDocument): Promise<VersionRow[]>
+  labelVersion(doc: OpenDocument, versionId: string, patch: { label?: string | null; keepForever?: boolean }): Promise<VersionRow>
+  deleteVersion(doc: OpenDocument, versionId: string): Promise<void>
+
+  /** Stores the thumbnails drawn from a saved version (Kutup: sealed; queued per file). */
+  storeThumbnails(doc: OpenDocument, made: MadeThumbnails, versionId: string): Promise<void>
+
+  /** A whiteboard's pictures, by Excalidraw's file id. */
+  assets: {
+    put(doc: OpenDocument, assetId: string, bytes: Uint8Array): Promise<void>
+    get(doc: OpenDocument, assetId: string): Promise<Uint8Array>
+  }
+  /**
+   * A note's pictures. `store` returns what goes in the Markdown (Kutup:
+   * `kutup:asset/<id>`); `resolve` turns such a source into a URL to show,
+   * or null for one it does not own (an ordinary link stays as it is).
+   */
+  noteImages: {
+    store(doc: OpenDocument, picture: File): Promise<string>
+    resolve(doc: OpenDocument, src: string): Promise<string | null>
+  }
+
+  /** After a save: refresh what shows the file (Kutup: drive-core's `filesKey`). */
+  saved(doc: OpenDocument): void
+  /** Over quota (Kutup: `QuotaExceededError`): autosave stops and says so. */
+  isQuotaExceeded(error: unknown): boolean
+  /** OnlyOffice's origin (Kutup: `editor.<domain>`); null: office files are not opened here. */
+  readonly officeOrigin: string | null
+  /** Above the file in its header (Kutup: the owner's identity warning and Verify); null for none. */
+  FileHeaderBanner: ComponentType<{ folder: FolderView; file: FileView }> | null
+}
+```
+
+- **The page.** `FileEditorPage` gets its folder and file from
+  `DriveSource.useFolders` / `useFolderFiles` / `useSharedFiles` (a file
+  shared by itself keeps its route), plays media with `openPlayback`,
+  renames with `useRenameFile`, downloads with `downloadFile`, shares with
+  `ShareDialog` and `mayShare`, and redirects with `fileAddress` (a `url`
+  address is left for). Who may rename comes from `SessionSource.accountId`
+  and the views, as in the screens.
+- **The note link picker** (`text/links`) lists items through the source's
+  search: `useSearchIndex` where the source has it (Kutup, as today),
+  `useSearch` otherwise. Opening a linked file uses `DriveSource.read`.
+- **Pass** keeps `saveFileVersion` and `loadVersionBytes` exactly as they
+  are (agreed): Pass's vault code does not move with the editors. Kutup's
+  store calls them.
+- **Kutup's implementation** is `@kutup/editors/kutup/store`: today's
+  `content.ts`, `snapshots.ts`, keyring calls, thumbnail queue and assets,
+  moved, not rewritten. Drive and Office pass it next to their
+  `DriveSource`. The home app never imports that entry point, so none of it
+  is in its bundle (as libsodium left it in 3a).
+- **`SessionSource`** gains `name` (what peers see; Kutup: `username`) and
+  `useCursorColor(): [string, (color: string) => void]` (Kutup: today's
+  `useCursorColor`, the account's colour synced across tabs).
+
+Tests: the page against a fake store and sources (opens each kind, saves,
+restores, a conflict, over quota, read-only); Kutup's store against today's
+requests byte for byte (`snapshots`, `content`, thumbnails, assets, note
+images); Office specs 04 and 19 and the Drive suite pass unchanged before merging.
+
+### 3e: `CollabCrypto`
+
+In `@kutup/collab/crypto` (types), so `openCollabSession` and Maps can take it
+without the editors.
+
+```ts
+/** This tab as a sender (Kutup: the current device, its signing key and manifest sequence). */
+export interface CollabSender { readonly deviceId: string }
+
+export interface CollabCrypto {
+  /** Throws what `isDeviceLimit` recognises when this device cannot be added. */
+  sender(): Promise<CollabSender>
+  isDeviceLimit(error: unknown): boolean
+  /** The socket refused twice: `replaced` (try again), or `removed` (this device was signed out). */
+  refused(sender: CollabSender): Promise<'replaced' | 'removed'>
+  /** Asked on every connect (Kutup: a one-use device ticket). */
+  socketUrl(doc: OpenDocument, sender: CollabSender): Promise<string>
+  /** Whether the server answers ordinary requests (an unopened socket is then the network). */
+  reachable(): Promise<boolean>
+
+  seal(doc: OpenDocument, sender: CollabSender, kind: number, plaintext: Uint8Array, sequence: bigint): Promise<Uint8Array>
+  /** `anyGeneration`: frames from before a re-key (the text log); otherwise only the current. */
+  open(doc: OpenDocument, delivered: Uint8Array, anyGeneration: boolean): Promise<OpenedFrame>
+  /** Kutup: `SenderCheck` with identity pins and key names; the editors only see its verdicts. */
+  senders(callbacks: SenderCallbacks): SenderVerifier
+  /** The first sequence of this tab's frames, above what the server saw (`mySenderSeqHigh`). */
+  sequencePrefix(mustExceed: bigint): bigint
+}
+```
+
+`OpenedFrame` is today's minus what only the sealing knows: `{ kind,
+plaintext, account, deviceId, sequence }`. `SenderVerifier` is `SenderCheck`'s
+`verify`, `whenTrusted` and `close`, unchanged. Kutup's implementation
+(`@kutup/collab/kutup`) is today's calls, moved; Maps passes it to
+`openCollabSession`. Tests: each editor against a fake `CollabCrypto` over a
+fake transport (two tabs co-edit, a forged frame is refused, the device limit,
+a refused socket); Kutup's against `cryptoFrame` and `senders` as today. Before
+merging: Office specs 04 and 19, the Drive suite, and Maps' collab spec (Maps
+passes Kutup's `CollabCrypto`).
+
+### Before 3d: a restored whiteboard resets the other tabs
+
+Found while mapping the editors and confirmed from the code in the thread
+(not reproduced). After a restore, Office reconnects with a `base` claim
+with `reset: true`; the server's `claim_base` resets the room and the other
+tabs reopen. `WhiteboardEditor` only listens for a reset: it never claims a
+base, so `FileEditorPage`'s `resetBase` goes nowhere, and nothing in the
+server's restore path resets the room by itself. Another open tab keeps
+drawing on the old elements, and its next whole-element ops can bring them
+back over the restored version.
+
+Its own small PR, before 3d, so the fix moves with the code:
+`WhiteboardEditor` takes `resetBase` and claims the base with `reset` on its
+first connect, as `OfficeEditor` does (a ref cleared after one use);
+`dispatch.tsx` passes it through; a two-tab browser test restores in one tab
+and sees the other reopen on the restored version.
+
+### Questions for review
+
+Answered in the thread (2026-12-08): two PRs, `DocumentStore` first; Pass
+unchanged; the whiteboard fix first. Open:
+
+1. Entry points: `@kutup/editors/store` + `@kutup/editors/kutup/store`, and
+   `@kutup/collab/crypto` + `@kutup/collab/kutup`, or other names?
+2. `FileHeaderBanner` on the store, or a second slot on `DriveSource` beside
+   `DetailsBanner`?
 
 ## Review
 

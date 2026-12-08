@@ -342,6 +342,8 @@
     "description": "Who opens the link, and until when.",
     "expiry": "Expiry",
     "expiryHint": "Turn this link off at the end of a chosen day",
+    "downloads": "Offer downloads",
+    "downloadsHint": "Viewers can still save what they see; turning this off only hides the download buttons.",
     "expiryRequired_one": "Links on this server expire within {{count}} day",
     "expiryRequired_other": "Links on this server expire within {{count}} days",
     "expiryFuture": "Choose a day from tomorrow on.",

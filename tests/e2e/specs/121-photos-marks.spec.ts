@@ -314,6 +314,66 @@ test('a right click on a photo offers its actions', async ({ browser }) => {
   await context.close()
 })
 
+// Album links, downloads off (docs/plans/photos-link-downloads.md, Ente's):
+// the link's page shows the photos and offers no download until its owner
+// turns downloads back on.
+test("an album link's page offers downloads only while its owner allows them", async ({ browser }) => {
+  test.slow()
+  const context = await browser.newContext({ viewport: { width: 1200, height: 900 } })
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await registerAccount(context, newAccount('plinkdl', PASSWORD))
+  const page = await context.newPage()
+  await page.goto(appUrl('photos', '/albums'))
+  await page.getByRole('button', { name: 'New album' }).click({ timeout: 120_000 })
+  await page.getByRole('dialog').getByRole('textbox').fill('Seaside')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('link', { name: /Seaside/ }).first().click({ timeout: 60_000 })
+  await expect(page.getByTestId('album-upload')).toBeEnabled({ timeout: 60_000 })
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('album-upload').click()])
+  await chooser.setFiles([{ name: 'seaside.png', mimeType: 'image/png', buffer: PNG }])
+  await expect(page.getByText('1 photo added to Seaside.')).toBeVisible({ timeout: 120_000 })
+
+  await page.getByRole('button', { name: 'Album actions' }).click()
+  await page.getByRole('menuitem', { name: 'Share album' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Create link' }).click()
+  await expect(dialog.getByTestId('link-settings-open')).toBeVisible({ timeout: 60_000 })
+  const url = await page.evaluate(() => navigator.clipboard.readText())
+  expect(url).toMatch(/#v1\./)
+
+  const setDownloads = async (on: boolean) => {
+    await dialog.getByTestId('link-settings-open').first().click()
+    const form = page.getByTestId('link-settings')
+    const toggle = form.getByTestId('link-downloads-toggle')
+    await expect(toggle).toBeVisible()
+    if (((await toggle.getAttribute('data-state')) === 'checked') !== on) await toggle.click()
+    await form.getByTestId('link-settings-save').click()
+    await expect(form).toBeHidden({ timeout: 60_000 })
+  }
+  const viewer = await browser.newContext({ viewport: { width: 1200, height: 900 } })
+  const visit = async () => {
+    const pub = await viewer.newPage()
+    await pub.goto(url)
+    await pub.getByRole('button', { name: /^seaside\.png,/ }).click({ timeout: 120_000 })
+    await expect(pub.getByRole('dialog', { name: 'seaside.png' })).toBeVisible()
+    return pub
+  }
+
+  // On by default; off hides the button, and the photo still shows.
+  let pub = await visit()
+  await expect(pub.getByTestId('public-download')).toBeVisible()
+  await pub.close()
+  await setDownloads(false)
+  pub = await visit()
+  await expect(pub.getByTestId('public-download')).toHaveCount(0)
+  await pub.close()
+  await setDownloads(true)
+  pub = await visit()
+  await expect(pub.getByTestId('public-download')).toBeVisible()
+  await viewer.close()
+  await context.close()
+})
+
 // Duplicates already in the library (Ente's): the same content under two
 // names is one group; one copy stays, the other goes to the trash.
 test('duplicates are found and one copy kept', async ({ browser }) => {

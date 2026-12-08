@@ -10,7 +10,9 @@
 
 mod common;
 
-use common::{bearer, client, ctx, owner_collection_key, register, share, uuid, Folder, User};
+use common::{
+    bearer, client, ctx, owner_collection_key, owner_link_key, register, share, uuid, Folder, User,
+};
 use kutup_crypto::album_record::{encode_album_record, AlbumOrder, AlbumRecordV1};
 use kutup_crypto::collection_epoch::CollectionEpochStatementV1;
 use kutup_crypto::drive_envelope::{self, DriveEnvelopeContextV1, DriveEnvelopePurpose};
@@ -223,4 +225,83 @@ fn an_albums_record_is_its_owners_and_advances_by_one() {
         put(&c, &base, &owner, &album, &mine, 3, 1),
         StatusCode::NOT_FOUND
     );
+}
+
+/// Album links: downloads off (docs/plans/photos-link-downloads.md). On by
+/// default, set by the link's owner only, read by the link's page and the
+/// owner's access list; the album's photos are still served (viewing needs
+/// them).
+#[test]
+fn an_album_link_offers_downloads_until_its_owner_turns_them_off() {
+    let Ok(base) = std::env::var("KUTUP_LIVE_SERVER") else {
+        return;
+    };
+    let base = base.trim_end_matches('/').to_string();
+    let c = client();
+    let owner = register(&c, &base);
+    let other = register(&c, &base);
+    let album = create_album(&c, &base, &owner);
+    let mut secret = [0u8; 32];
+    kutup_crypto::primitives::random(&mut secret);
+    let link_id = uuid();
+    let created = bearer(c.post(format!("{base}/api/v1/drive/public-links")), &owner.token)
+        .json(&json!({
+            "id": link_id,
+            "shareType": "collection",
+            "targetId": album.id,
+            "collectionKeyEnvelope": drive_envelope::seal_b64(
+                &album.key,
+                &secret,
+                DriveEnvelopeContextV1::new(DriveEnvelopePurpose::PublicLinkCollectionKey, 1, 1, &album.id, &owner.id).unwrap(),
+            )
+            .unwrap(),
+            "ownerLinkKeyEnvelope": owner_link_key(&secret, &owner, &link_id),
+        }))
+        .send()
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let token = created.json::<Value>().unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let share_url = format!("{base}/api/v1/drive/public-links/{token}");
+    let shown =
+        || c.get(&share_url).send().unwrap().json::<Value>().unwrap()["allowDownload"].clone();
+    let listed = || {
+        let access: Value = bearer(
+            c.get(format!(
+                "{base}/api/v1/drive/collections/{}/access",
+                album.id
+            )),
+            &owner.token,
+        )
+        .send()
+        .unwrap()
+        .json()
+        .unwrap();
+        access["publicLinks"][0]["allowDownload"].clone()
+    };
+    assert_eq!(shown(), json!(true));
+    assert_eq!(listed(), json!(true));
+
+    let set = |who: &User, allow: bool| {
+        bearer(c.put(format!("{share_url}/downloads")), &who.token)
+            .json(&json!({ "allowDownload": allow }))
+            .send()
+            .unwrap()
+            .status()
+    };
+    // Only the link's owner changes it.
+    assert_eq!(set(&other, false), StatusCode::NOT_FOUND);
+    assert_eq!(shown(), json!(true));
+    assert_eq!(set(&owner, false), StatusCode::NO_CONTENT);
+    assert_eq!(shown(), json!(false));
+    assert_eq!(listed(), json!(false));
+    // The album's photos are still listed for the page: off hides buttons only.
+    assert_eq!(
+        c.get(format!("{share_url}/album")).send().unwrap().status(),
+        StatusCode::OK
+    );
+    assert_eq!(set(&owner, true), StatusCode::NO_CONTENT);
+    assert_eq!(shown(), json!(true));
 }
