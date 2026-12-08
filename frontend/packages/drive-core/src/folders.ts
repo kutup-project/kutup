@@ -40,14 +40,19 @@ export interface IncomingShare {
 /**
  * Decryption is the slow part of listing (an envelope, a verified epoch
  * statement, a name). Results are cached per exact envelope set, so a refetch
- * after any mutation only decrypts what changed.
+ * after any mutation only decrypts what changed. A failure is not cached: the
+ * next listing opens the row again.
  */
 const opened = new Map<string, Promise<{ collectionKey: Uint8Array; name: string } | null>>()
 
 function openOnce(cacheKey: string, open: () => Promise<{ collectionKey: Uint8Array; name: string }>) {
   let pending = opened.get(cacheKey)
   if (!pending) {
-    pending = open().catch(() => null)
+    pending = open().catch(() => {
+      // Not kept, as for files: the next listing tries again.
+      if (opened.get(cacheKey) === pending) opened.delete(cacheKey)
+      return null
+    })
     opened.set(cacheKey, pending)
   }
   return pending
