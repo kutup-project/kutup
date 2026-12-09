@@ -1,7 +1,7 @@
 import { ArrowLeft, BookmarkPlus, Check, Download, Eye, History, Save, UserPlus, WifiOff, X } from 'lucide-react'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { lostUnsentEdits } from './replacedNotice'
 import { fileKind } from '@kutup/drive-source/kinds'
@@ -10,9 +10,6 @@ import type { DriveSource, FileView, FolderView, PlaybackFallback, SharedWithMeF
 import { editorKindFor, extensionOf, type EditorKind } from '@kutup/drive-source/editorKind'
 import { kindTileSvg } from '@kutup/drive-ui/kindTile'
 import { NameDialog } from '@kutup/drive-ui/NameDialog'
-import { appUrl } from '@kutup/session/apps'
-import { useAccountUiPreferences } from '@kutup/session/uiPreferences'
-import { KutupLogo } from '@kutup/ui/components/brand'
 import { Button } from '@kutup/ui/components/button'
 import { LoadingPanel } from '@kutup/ui/components/states'
 import { ThemeToggle } from '@kutup/ui/components/theme-toggle'
@@ -22,7 +19,7 @@ import { renderPdfFirstPageV1 } from '@kutup/files/mediaPreview'
 import type { MadeThumbnails } from '@kutup/files/thumbnails'
 import { THUMBNAIL_MAX_SIDE } from '@kutup/crypto/thumbnail'
 import { hash } from '@kutup/crypto/hash'
-import { currentApp, folderPath, openedFrom } from './paths'
+import { FileChromeContext, useFileChrome, type FileBack, type FileChrome } from './fileChrome'
 import CursorColorPicker from './CursorColorPicker'
 import { OfficeEditor, TextCollabEditor, WhiteboardEditor } from './dispatch'
 import type { OfficeEditorHandle } from './office/OfficeEditor'
@@ -99,11 +96,17 @@ function useLiveEditingBlocked(store: DocumentStore): LiveEditing {
   return state
 }
 
-export function FileEditorPage({ shared = false }: { shared?: boolean }) {
+/**
+ * One file, full screen. `chrome`: the app's parts of the page, its mark and
+ * where the back button leads (`fileChrome`).
+ */
+export function FileEditorPage({ shared = false, chrome }: { shared?: boolean; chrome: FileChrome }) {
   const { cid = '', fid = '' } = useParams()
-  // Outside Drive's shell, with its own theme switch.
-  useAccountUiPreferences()
-  return shared ? <SharedFile key={`shared/${fid}`} fid={fid} /> : <FolderFile key={`${cid}/${fid}`} cid={cid} fid={fid} />
+  return (
+    <FileChromeContext.Provider value={chrome}>
+      {shared ? <SharedFile key={`shared/${fid}`} fid={fid} /> : <FolderFile key={`${cid}/${fid}`} cid={cid} fid={fid} />}
+    </FileChromeContext.Provider>
+  )
 }
 
 /** The file and where it is, as the source lists them, and how far the lists have loaded. */
@@ -474,36 +477,20 @@ function useDownload(folder: FolderView | undefined, file: FileView | undefined)
   }, [folder, file, source, t])
 }
 
-/**
- * Where the back button goes: to the app the file was opened from (`?from=`,
- * only `drive` or `office`, so the parameter cannot send anyone elsewhere),
- * or else this app's own place for it — Office's home, or the file's folder
- * in Drive.
- */
-function useBack(folder: FolderView | undefined): { app: 'drive' | 'office'; path: string; label: string } {
-  const { t } = useTranslation()
-  const [params] = useSearchParams()
-  const app = openedFrom(params.get('from')) ?? currentApp()
-  if (app === 'office') return { app, path: '/', label: t('file.backToOffice') }
-  if (!folder) return { app, path: '/', label: t('file.backToDrive') }
-  return {
-    app,
-    path: folderPath(folder),
-    label: t('file.backTo', {
-      folder: folder.isRoot ? t('file.myFiles') : folder.source === 'file' ? t('file.sharedWithMe') : folder.name,
-    }),
-  }
+/** Where the back button goes, as the app says (`FileChrome.useBack`). */
+function useBack(folder: FolderView | undefined): FileBack {
+  return useFileChrome().useBack(folder)
 }
 
-/** A link back: within this app, or to the other one. */
-function BackLink({ back, children, labelled }: { back: ReturnType<typeof useBack>; children: ReactNode; labelled?: boolean }) {
+/** A link back: a route of this app, or a page of another. */
+function BackLink({ back, children, labelled }: { back: FileBack; children: ReactNode; labelled?: boolean }) {
   const label = labelled ? back.label : undefined
-  return back.app === currentApp() ? (
-    <Link to={back.path} aria-label={label}>
+  return back.to !== undefined ? (
+    <Link to={back.to} aria-label={label}>
       {children}
     </Link>
   ) : (
-    <a href={appUrl(back.app, back.path)} aria-label={label}>
+    <a href={back.href} aria-label={label}>
       {children}
     </a>
   )
@@ -530,7 +517,7 @@ function FailurePanel({ failure, folder, file }: { failure: Failure; folder?: Fo
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="outline" asChild>
             <BackLink back={back}>
-              <ArrowLeft /> {back.app === 'office' ? t('file.backToOffice') : t('file.backToDrive')}
+              <ArrowLeft /> {back.shortLabel}
             </BackLink>
           </Button>
           {failure === 'tooLarge' || failure === 'mediaTooLarge' ? (
@@ -587,6 +574,7 @@ function Workspace({
   const source = useDriveSource()
   const store = useDocumentStore()
   const back = useBack(folder)
+  const { Logo } = useFileChrome()
   const download = useDownload(folder, file)
   const rename = source.useRenameFile()
   const [renaming, setRenaming] = useState(false)
@@ -668,7 +656,7 @@ function Workspace({
             <ArrowLeft />
           </BackLink>
         </Button>
-        <KutupLogo size={22} className="hidden shrink-0 sm:block" />
+        <Logo className="hidden shrink-0 sm:block" />
         {mayRename ? (
           <button
             type="button"
