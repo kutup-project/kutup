@@ -118,6 +118,7 @@ fn block_blobs_are_checked_keyed_by_revision_and_read_by_range() {
         "streamMaxConcurrent",
         "streamResponseMaxBytes",
         "streamBlobFallbackMaxBytes",
+        "trashRetentionDays",
     ] {
         assert!(limits[field].as_i64().is_some(), "{field}: {limits}");
     }

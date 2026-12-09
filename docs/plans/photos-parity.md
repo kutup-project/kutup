@@ -125,7 +125,7 @@ no table. Both are cheapest before the wipe.
 |---|---|---|
 | Restore, delete forever | `new/photos/services/trash.ts`, `SelectedFileOptions.tsx` | ✅ photos-only view of Drive's trash (`trash/TrashPage.tsx`) |
 | Empty trash | `CollectionHeader.tsx` | ✅ "Empty trash" on Photos' trash deletes its photos and videos forever (Drive's other files stay in Drive's trash) |
-| Auto-delete after 30 days, shown per item | `deleteBy` per item | 🟡 the server's trash sweeper (`jobs.rs`, `trash_retention_days` from the environment); not an admin setting, and no "deleted in N days" on items |
+| Auto-delete after 30 days, shown per item | `deleteBy` per item | ✅ the server's hourly sweep after `drive.trash_retention_days` (an admin site setting, 30 by default; 0 keeps the trash); Photos' trash says so and shows each item's days left (`daysUntilPurge`, the retention from `GET /drive/limits`) |
 
 ## Settings
 

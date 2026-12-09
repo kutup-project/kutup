@@ -445,7 +445,11 @@ test('large files are listed biggest first and moved to the trash', async ({ bro
 
   // Ente's "Empty trash": every photo in Photos' trash deleted forever.
   await page.goto(appUrl('photos', '/trash'))
-  await expect(page.getByRole('checkbox', { name: /^Select big\.png,/ })).toBeVisible({ timeout: 60_000 })
+  // Each item says when the trash's sweep takes it (Ente's): the site's
+  // retention, 30 days by default, just started.
+  await expect(page.getByRole('checkbox', { name: /^Select big\.png,.*deleted forever in 30 days$/ })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId('trash-days-left')).toHaveText('30 days')
+  await expect(page.getByText('They are deleted forever 30 days after they were moved here.')).toBeVisible()
   await page.getByTestId('trash-empty').click()
   const confirm = page.getByRole('alertdialog')
   await expect(confirm).toContainText('Empty the trash?')
