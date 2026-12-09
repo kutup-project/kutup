@@ -47,7 +47,9 @@ jobs:
           # the commit before), so it needs history.
           fetch-depth: 0
       - name: Install protobuf compiler
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+        uses: ./.github/actions/apt-cached
+        with:
+          packages: protobuf-compiler
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -80,7 +82,9 @@ jobs:
           df -h /
       - uses: actions/checkout@v7
       - name: Install protobuf compiler
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+        uses: ./.github/actions/apt-cached
+        with:
+          packages: protobuf-compiler
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -102,7 +106,9 @@ jobs:
           df -h /
       - uses: actions/checkout@v7
       - name: Install protobuf compiler
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+        uses: ./.github/actions/apt-cached
+        with:
+          packages: protobuf-compiler
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -128,7 +134,9 @@ jobs:
           df -h /
       - uses: actions/checkout@v7
       - name: Install protobuf compiler
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+        uses: ./.github/actions/apt-cached
+        with:
+          packages: protobuf-compiler
       - name: Set up Rust and WASM target
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -171,7 +179,9 @@ jobs:
           df -h /
       - uses: actions/checkout@v7
       - name: Install protobuf compiler
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+        uses: ./.github/actions/apt-cached
+        with:
+          packages: protobuf-compiler
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -244,8 +254,14 @@ jobs:
           cache-dependency-path: tests/e2e/package-lock.json
       - name: Install browser test dependencies
         run: npm ci --prefix tests/e2e
+      # Its system packages from the apt cache (.github/actions/apt-cached),
+      # then the browser.
+      - name: Install Chromium's system packages
+        uses: ./.github/actions/apt-cached
+        with:
+          playwright-chromium: "true"
       - name: Install Chromium
-        run: npx --prefix tests/e2e playwright install --with-deps chromium
+        run: npx --prefix tests/e2e playwright install chromium
       - name: Generate ephemeral browser-test TLS certificate
         run: |
           mkdir -p nginx/certs
@@ -387,12 +403,21 @@ jobs:
           cache-dependency-path: tests/e2e/package-lock.json
       - name: Install browser test dependencies
         run: npm ci --prefix tests/e2e
+      # Its system packages from the apt cache (.github/actions/apt-cached),
+      # then the browser.
+      - name: Install Chromium's system packages
+        uses: ./.github/actions/apt-cached
+        with:
+          playwright-chromium: "true"
       - name: Install Chromium
-        run: npx --prefix tests/e2e playwright install --with-deps chromium
+        run: npx --prefix tests/e2e playwright install chromium
       # Spec 192 makes its two-hour test video with ffmpeg (libvpx for
       # Chromium); without it the long-video test skips.
       - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
+        uses: ./.github/actions/apt-cached
+        with:
+          packages: ffmpeg
+          flags: --no-install-recommends
       - name: Generate ephemeral browser-test TLS certificate
         run: |
           mkdir -p nginx/certs
@@ -547,8 +572,14 @@ jobs:
           cache-dependency-path: tests/e2e/package-lock.json
       - name: Install browser test dependencies
         run: npm ci --prefix tests/e2e
+      # Its system packages from the apt cache (.github/actions/apt-cached),
+      # then the browser.
+      - name: Install Chromium's system packages
+        uses: ./.github/actions/apt-cached
+        with:
+          playwright-chromium: "true"
       - name: Install Chromium
-        run: npx --prefix tests/e2e playwright install --with-deps chromium
+        run: npx --prefix tests/e2e playwright install chromium
       - name: Generate ephemeral browser-test TLS certificate
         run: |
           mkdir -p nginx/certs
@@ -636,7 +667,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install protobuf compiler and GnuPG
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler gnupg
+        uses: ./.github/actions/apt-cached
+        with:
+          packages: protobuf-compiler gnupg
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -709,8 +742,14 @@ jobs:
           cache-dependency-path: tests/e2e/package-lock.json
       - name: Install browser test dependencies
         run: npm ci --prefix tests/e2e
+      # Its system packages from the apt cache (.github/actions/apt-cached),
+      # then the browser.
+      - name: Install Chromium's system packages
+        uses: ./.github/actions/apt-cached
+        with:
+          playwright-chromium: "true"
       - name: Install Chromium
-        run: npx --prefix tests/e2e playwright install --with-deps chromium
+        run: npx --prefix tests/e2e playwright install chromium
       # GitHub's runner image ships ~25 GB of toolchains these jobs never use
       # (.NET, Android, GHC, CodeQL); the stack images and their build cache
       # now outgrow the space left, so drop those first.
@@ -772,7 +811,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install protobuf compiler
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+        uses: ./.github/actions/apt-cached
+        with:
+          packages: protobuf-compiler
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -786,8 +827,14 @@ jobs:
           cache-dependency-path: tests/e2e/package-lock.json
       - name: Install browser test dependencies
         run: npm ci --prefix tests/e2e
+      # Its system packages from the apt cache (.github/actions/apt-cached),
+      # then the browser.
+      - name: Install Chromium's system packages
+        uses: ./.github/actions/apt-cached
+        with:
+          playwright-chromium: "true"
       - name: Install Chromium
-        run: npx --prefix tests/e2e playwright install --with-deps chromium
+        run: npx --prefix tests/e2e playwright install chromium
       - name: Verify Docker Compose
         run: docker compose version
       # GitHub's runner image ships ~25 GB of toolchains these jobs never use
