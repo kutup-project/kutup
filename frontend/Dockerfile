@@ -39,18 +39,15 @@ RUN --mount=type=cache,id=kutup-browser-cargo-registry,target=/usr/local/cargo/r
     && bash scripts/build-calendar-ics-wasm.sh \
     && bash scripts/build-chat-wasm.sh
 
-FROM node:22-alpine AS builder
-
-# The version in package.json's `packageManager` field.
-RUN npm install -g pnpm@10.28.2
-
-WORKDIR /app/frontend
-COPY frontend .
-RUN --mount=type=cache,id=kutup-pnpm-store,target=/root/.local/share/pnpm/store,sharing=locked \
-    pnpm install --frozen-lockfile
-COPY --from=browser-wasm /src/frontend/wasm ./wasm
-COPY --from=office-assets /opt/kutup/onlyoffice/ ./apps/editor/public/onlyoffice/
-RUN o=apps/editor/public/onlyoffice \
+# OnlyOffice's client, x2t and templates (~1 GB): checked, moved and
+# compressed here from the assets image alone, so a change to the apps reuses
+# these layers as they are. The client and x2t move to directories named for
+# their versions, so their files can be cached for good: a new build of
+# either is a new URL (docs/research/18-web-performance.md). Only the bridge
+# pages name those directories (the apps' build writes them, below).
+FROM alpine:3.23 AS office
+COPY --from=office-assets /opt/kutup/onlyoffice/ /office/
+RUN o=/office \
     && test -s $o/dist/v9/web-apps/apps/api/documents/api.js \
     && test -s $o/dist/v9/web-apps/apps/common/main/resources/img/header/header-logo_s.svg \
     && test -s $o/dist/x2t/x2t.wasm \
@@ -58,14 +55,41 @@ RUN o=apps/editor/public/onlyoffice \
     && test -s $o/LICENSES/ONLYOFFICE-ADDITIONAL-TERMS.md \
     && grep -Fx 'kutup-v9.4.0.131.3' $o/dist/v9/.version \
     && grep -Fx 'kutup-v9.4.0.131.1' $o/dist/x2t/.version \
-    && grep -Fx '2025.6.0' $o/templates/.version
-# The OnlyOffice client and x2t move to directories named for their
-# versions, so their files can be cached for good: a new build of either is
-# a new URL (docs/research/18-web-performance.md). Only the bridge pages
-# name those directories.
-RUN o=apps/editor/public/onlyoffice \
+    && grep -Fx '2025.6.0' $o/templates/.version \
     && client=$(cat $o/dist/v9/.version) && x2t=x2t-$(cat $o/dist/x2t/.version) \
     && mv $o/dist/v9 "$o/dist/$client" && mv $o/dist/x2t "$o/dist/$x2t" \
+    && mkdir /names && printf 'client=%s\nx2t=%s\n' "$client" "$x2t" > /names/onlyoffice.env \
+    && ls -A $o > /names/onlyoffice.files
+
+FROM node:22-alpine AS office-compress
+RUN apk add --no-cache brotli
+COPY --from=office /office /office
+COPY frontend/docker/precompress.sh /precompress.sh
+RUN sh /precompress.sh /office
+
+# Only the workspace's manifests, lockfile and patches: the install below is
+# cached until one of them changes, not on every source change.
+FROM alpine:3.23 AS manifests
+COPY frontend /m
+RUN find /m -type d -name node_modules -prune -exec rm -rf {} + \
+    && find /m -type f ! -name package.json ! -name pnpm-lock.yaml ! -name pnpm-workspace.yaml \
+         ! -path '/m/patches/*' -delete \
+    && find /m -mindepth 1 -type d -empty -delete
+
+FROM node:22-alpine AS builder
+
+# The version in package.json's `packageManager` field.
+RUN npm install -g pnpm@10.28.2
+
+WORKDIR /app/frontend
+COPY --from=manifests /m .
+RUN --mount=type=cache,id=kutup-pnpm-store,target=/root/.local/share/pnpm/store,sharing=locked \
+    pnpm install --frozen-lockfile
+COPY frontend .
+COPY --from=browser-wasm /src/frontend/wasm ./wasm
+COPY --from=office /names /names
+# The bridge pages name the versioned OnlyOffice directories (see `office`).
+RUN o=apps/editor/public/onlyoffice && . /names/onlyoffice.env \
     && sed -i "s#dist/v9/#dist/$client/#g" $o/inner.html \
     && sed -i "s#dist/x2t/#dist/$x2t/#g" $o/x2t.html $o/inner.html \
     && ! grep -n 'dist/v9/\|dist/x2t/' $o/inner.html $o/x2t.html \
@@ -74,15 +98,19 @@ RUN o=apps/editor/public/onlyoffice \
 # The release version (scripts/publish-images.sh); `0.0.0-dev` when unset.
 ARG KUTUP_RELEASE
 ENV KUTUP_RELEASE=${KUTUP_RELEASE}
+# What the OnlyOffice layer supplies (its LICENSE.md among them) is left to
+# it, as when its files were copied over these.
 RUN pnpm run build \
     && mkdir -p /out \
     && for app in account drive chat maps photos office contacts mail pass calendar editor; do cp -r apps/$app/dist /out/$app; done \
-    && find /out -name '*.map' -delete
+    && find /out -name '*.map' -delete \
+    && while read -r name; do rm -rf "/out/editor/onlyoffice/$name"; done < /names/onlyoffice.files
 
 # Every text file and WASM over 1 KB is stored compressed beside itself,
 # gzip and brotli, and nginx serves those as they are (gzip_static,
 # brotli_static): nothing is compressed per request. Brotli copies the
-# OnlyOffice image already ships are kept; its help pages get gzip only.
+# OnlyOffice image already ships are kept; its help pages get gzip only
+# (`office-compress`).
 FROM node:22-alpine AS compress
 RUN apk add --no-cache brotli
 COPY --from=builder /out /out
@@ -90,12 +118,12 @@ COPY frontend/docker/precompress.sh /precompress.sh
 RUN sh /precompress.sh /out
 
 # Alpine's nginx, for its packaged brotli module (the nginx.org image has
-# none).
+# none). Its setup first and OnlyOffice next, so an apps-only change
+# rebuilds just the last layer.
 FROM alpine:3.23
 RUN apk add --no-cache nginx nginx-mod-http-brotli \
     && mkdir -p /run/nginx /etc/nginx/conf.d \
     && rm -f /etc/nginx/http.d/default.conf
-COPY --from=compress /out /usr/share/nginx/html
 COPY frontend/docker/nginx.conf /etc/nginx/nginx.conf
 COPY frontend/docker/40-kutup-hosts.sh /usr/local/bin/kutup-hosts.sh
 COPY frontend/docker/entrypoint.sh /usr/local/bin/kutup-entrypoint.sh
@@ -110,6 +138,8 @@ RUN chmod +x /usr/local/bin/kutup-hosts.sh /usr/local/bin/kutup-entrypoint.sh \
          && nginx -t || exit 1; \
        done \
     && rm /etc/nginx/conf.d/kutup.conf
+COPY --from=office-compress /office /usr/share/nginx/html/editor/onlyoffice
+COPY --from=compress /out /usr/share/nginx/html
 EXPOSE 80
 STOPSIGNAL SIGQUIT
 ENTRYPOINT ["/usr/local/bin/kutup-entrypoint.sh"]
