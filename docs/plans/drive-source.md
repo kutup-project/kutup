@@ -445,9 +445,9 @@ they are: none of them reaches Kutup's crypto.
 | `whiteboardAssets` `uploadAsset` / `fetchAsset`; `noteImages` (`kutup:asset/<id>`) | whiteboard, notes | `DocumentStore.assets` (notes' pictures are built on it) |
 | `useFolders`, `useFolderFiles`, `useSharedFiles`, `useRenameFile`, `openPlayback`, `downloadFile`, `isNameTaken`, `FileShareDialog` + `shareRole`, `appFor` redirects | the page | `DriveSource` (all exist since PR 1–3a) |
 | `IdentityBanner`, `VerifyPersonButton`, `folderOwnerClaim`, `personOf` | the page's header | a `FileHeaderBanner` slot on `DriveSource`, beside `DetailsBanner` (Kutup's as today; null elsewhere) |
-| `useRequiredSession` (username, colour, accountId), `useCursorColor` (`PATCH /account`) | all editors | presence identity, with `CollabCrypto` (3e) |
+| `useRequiredSession` (username, colour, accountId), `useCursorColor` (`PATCH /account`) | all editors | `SessionSource.usePresence` / `setCursorColor` (3e) |
 | `encryptCollabFrame` / `openCollabFrame(AtGeneration)`, `SenderCheck` + `accountAuthorityVerdict` + `accountNameOfKey`, `currentDevice` / `replaceRefusedDevice` / `stillListed` / `deviceRefused`, `collabSocketUrl` (device tickets), `randomSenderSeqPrefix`, `localBase` | office, whiteboard, `openCollabSession` (text, Maps) | `CollabCrypto` (3e) |
-| `api.get('/auth/settings')` in `useLiveEditingBlocked` | the page | `CollabCrypto.reachable` (3e) |
+| `api.get('/auth/settings')` in `useLiveEditingBlocked` | the page | `DocumentStore.reachable` (3e) |
 | `getAppDirectory().editor` (OnlyOffice's origin) | `OfficeEditor` | `DocumentStore.officeOrigin` |
 
 ### 3d: `DocumentStore`
@@ -646,42 +646,82 @@ package's own `locales/{en,tr}.json`, which the app loads as it loads
 ### 3e: `CollabCrypto`
 
 In `@kutup/collab/crypto` (types), so `openCollabSession` and Maps can take it
-without the editors.
+without the editors. Like `CollabStates`, an implementation is bound to one
+file when it is made; the editors get theirs from `DocumentStore.crypto(doc)`.
 
 ```ts
-/** This tab as a sender (Kutup: the current device, its signing key and manifest sequence). */
-export interface CollabSender { readonly deviceId: string }
+/** This tab as a sender: a device of an account, as the room's peer list names it. */
+export interface CollabSender {
+  readonly account: string
+  readonly deviceId: number
+}
 
 export interface CollabCrypto {
-  /** Throws what `isDeviceLimit` recognises when this device cannot be added. */
+  /** This tab's sender. Throws what `isDeviceLimit` recognises when none can be added. */
   sender(): Promise<CollabSender>
   isDeviceLimit(error: unknown): boolean
-  /** The socket refused twice: `replaced` (try again), or `removed` (this device was signed out). */
-  refused(sender: CollabSender): Promise<'replaced' | 'removed'>
+  /** The relay keeps refusing `sender`: null while it still stands; otherwise it is dropped, and `next` gives another. */
+  refused(sender: CollabSender): Promise<{ next(): Promise<CollabSender | null> } | null>
   /** Asked on every connect (Kutup: a one-use device ticket). */
-  socketUrl(doc: OpenDocument, sender: CollabSender): Promise<string>
-  /** Whether the server answers ordinary requests (an unopened socket is then the network). */
-  reachable(): Promise<boolean>
-
-  seal(doc: OpenDocument, sender: CollabSender, kind: number, plaintext: Uint8Array, sequence: bigint): Promise<Uint8Array>
-  /** `anyGeneration`: frames from before a re-key (the text log); otherwise only the current. */
-  open(doc: OpenDocument, delivered: Uint8Array, anyGeneration: boolean): Promise<OpenedFrame>
+  socketUrl(sender: CollabSender): Promise<string>
+  seal(sender: CollabSender, frame: { kind: number; plaintext: Uint8Array; sequence: bigint; docKeyId: number }): Promise<Uint8Array>
+  /** `anyGeneration`: frames from before a re-key (a note's log); otherwise only the current key. */
+  open(delivered: Uint8Array, opts: { anyGeneration: boolean }): Promise<OpenedFrame>
   /** Kutup: `SenderCheck` with identity pins and key names; the editors only see its verdicts. */
   senders(callbacks: SenderCallbacks): SenderVerifier
-  /** The first sequence of this tab's frames, above what the server saw (`mySenderSeqHigh`). */
-  sequencePrefix(mustExceed: bigint): bigint
 }
 ```
 
-`OpenedFrame` is today's minus what only the sealing knows: `{ kind,
-plaintext, account, deviceId, sequence }`. `SenderVerifier` is `SenderCheck`'s
-`verify`, `whenTrusted` and `close`, unchanged. Kutup's implementation
-(`@kutup/collab/kutupCrypto`) is today's calls, moved; Maps passes it to
-`openCollabSession`. Tests: each editor against a fake `CollabCrypto` over a
-fake transport (two tabs co-edit, a forged frame is refused, the device limit,
-a refused socket); Kutup's against `cryptoFrame` and `senders` as today. Before
-merging: Office specs 04 and 19, the Drive suite, and Maps' collab spec (Maps
-passes Kutup's `CollabCrypto`).
+`OpenedFrame` is today's minus what only the sealing knows: `{ sender,
+deviceId, kind, sequence, plaintext }`. `SenderVerifier` is `SenderCheck`'s
+`verify`, `whenTrusted` and `close`, unchanged (`SenderCheck` implements it;
+`FrameVerdict` and `SenderRefusal` move to `crypto`, `senders` re-exports
+them). Kutup's implementation (`@kutup/collab/kutupCrypto`) is today's calls,
+moved; Maps passes it to `openCollabSession`.
+
+Presence identity goes on `SessionSource`: `usePresence(): { name, color }`
+(the colour the person chose, null until they do) and `setCursorColor(hex)`
+(rejects when the save fails; Kutup's rolls the session back, as
+`useCursorColor` did). The note and whiteboard editors read it from the
+session source; `OfficeEditor` is given `presence` and `collab` as props,
+because a public link's page renders it without a session source.
+
+#### Changed while building 3e
+
+- **Bound to a file, not given `doc`.** `@kutup/collab` sits below the
+  editors and can't open an `OpenDocument`, so `kutupCrypto({ fileId, base,
+  fileKey, keyGeneration, fileKeyAt, authority, name })` is made per file,
+  as `kutupStates` is; `seal`, `open` and `socketUrl` take no document.
+- **`CollabSender` is `{ account, deviceId: number }`,** not `{ deviceId:
+  string }`: the relay's peer list, Office's `oo-self` and the whiteboard's
+  cursors key peers on the account and the numeric device id (`peerKey`), and
+  a home relay speaks the same protocol.
+- **`refused` returns a replacement or null** instead of `'replaced' |
+  'removed'`: the note and whiteboard editors take `next()` (today's
+  `replaceRefusedDevice`), Office stops on a non-null answer (today's
+  `stillListed` + `deviceRefused`). Each makes the calls it made before.
+- **`reachable` is on `DocumentStore`,** not here: the page asks it before
+  any document's crypto exists.
+- **`sequencePrefix` stays a plain function** (`randomSenderSeqPrefix` in
+  `identity`): it is the relay protocol's sequence scheme, the same for any
+  implementation.
+- **The relay socket of an office document or whiteboard on another server**
+  now goes through that file's route, as a note's socket, its saved states,
+  versions and pictures already did (Office and the whiteboard used
+  `localBase(fileId)`). Such files are view-only across servers today
+  (docs/plans/drive-file-sharing.md), so a live viewer's socket changes route;
+  nothing else does. For review: keep it, or keep the local route.
+
+Tests: `openCollabSession` against a fake `CollabCrypto` over an in-memory
+relay (two tabs co-edit, a forged frame is dropped, the device limit, a
+refused socket and a sender that still stands); `kutupCrypto` against
+`cryptoFrame`, `currentDevice`, `socketUrl` and `SenderCheck`, call by call;
+Kutup's presence and colour save; the page gives Office the store's crypto
+and who is editing. The Office and whiteboard editors are not unit-tested
+over a fake crypto (OnlyOffice's frame and Excalidraw need a browser); their
+browser specs run on Kutup's: Office specs 04 and 19, the Drive, Office and
+Office-docs suites. There is no browser spec for Maps' place lists; their
+unit tests run.
 
 ### Before 3d: a restored whiteboard resets the other tabs
 

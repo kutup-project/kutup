@@ -8,7 +8,14 @@ import { DriveSettingsPage } from './DriveSettingsPage'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
-const session: SessionSource = { accountId: 'me', useShortcutsEnabled: () => true, setShortcutsEnabled: () => Promise.resolve(), newPasswordUrl: null }
+const session: SessionSource = {
+  accountId: 'me',
+  useShortcutsEnabled: () => true,
+  setShortcutsEnabled: () => Promise.resolve(),
+  newPasswordUrl: null,
+  usePresence: () => ({ name: null, color: null }),
+  setCursorColor: () => Promise.resolve(),
+}
 
 function renderWith(retention: UseQueryResult<VersionRetention> | null) {
   const drive = {

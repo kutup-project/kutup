@@ -20,20 +20,13 @@ import {
   type Ref,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import { collabSocketUrl } from '@kutup/collab/socketUrl'
+import type { CollabCrypto, CollabSender } from '@kutup/collab/crypto'
 import { LoadingPanel } from '@kutup/ui/components/states'
-import { useSession } from '@kutup/session/store'
 import { CollabTransport, type BaseMsg, type HelloMsg, type PositionMsg } from '@kutup/collab/transport'
 import type { LogPosition, SessionBase } from '../store'
 import { KIND } from '@kutup/collab/envelope'
 import { toast } from 'sonner'
-import { SenderCheck } from '@kutup/collab/senders'
-import { accountAuthorityVerdict } from '@kutup/drive-core/identityPins'
-import { accountNameOfKey } from '@kutup/drive-core/accountName'
-import { encryptCollabFrame, openCollabFrame } from '@kutup/collab/cryptoFrame'
-import { currentDevice, deviceRefused, stillListed, TooManyDevicesError, type CurrentDevice } from '@kutup/session/currentDevice'
 import { getOrCreateTabId, randomSenderSeqPrefix } from '@kutup/collab/identity'
-import { localBase } from '@kutup/collab/api'
 import { peerKey } from '@kutup/collab/envelope'
 import { useResolvedTheme } from '../useResolvedTheme'
 import { DeviceLimitNotice } from '../DeviceLimitNotice'
@@ -59,9 +52,6 @@ interface Props {
    * from this iframe) are read.
    */
   officeOrigin: string
-  /** The file key collaboration frames are sealed under, and its generation. */
-  fileKey: Uint8Array
-  keyGeneration: number
   initialBytes?: Uint8Array
   /** Fires when inner.html intercepts Cmd/Ctrl+S inside the OO iframe.
    *  Parent should call its save handler. */
@@ -76,14 +66,25 @@ interface Props {
   /** The room's session base is another version (or a restore replaced it):
    *  the document must reopen from `base` (latest when omitted). */
   onOutdated?: (base?: SessionBase, reset?: boolean) => void
-  /** False: the document as it is, with no session and no live editing (a
-   *  public link's page). Opens read-only. */
-  live?: boolean
+  /** How live editing seals, opens and trusts the file's frames
+   *  (`DocumentStore.crypto`). Null: the document as it is, with no live
+   *  editing (a public link's page); opens read-only. */
+  collab: CollabCrypto | null
+  /** The person editing as collaborators see them; null when nobody is
+   *  signed in. Live editing needs one. */
+  presence: OfficePresence | null
   /** OnlyOffice has laid the document out: `thumbnailPdf` can be asked for. */
   onDocumentReady?: () => void
 }
 
-/** Who the editor is when nobody is signed in (`live` false): one viewer. */
+/** The person in an office editor: their account, name and cursor colour (null: none chosen). */
+export interface OfficePresence {
+  accountId: string
+  name: string | null
+  color: string | null
+}
+
+/** Who the editor is without live editing (no `collab`): one viewer. */
 const VIEWER = { deviceId: 1, tab: '0', accountId: '00000000-0000-0000-0000-000000000000', account: '' }
 
 /** Where an office editing session started (docs/onlyoffice.md). */
@@ -157,14 +158,13 @@ function OfficeEditorBase(
     filename,
     officeOrigin,
     initialBytes,
-    fileKey,
-    keyGeneration,
     onSaveShortcut,
     readOnly: viewOnly = false,
     base,
     resetBase = false,
     onOutdated,
-    live = true,
+    collab,
+    presence,
     onDocumentReady,
   }: Props,
   ref: Ref<OfficeEditorHandle>,
@@ -204,7 +204,7 @@ function OfficeEditorBase(
   // Collab WS state — held in refs so message handlers (which are stable)
   // see the latest values without re-binding.
   const transportRef = useRef<CollabTransport | null>(null)
-  const deviceRef = useRef<CurrentDevice | null>(null)
+  const deviceRef = useRef<CollabSender | null>(null)
   // The relay's last peer roster: posted again when the bridge says it is
   // ready, as a roster that arrived first (the socket can open before the
   // editor frame listens) is lost, and no other comes until someone joins or
@@ -229,11 +229,11 @@ function OfficeEditorBase(
   const outboundSeqRef = useRef<bigint>(randomSenderSeqPrefix())
 
   // Live editing is for the signed-in; without it, nobody needs to be.
-  const session = useSession()
-  if (live && !session) throw new Error('live editing needs a session')
-  const username = session?.username ?? null
-  const color = session?.color ?? null
-  const userId = session?.accountId ?? null
+  const live = collab !== null
+  if (live && !presence) throw new Error('live editing needs a session')
+  const username = presence?.name ?? null
+  const color = presence?.color ?? null
+  const userId = presence?.accountId ?? null
   const readOnly = viewOnly || !live
 
   useImperativeHandle(ref, () => ({
@@ -285,24 +285,18 @@ function OfficeEditorBase(
     async function sendLocalOp(payload: string) {
       const transport = transportRef.current
       const device = deviceRef.current
-      if (!transport || !device) {
+      if (!transport || !device || !collab) {
         console.warn('[office] sendLocalOp dropped — transport/device not ready', { hasTransport: !!transport, hasDevice: !!device, payloadLen: payload.length })
         return
       }
       try {
         outboundSeqRef.current = outboundSeqRef.current + 1n
-        const packed = await encryptCollabFrame(
-          new TextEncoder().encode(payload),
-          KIND.OO_OP,
-          {
-            fileId,
-            keyGeneration,
-            docKeyId: docKeyIdRef.current,
-            sequence: outboundSeqRef.current,
-          },
-          fileKey,
-          device,
-        )
+        const packed = await collab.seal(device, {
+          kind: KIND.OO_OP,
+          plaintext: new TextEncoder().encode(payload),
+          sequence: outboundSeqRef.current,
+          docKeyId: docKeyIdRef.current,
+        })
         transport.send(packed)
       } catch (e) {
         console.warn('office: send op failed', e)
@@ -312,21 +306,15 @@ function OfficeEditorBase(
     async function sendLocalCursor(payload: string) {
       const transport = transportRef.current
       const device = deviceRef.current
-      if (!transport || !device) return
+      if (!transport || !device || !collab) return
       try {
         outboundSeqRef.current = outboundSeqRef.current + 1n
-        const packed = await encryptCollabFrame(
-          new TextEncoder().encode(payload),
-          KIND.OO_CURSOR,
-          {
-            fileId,
-            keyGeneration,
-            docKeyId: docKeyIdRef.current,
-            sequence: outboundSeqRef.current,
-          },
-          fileKey,
-          device,
-        )
+        const packed = await collab.seal(device, {
+          kind: KIND.OO_CURSOR,
+          plaintext: new TextEncoder().encode(payload),
+          sequence: outboundSeqRef.current,
+          docKeyId: docKeyIdRef.current,
+        })
         transport.send(packed, { edit: false })
       } catch (e) {
         console.warn('office: send cursor failed', e)
@@ -429,7 +417,7 @@ function OfficeEditorBase(
     // gated by 'ready', which fires once); a separate effect below pushes
     // them live.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docType, filename, fileId, initialBytes, fileKey, readOnly])
+  }, [docType, filename, fileId, initialBytes, collab, readOnly])
 
   // Push live color updates to the iframe so the picker's effect is
   // visible without a reload. The bridge updates userColors[selfUserId]
@@ -452,14 +440,12 @@ function OfficeEditorBase(
 
   // ---- WebSocket transport ----
   useEffect(() => {
-    if (!docType || !live) return
+    if (!docType || !collab) return
     let alive = true
-    // Edits apply only when their sender's devices signed them; a sender
-    // whose edits are dropped is named once.
-    const senders = new SenderCheck({
+    // Edits apply only when their sender is trusted (Kutup: its devices
+    // signed them); a sender whose edits are dropped is named once.
+    const senders = collab.senders({
       onMalformed: () => toast.error(t('editor.editUnverified')),
-      authority: accountAuthorityVerdict,
-      name: accountNameOfKey,
       onRefused: ({ name, reason, trust }) =>
         toast.error(t(reason === 'reset' ? 'editor.senderReset' : 'editor.senderUnverified', { name }), {
           // A reset the identity pins don't know: the person may trust it here.
@@ -471,12 +457,12 @@ function OfficeEditorBase(
     senders.whenTrusted(() => onOutdatedRef.current?.())
 
     void (async () => {
-      // 1. This sign-in's collaboration device.
+      // 1. This tab's sender (Kutup: this sign-in's collaboration device).
       let current
       try {
-        current = await currentDevice()
+        current = await collab.sender()
       } catch (error) {
-        if (error instanceof TooManyDevicesError) {
+        if (collab.isDeviceLimit(error)) {
           if (alive) setDeviceLimit(true)
           return
         }
@@ -490,7 +476,7 @@ function OfficeEditorBase(
       // 2. Open the relay WebSocket. A roster from before (another file or
       // device) is never replayed to this one.
       peersRef.current = null
-      const wsUrl = () => collabSocketUrl(device, localBase(fileId))
+      const wsUrl = () => collab.socketUrl(device)
       // Forward initial peer-list (from hello) + later updates (from
       // server-pushed `peers` messages) to the bridge so it can rebuild
       // OnlyOffice's connectState. Without this OO rejects remote
@@ -563,10 +549,7 @@ function OfficeEditorBase(
           if (verdict === 'unverified') heldRef.current = true
           if (verdict !== 'take') return
           try {
-            const f = await openCollabFrame(bs, fileKey, {
-              fileId,
-              keyGeneration,
-            })
+            const f = await collab.open(bs, { anyGeneration: false })
             if (f.kind === KIND.OO_OP) {
               const payload = f.plaintext
               const iframe = iframeRef.current
@@ -602,8 +585,7 @@ function OfficeEditorBase(
         // Devices). OnlyOffice knows this tab by its device, so the editor
         // stops here; reopening registers a new one.
         onRefused: async () => {
-          if ((await stillListed(device)) !== false) return
-          await deviceRefused()
+          if (!(await collab.refused(device))) return
           transportRef.current?.close()
           if (alive) setError(t('editor.devices.removed'))
         },
@@ -624,13 +606,13 @@ function OfficeEditorBase(
     // The device is intentionally NOT a dep: registering one updates the
     // session, and React's re-render would otherwise tear down + recreate
     // the WS for no reason. We hold the device in deviceRef.
-    // The WS URL is built per connect from a fresh ticket (collabSocketUrl); refreshing the
+    // The WS URL is built per connect from a fresh ticket (`socketUrl`); refreshing the
     // token mid-session MUST NOT tear down the WS — that would drop the peer
     // roster and silently break sync. The WS stays authenticated for its
     // lifetime; if the relay needs to re-auth, it'll
     // close the connection and the existing reconnect-with-backoff handles it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docType, fileId, fileKey, live])
+  }, [docType, fileId, collab])
 
   useEffect(() => {
     if (bridgeReady) return

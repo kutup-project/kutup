@@ -2,7 +2,8 @@
 // OnlyOffice bridge are each large and only one is ever needed per page.
 // Which one a file gets is editorKindFor()'s decision (./editorKind).
 import { lazy, type ForwardRefExoticComponent, type RefAttributes } from 'react'
-import type { OfficeEditorHandle } from './office/OfficeEditor'
+import type { CollabCrypto } from '@kutup/collab/crypto'
+import type { OfficeEditorHandle, OfficePresence } from './office/OfficeEditor'
 import type { OpenDocument, SessionBase } from './store'
 import type { WhiteboardEditorHandle } from './whiteboard/WhiteboardEditor'
 
@@ -20,11 +21,6 @@ export interface OfficeEditorProps {
   filename: string
   /** OnlyOffice's origin (the store's `officeOrigin`; a public link's page: Kutup's). */
   officeOrigin: string
-  /** The file's current key and its generation (docs/plans/drive-move.md). */
-  fileKey: Uint8Array
-  keyGeneration: number
-  /** The file key of an older generation. */
-  fileKeyAt?: (generation: number) => Promise<Uint8Array>
   /** Decrypted file bytes (the OOXML blob, or the PDF). */
   initialBytes?: Uint8Array
   /** Fires when inner.html intercepts Cmd/Ctrl+S inside the OO iframe. */
@@ -37,18 +33,17 @@ export interface OfficeEditorProps {
   resetBase?: boolean
   /** The session's base is elsewhere: reopen from it (latest when omitted); `reset`: it was replaced. */
   onOutdated?: (base?: SessionBase, reset?: boolean) => void
-  /** False: no session and no live editing (a public link's page). */
-  live?: boolean
+  /** Live editing's crypto (`DocumentStore.crypto`); null: no live editing (a public link's page). */
+  collab: CollabCrypto | null
+  /** The person editing; null when nobody is signed in. */
+  presence: OfficePresence | null
 }
 
 export interface WhiteboardEditorProps {
   fileId: string
   filename: string
-  /** The open document: its pictures are stored with it (`DocumentStore.assets`). */
+  /** The open document: its pictures and frames go through the store for it. */
   doc: OpenDocument
-  /** The file's current key and its generation (docs/plans/drive-move.md). */
-  fileKey: Uint8Array
-  keyGeneration: number
   /** Decrypted .excalidraw JSON bytes if the file already exists. */
   initialBytes?: Uint8Array
   /** View-only access. */

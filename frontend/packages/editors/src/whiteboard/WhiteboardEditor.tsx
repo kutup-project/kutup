@@ -51,18 +51,12 @@ import type {
   ExcalidrawImageElement,
   FileId,
 } from '@excalidraw/excalidraw/element/types'
-import { collabSocketUrl } from '@kutup/collab/socketUrl'
-import { useRequiredSession } from '@kutup/session/store'
+import type { CollabSender } from '@kutup/collab/crypto'
+import { useSessionSource } from '@kutup/drive-source/context'
 import { SaveTracker, hasLocalChanges } from './unsaved'
 import { CollabTransport, type BaseMsg, type HelloMsg, type PeerInfo } from '@kutup/collab/transport'
 import { KIND, peerKey } from '@kutup/collab/envelope'
-import { SenderCheck } from '@kutup/collab/senders'
-import { accountAuthorityVerdict } from '@kutup/drive-core/identityPins'
-import { accountNameOfKey } from '@kutup/drive-core/accountName'
-import { encryptCollabFrame, openCollabFrame } from '@kutup/collab/cryptoFrame'
-import { currentDevice, replaceRefusedDevice, TooManyDevicesError, type CurrentDevice } from '@kutup/session/currentDevice'
 import { randomSenderSeqPrefix, buildAwarenessName } from '@kutup/collab/identity'
-import { localBase } from '@kutup/collab/api'
 import type { OpenDocument, SessionBase } from '../store'
 import { useDocumentStore } from '../storeContext'
 import { DeviceLimitNotice } from '../DeviceLimitNotice'
@@ -89,11 +83,11 @@ export interface WhiteboardEditorHandle {
 interface Props {
   fileId: string
   filename: string
-  /** The open document: its pictures are stored with it (`DocumentStore.assets`). */
+  /**
+   * The open document: its pictures are stored with it (`DocumentStore.assets`),
+   * its frames sealed and trusted through `DocumentStore.crypto`.
+   */
   doc: OpenDocument
-  /** The file key frames are sealed under, and its generation. */
-  fileKey: Uint8Array
-  keyGeneration: number
   initialBytes?: Uint8Array
   /** View-only access: follow edits live, draw nothing. */
   readOnly?: boolean
@@ -121,17 +115,20 @@ interface CursorPayload {
 }
 
 function WhiteboardEditorBase(
-  { fileId, doc, initialBytes, fileKey, keyGeneration, readOnly = false, base, resetBase = false, onOutdated }: Props,
+  { fileId, doc, initialBytes, readOnly = false, base, resetBase = false, onOutdated }: Props,
   ref: Ref<WhiteboardEditorHandle>,
 ) {
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null)
   const { t } = useTranslation()
   const store = useDocumentStore()
-  const session = useRequiredSession()
+  // The whiteboard's frames: sealed, opened and trusted through the store, once per document.
+  const collab = useMemo(() => store.crypto(doc), [store, doc])
+  const session = useSessionSource()
+  const presence = session.usePresence()
   /** The account has 20 devices in use: drawing stays local until one is removed. */
   const [deviceLimit, setDeviceLimit] = useState(false)
-  const userColor = session.color
-  const username = session.username
+  const userColor = presence.color
+  const username = presence.name
   const userId = session.accountId
   const theme = useResolvedTheme()
 
@@ -155,7 +152,7 @@ function WhiteboardEditorBase(
   onOutdatedRef.current = onOutdated
   // The restored version to claim on the first connect; cleared once sent.
   const resetClaimRef = useRef<SessionBase | null>(resetBase ? (base ?? { versionId: null, seq: 0 }) : null)
-  const deviceRef = useRef<CurrentDevice | null>(null)
+  const deviceRef = useRef<CollabSender | null>(null)
   const docKeyIdRef = useRef<number>(1)
   const lastSeenSeqRef = useRef<number>(0)
   const outboundSeqRef = useRef<bigint>(randomSenderSeqPrefix())
@@ -277,12 +274,10 @@ function WhiteboardEditorBase(
   // ---- Collab ----
   useEffect(() => {
     let alive = true
-    // Edits apply only when their sender's devices signed them; a sender
-    // whose edits are dropped is named once.
-    const senders = new SenderCheck({
+    // Edits apply only when their sender is trusted (Kutup: its devices
+    // signed them); a sender whose edits are dropped is named once.
+    const senders = collab.senders({
       onMalformed: () => toast.error(t('editor.editUnverified')),
-      authority: accountAuthorityVerdict,
-      name: accountNameOfKey,
       onRefused: ({ name, reason, trust }) =>
         toast.error(t(reason === 'reset' ? 'editor.senderReset' : 'editor.senderUnverified', { name }), {
           // A reset the identity pins don't know: the person may trust it here.
@@ -291,13 +286,13 @@ function WhiteboardEditorBase(
     })
 
     void (async () => {
-      // This sign-in's device; replaced below if the account stops listing
-      // it (frames and the socket URL read the ref).
+      // This tab's sender (Kutup: this sign-in's device); replaced below if
+      // the account stops listing it (frames and the socket URL read the ref).
       let current
       try {
-        current = await currentDevice()
+        current = await collab.sender()
       } catch (error) {
-        if (error instanceof TooManyDevicesError) {
+        if (collab.isDeviceLimit(error)) {
           if (alive) setDeviceLimit(true)
           return
         }
@@ -306,7 +301,7 @@ function WhiteboardEditorBase(
       if (!alive) return
       deviceRef.current = current
 
-      const wsUrl = () => collabSocketUrl(deviceRef.current ?? current, localBase(fileId))
+      const wsUrl = () => collab.socketUrl(deviceRef.current ?? current)
 
       const transport = new CollabTransport({
         url: wsUrl,
@@ -340,10 +335,7 @@ function WhiteboardEditorBase(
           // next change of those elements.
           if ((await senders.verify(bs, live)) !== 'take') return
           try {
-            const f = await openCollabFrame(bs, fileKey, {
-              fileId,
-              keyGeneration,
-            })
+            const f = await collab.open(bs, { anyGeneration: false })
             const api = apiRef.current
             if (!api) return
             if (f.kind === KIND.EXCALIDRAW_OP) {
@@ -430,7 +422,8 @@ function WhiteboardEditorBase(
         },
         onError: (e: unknown) => console.warn('whiteboard: ws error', e),
         onRefused: async () => {
-          const next = await replaceRefusedDevice(deviceRef.current ?? current)
+          const replacement = await collab.refused(deviceRef.current ?? current)
+          const next = replacement ? await replacement.next() : null
           if (next) deviceRef.current = next
         },
       })
@@ -446,11 +439,11 @@ function WhiteboardEditorBase(
       if (broadcastTimerRef.current) clearTimeout(broadcastTimerRef.current)
       if (presenceTimerRef.current) clearTimeout(presenceTimerRef.current)
     }
-    // A fresh ticket is fetched per connect (collabSocketUrl); refresh is
+    // A fresh ticket is fetched per connect (`socketUrl`); refresh is
     // handled by transport reconnect, NOT by re-mounting the WS (would lose
     // in-flight broadcasts).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fileId, fileKey])
+  }, [fileId, collab])
 
   // Trailing-edge throttle for cursor + selection presence.
   function schedulePresence() {
@@ -474,12 +467,12 @@ function WhiteboardEditorBase(
       try {
         outboundSeqRef.current = outboundSeqRef.current + 1n
         const bytes = new TextEncoder().encode(JSON.stringify(payload))
-        const packed = await encryptCollabFrame(bytes, KIND.EXCALIDRAW_CURSOR, {
-          fileId,
-          keyGeneration,
-          docKeyId: docKeyIdRef.current,
+        const packed = await collab.seal(device, {
+          kind: KIND.EXCALIDRAW_CURSOR,
+          plaintext: bytes,
           sequence: outboundSeqRef.current,
-        }, fileKey, device)
+          docKeyId: docKeyIdRef.current,
+        })
         transport.send(packed, { edit: false })
       } catch (e) {
         console.warn('whiteboard: cursor send failed', e)
@@ -630,12 +623,12 @@ function WhiteboardEditorBase(
       try {
         outboundSeqRef.current = outboundSeqRef.current + 1n
         const payload = new TextEncoder().encode(JSON.stringify(changed))
-        const packed = await encryptCollabFrame(payload, KIND.EXCALIDRAW_OP, {
-          fileId,
-          keyGeneration,
-          docKeyId: docKeyIdRef.current,
+        const packed = await collab.seal(device, {
+          kind: KIND.EXCALIDRAW_OP,
+          plaintext: payload,
           sequence: outboundSeqRef.current,
-        }, fileKey, device)
+          docKeyId: docKeyIdRef.current,
+        })
         transport.send(packed)
         for (const el of changed) {
           last.set(el.id, el.version ?? 0)

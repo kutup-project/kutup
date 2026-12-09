@@ -10,10 +10,13 @@
 // none of it.
 
 import type { QueryClient } from '@tanstack/react-query'
+import { kutupCrypto } from '@kutup/collab/kutupCrypto'
 import { kutupStates } from '@kutup/collab/kutupStates'
 import { deleteVersion, listVersions, patchVersion } from '@kutup/collab/api'
 import { fetchAsset, uploadAsset } from '@kutup/collab/whiteboardAssets'
+import { accountNameOfKey } from '@kutup/drive-core/accountName'
 import { filesKey } from '@kutup/drive-core/files'
+import { accountAuthorityVerdict } from '@kutup/drive-core/identityPins'
 import { currentContentOf, fileKeyAt } from '@kutup/drive-core/keyring'
 import { stateCommitter } from '@kutup/drive-core/metadataCommit'
 import { collabBase, contentPath, fileLocation, fileMetadataOf, type DriveFile, type FileLocation, type Folder } from '@kutup/drive-core/model'
@@ -21,6 +24,7 @@ import { rekeyFile } from '@kutup/drive-core/rekey'
 import { enqueueThumbnail } from '@kutup/drive-core/thumbnailQueue'
 import { storeThumbnails } from '@kutup/drive-core/thumbnails'
 import { getAppDirectory } from '@kutup/session/apps'
+import api from '@kutup/session/client'
 import { QuotaExceededError } from '@kutup/session/errors'
 import { contentAt, currentContent, versionToOpen, type FileContent } from './content'
 import { loadVersionBytes, saveFileVersion, type SnapshotTarget } from './snapshots'
@@ -54,20 +58,6 @@ function kutupDocument(doc: OpenDocument): KutupDocument {
   const narrowed = doc as Partial<KutupDocument>
   if (narrowed.kutup !== true) throw new Error('not a document Kutup\'s store opened')
   return doc as KutupDocument
-}
-
-/**
- * The keys live editing seals frames with, until `CollabCrypto` (3e) takes
- * them over: the one thing the editors still read from Kutup's document.
- */
-export function kutupCollab(doc: OpenDocument): {
-  fileKey: Uint8Array
-  keyGeneration: number
-  fileKeyAt: (generation: number) => Promise<Uint8Array>
-  base: string | undefined
-} {
-  const d = kutupDocument(doc)
-  return { fileKey: d.target.fileKey, keyGeneration: d.target.context.generation, fileKeyAt: d.keyAt, base: d.base }
 }
 
 /** The file's current content, opened against what its metadata commits to. */
@@ -157,6 +147,20 @@ export function kutupDocumentStore(queryClient: QueryClient): DocumentStore {
       })
     },
 
+    crypto(doc) {
+      const d = kutupDocument(doc)
+      return kutupCrypto({
+        fileId: d.fileId,
+        base: d.base,
+        fileKey: d.target.fileKey,
+        keyGeneration: d.target.context.generation,
+        fileKeyAt: d.keyAt,
+        // Edits apply only when their sender's devices signed them.
+        authority: accountAuthorityVerdict,
+        name: accountNameOfKey,
+      })
+    },
+
     async saveFile(doc, bytes, opts) {
       const d = kutupDocument(doc)
       const version = await saveFileVersion(d.target, bytes, opts)
@@ -211,6 +215,12 @@ export function kutupDocumentStore(queryClient: QueryClient): DocumentStore {
     },
 
     isQuotaExceeded: (error) => error instanceof QuotaExceededError,
+
+    reachable: () =>
+      api.get('/auth/settings').then(
+        () => true,
+        () => false,
+      ),
 
     get officeOrigin() {
       return getAppDirectory().editor
