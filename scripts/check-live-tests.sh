@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 missing=0
 for file in crates/kutup-server/tests/*_live.rs; do
   name=$(basename "$file" .rs)
-  if ! grep -qw -- "$name" scripts/*.sh; then
+  # test-live.sh runs what it is told and names tests only as examples.
+  if ! grep -qw -- "$name" $(ls scripts/*.sh | grep -v '^scripts/test-live\.sh$'); then
     echo "no gate runs $name: add it to scripts/test-chat-backup-integration.sh (or another gate)" >&2
     missing=1
   fi
