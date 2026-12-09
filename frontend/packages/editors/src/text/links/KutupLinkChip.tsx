@@ -1,19 +1,18 @@
 import { Lock } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router-dom'
 import { KindIcon } from '@kutup/drive-ui/KindIcon'
-import { folderPath, openFile } from '../../paths'
-import type { KutupItem } from './useKutupItems'
+import type { LinkItem } from './itemLookup'
+import { useOpenItem } from './openItem'
 
 /**
- * A link to a Kutup item in a note's preview: its kind icon and current
+ * A link to an item in a note's preview: its kind icon and current
  * name, opening it where it opens (an editor, a viewer, Maps, a folder).
  * An item this reader cannot see keeps the writer's link text, marked.
  */
-export function KutupLinkChip({ item, ready, children }: { item: KutupItem | undefined; ready: boolean; children: ReactNode }) {
+export function KutupLinkChip({ item, ready, children }: { item: LinkItem | undefined; ready: boolean; children: ReactNode }) {
   const { t } = useTranslation()
-  const navigate = useNavigate()
+  const openItem = useOpenItem()
   if (!item) {
     return (
       <span
@@ -25,10 +24,7 @@ export function KutupLinkChip({ item, ready, children }: { item: KutupItem | und
       </span>
     )
   }
-  const open = () => {
-    if (item.type === 'folder') void navigate(folderPath(item.folder))
-    else openFile(navigate, item.folder, { id: item.id, name: item.name })
-  }
+  const open = () => openItem(item)
   return (
     <button type="button" className="kutup-link" onClick={open} title={item.where ? `${item.name} · ${item.where}` : item.name}>
       <KindIcon kind={item.kind} className="size-4" />

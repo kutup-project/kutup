@@ -521,9 +521,13 @@ FileHeaderBanner: ComponentType<{ folder: FolderView; file: FileView; place: 'ti
   `ShareDialog` and `mayShare`, and redirects with `fileAddress` (a `url`
   address is left for). Who may rename comes from `SessionSource.accountId`
   and the views, as in the screens.
-- **The note link picker** (`text/links`) lists items through the source's
-  search: `useSearchIndex` where the source has it (Kutup, as today),
-  `useSearch` otherwise. Opening a linked file uses `DriveSource.read`.
+- **Note links** (`text/links`): the `[[` picker, the switcher (Ctrl/Cmd+O),
+  link chips and embedded pictures go through an `ItemLookup`
+  (`find(query, {limit, kinds})`, `resolve(ids)`) built on the source's
+  search: over `useSearchIndex` and `useSharedFiles` where the source has an
+  index (Kutup: as today, loaded only once a note has a link or the picker
+  opens), or on its server (`findItems` and `itemsById`, beside `useSearch`).
+  Linked items open at `fileAddress`; pictures are read with `read`.
 - **Pass** keeps `saveFileVersion` and `loadVersionBytes` exactly as they
   are (agreed): Pass's vault code does not move with the editors. Kutup's
   store calls them.
@@ -609,6 +613,17 @@ Drive suite pass unchanged before merging.
   that one, and its two strings go.
 - `SnapshotTrigger` reads the log position when it encodes the state (it read
   it after sealing, which could claim frames the state did not hold).
+- **Note links, as planned, plus what the plan left out.** A source that
+  searches on its server cannot hand the browser every name, and links need
+  their items by id: that branch of `SearchCapability` gains `findItems` and
+  `itemsById` (both answer `SearchHitView`s). The note editor reads only
+  `ItemLookup`; Kutup's index lookup (`useDriveIndex`) moves to
+  `@kutup/drive-kutup` with the source that uses it. `CommandPalette` takes
+  `search` beside `items`, so the switcher asks as you type. A link's id is
+  the source's own: letters, digits, `-` and `_`, up to 64, matched without
+  case (Kutup's UUIDs as before). The version name dialog asks
+  `DriveSource.isNameTaken`. Browser spec 249 covers `[[`, a link chip and
+  the switcher (none did).
 - A file opened in the wrong app goes to `DriveSource.fileAddress`, keeping
   `from` only where that address carries one.
 
