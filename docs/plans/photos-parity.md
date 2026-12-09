@@ -75,7 +75,7 @@ no table. Both are cheapest before the wipe.
 | Album list filters (shared, received, links, pinned, archived, hidden) | `Collections/AllAlbums.tsx`; Proton `Tags.tsx` (All, Mine, Shared, Shared with me) | 🟡 Proton's four, with counts (`?show=`; "Shared" from `/drive/shared-by-me`: people, other servers or a link); no pinned, archived or hidden albums (**format**: the library record) |
 | Pin, archive, hide an album | `CollectionHeader.tsx` | ❌ (**format**: the account's library record) |
 | Album layouts (grouped, masonry, trip) | `layout` in `media/collection.ts`, `apps/albums/.../TripLayout/` | ❌ |
-| Album map | `Collections/CollectionMapDialog.tsx` | ❌ (Places covers the whole library) |
+| Album map | `Collections/CollectionMapDialog.tsx` | ✅ "Show on map" in an album's menu opens its photos on Places' map (`/albums/:id/places`), with the way back |
 | Share with people: view, add photos | `Collections/CollectionShare.tsx` (viewer, collaborator, admin) | 🟡 Can view / Can add photos on this server; other servers view only; no admin role (**schema** for an admin role: `drive_collection_shares` has only `can_upload`, `can_delete`) |
 | Album invitations with Join or Decline, unverified-sender warning | Proton `PhotosWithAlbums/AlbumsInvitations.tsx` | 🟡 other servers through an invite link (`AcceptAlbumInviteDialog.tsx`); on this server the album appears at once |
 | Leave a shared album | `CollectionHeader.tsx` | ✅ your photos leave with you |

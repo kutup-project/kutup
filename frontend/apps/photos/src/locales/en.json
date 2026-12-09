@@ -309,6 +309,7 @@
     "deleteDescription": "The album goes. Its photos stay in your library and in Drive.",
     "share": "Share album",
     "download": "Download album",
+    "map": "Show on map",
     "leave": "Leave album",
     "leaveTitle": "Leave {{name}}?",
     "leaveDescription": "You will no longer see it. The photos you put in leave with you.",

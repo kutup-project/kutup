@@ -309,6 +309,7 @@
     "deleteDescription": "Albüm gider. Fotoğrafları kitaplığınızda ve Depo'da kalır.",
     "share": "Albümü paylaş",
     "download": "Albümü indir",
+    "map": "Haritada göster",
     "leave": "Albümden ayrıl",
     "leaveTitle": "{{name}} albümünden ayrılınsın mı?",
     "leaveDescription": "Artık görmezsiniz. Koyduğunuz fotoğraflar sizinle birlikte çıkar.",
