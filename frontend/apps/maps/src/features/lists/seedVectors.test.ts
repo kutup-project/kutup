@@ -18,6 +18,7 @@ vi.mock('@kutup/crypto/rustWasm', async () => {
   await module.default({ module_or_path: wasm })
   return { getCryptoWasm: () => Promise.resolve(module) }
 })
+import { yjsSeedClientId } from '@kutup/crypto/yjsSeed'
 import { deterministicSeed } from '@kutup/collab/session'
 import { fillDoc, parseListJson, uploadPlaceId, type Place } from '@kutup/map/list'
 
@@ -34,6 +35,8 @@ function repoRoot(): string {
 
 const FILE = join(repoRoot(), 'crates', 'kutup-collab', 'tests', 'vectors', 'seeds.json')
 const FILE_ID = '11111111-1111-4111-8111-111111111111'
+/** Kutup's seed ids for the file (kutupCrypto's `seedClientId`). */
+const SEED_ID = { seedClientId: (content: Uint8Array) => yjsSeedClientId(FILE_ID, content) }
 
 const TEXTS: Record<string, string> = {
   empty: '',
@@ -88,15 +91,15 @@ async function current() {
       Object.entries(TEXTS).map(async ([name, text]) => ({
         name,
         text,
-        seed: hex(await deterministicSeed(FILE_ID, (doc) => doc.getText('content').insert(0, text))),
+        seed: hex(await deterministicSeed(SEED_ID, (doc) => doc.getText('content').insert(0, text))),
       })),
     ),
-    list: { places: PLACES, seed: hex(await deterministicSeed(FILE_ID, (doc) => fillDoc(doc, PLACES))) },
+    list: { places: PLACES, seed: hex(await deterministicSeed(SEED_ID, (doc) => fillDoc(doc, PLACES))) },
     textUploads: await Promise.all(
       Object.entries(TEXT_FILES).map(async ([name, bytes]) => ({
         name,
         bytes: hex(bytes),
-        seed: hex(await deterministicSeed(FILE_ID, (doc) => doc.getText('content').insert(0, new TextDecoder().decode(bytes)))),
+        seed: hex(await deterministicSeed(SEED_ID, (doc) => doc.getText('content').insert(0, new TextDecoder().decode(bytes)))),
       })),
     ),
     listUploads: await Promise.all(Object.entries(LIST_FILES).map(async ([name, bytes]) => {
@@ -106,7 +109,7 @@ async function current() {
       } catch {
         // Not a list: it starts empty, as in the editor.
       }
-      return { name, bytes: hex(bytes), seed: hex(await deterministicSeed(FILE_ID, (doc) => fillDoc(doc, places))) }
+      return { name, bytes: hex(bytes), seed: hex(await deterministicSeed(SEED_ID, (doc) => fillDoc(doc, places))) }
     })),
   }
 }

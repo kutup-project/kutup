@@ -66,7 +66,7 @@ async function editOnce(
     username: identity.username,
     cursorColor: identity.color,
     seed: {
-      update: () => deterministicSeed(file.id, (doc) => fillDoc(doc, initial)),
+      update: () => deterministicSeed(crypto, (doc) => fillDoc(doc, initial)),
       isEmpty: (doc) => placesMap(doc).size === 0,
     },
     replaceContent: replacePlaces,

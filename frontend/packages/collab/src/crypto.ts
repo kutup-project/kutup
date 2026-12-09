@@ -105,4 +105,10 @@ export interface CollabCrypto {
   open(delivered: Uint8Array, opts: { anyGeneration: boolean }): Promise<OpenedFrame>
   /** A sender check for one session; it tells `callbacks` about refused senders. */
   senders(callbacks: SenderCallbacks): SenderVerifier
+  /**
+   * The Yjs client id of the file's first content (`deterministicSeed`), from
+   * that content's update made under client id 0: the same on every peer for
+   * the same content, different for different content. Below 2^53.
+   */
+  seedClientId(content: Uint8Array): Promise<number>
 }

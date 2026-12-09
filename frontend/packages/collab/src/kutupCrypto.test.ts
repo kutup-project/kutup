@@ -23,6 +23,7 @@ const m = vi.hoisted(() => {
     openCollabFrame: vi.fn(),
     openCollabFrameAtGeneration: vi.fn(),
     collabSocketUrl: vi.fn(() => Promise.resolve('wss://drive.kutup.test/ws')),
+    yjsSeedClientId: vi.fn(() => Promise.resolve(77)),
     checks: [] as unknown[],
   }
 })
@@ -38,6 +39,7 @@ vi.mock('./cryptoFrame', () => ({
   openCollabFrameAtGeneration: m.openCollabFrameAtGeneration,
 }))
 vi.mock('./socketUrl', () => ({ collabSocketUrl: m.collabSocketUrl }))
+vi.mock('@kutup/crypto/yjsSeed', () => ({ yjsSeedClientId: m.yjsSeedClientId }))
 vi.mock('./senders', () => ({
   SenderCheck: class {
     constructor(readonly options: unknown) {
@@ -123,6 +125,12 @@ describe('kutupCrypto', () => {
     expect(m.openCollabFrame).toHaveBeenCalledWith(bytes, fileKey, { fileId: 'f1', keyGeneration: 3 })
     expect(await c.open(bytes, { anyGeneration: true })).toEqual(frame)
     expect(m.openCollabFrameAtGeneration).toHaveBeenCalledWith(bytes, expect.any(Function), { fileId: 'f1', keyGeneration: 3 })
+  })
+
+  it("names a first content's seed by kutup-crypto's id for the file", async () => {
+    const content = new Uint8Array([1, 2])
+    expect(await crypto().seedClientId(content)).toBe(77)
+    expect(m.yjsSeedClientId).toHaveBeenCalledWith('f1', content)
   })
 
   it("connects to this server's route, or a file on another server's route through it", async () => {
