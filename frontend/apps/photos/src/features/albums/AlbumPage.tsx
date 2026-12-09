@@ -1,4 +1,4 @@
-import { ArrowDownUp, Download, LogOut, MoreVertical, Pencil, Share2, Trash2, Upload } from 'lucide-react'
+import { ArrowDownUp, Download, LogOut, MapPinned, MoreVertical, Pencil, Share2, Trash2, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -22,6 +22,7 @@ import { EmptyState } from '@kutup/ui/components/states'
 import { useLibraryContext } from '../library/libraryContext'
 import { PhotoGrid } from '../timeline/PhotoGrid'
 import { saveZipWithProgress } from '../timeline/downloads'
+import { hasPlaces } from '../places/hasPlaces'
 import { NameAlbumDialog } from './NameAlbumDialog'
 import { ShareAlbumDialog } from './ShareAlbumDialog'
 import {
@@ -177,6 +178,14 @@ export function AlbumPage() {
                 }}
               >
                 <Download /> {t('albums.download')}
+              </DropdownMenuItem>
+              {/* Ente's album map: where this album's photos were taken. */}
+              <DropdownMenuItem
+                disabled={!hasPlaces(shown)}
+                data-testid="album-map"
+                onSelect={() => void navigate(`/albums/${album.id}/places`)}
+              >
+                <MapPinned /> {t('albums.map')}
               </DropdownMenuItem>
               {album.owned ? (
                 <>

@@ -2,6 +2,9 @@
 // the account's Photos library record (an account record of this account,
 // docs/plans/w1-account-record.md) and comes back after a reload, and the next
 // mark is that record's successor.
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, test } from '../fixtures/test'
 import { appUrl, newAccount, registerAccount } from '../fixtures/apps'
 
@@ -196,6 +199,58 @@ test('photos uploaded from an album land in it', async ({ browser }) => {
   const body = Buffer.concat(bytes).toString('latin1')
   expect(body).toContain('trip-1.png')
   expect(body).toContain('trip-2.png')
+  await context.close()
+})
+
+// Ente's album map: an album with a photo taken somewhere offers "Show on
+// map", which opens the album's own map with the way back to it. The photo
+// is the media tests' fixture, taken in Istanbul (its EXIF has GPS).
+test("an album's photos open on its own map", async ({ browser }) => {
+  test.slow()
+  const context = await browser.newContext({ viewport: { width: 1200, height: 900 } })
+  await registerAccount(context, newAccount('palbummap', PASSWORD))
+  const page = await context.newPage()
+  await page.goto(appUrl('photos', '/albums'))
+  await page.getByRole('button', { name: 'New album' }).click({ timeout: 120_000 })
+  await page.getByRole('dialog').getByRole('textbox').fill('Istanbul')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('link', { name: /Istanbul/ }).first().click({ timeout: 60_000 })
+  await expect(page.getByTestId('album-upload')).toBeEnabled({ timeout: 60_000 })
+  const albumUrl = page.url()
+
+  // Without a place, nothing to show.
+  await page.getByRole('button', { name: 'Album actions' }).click()
+  await expect(page.getByTestId('album-map')).toBeDisabled()
+  await page.keyboard.press('Escape')
+
+  const photo = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../frontend/packages/files/src/media/fixtures/photo.jpg'))
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('album-upload').click()])
+  await chooser.setFiles([{ name: 'istanbul.jpg', mimeType: 'image/jpeg', buffer: photo }])
+  await expect(page.getByText('1 photo added to Istanbul.')).toBeVisible({ timeout: 120_000 })
+
+  await expect
+    .poll(
+      async () => {
+        await page.getByRole('button', { name: 'Album actions' }).click()
+        const enabled = await page.getByTestId('album-map').isEnabled()
+        await page.keyboard.press('Escape')
+        return enabled
+      },
+      { timeout: 60_000 },
+    )
+    .toBe(true)
+  await page.getByRole('button', { name: 'Album actions' }).click()
+  await page.getByTestId('album-map').click()
+  await expect(page).toHaveURL(/\/albums\/[^/]+\/places$/)
+  // The map, when maps are on here; the way to turn them on otherwise.
+  const map = page.getByTestId('places-map')
+  const off = page.getByRole('link', { name: 'Turn on maps' })
+  await expect(map.or(off)).toBeVisible({ timeout: 60_000 })
+  if (await map.isVisible()) {
+    await expect(page.getByText('1 photo in view')).toBeVisible({ timeout: 60_000 })
+    await page.getByTestId('album-places-back').click()
+    await expect(page).toHaveURL(albumUrl)
+  }
   await context.close()
 })
 
@@ -445,7 +500,11 @@ test('large files are listed biggest first and moved to the trash', async ({ bro
 
   // Ente's "Empty trash": every photo in Photos' trash deleted forever.
   await page.goto(appUrl('photos', '/trash'))
-  await expect(page.getByRole('checkbox', { name: /^Select big\.png,/ })).toBeVisible({ timeout: 60_000 })
+  // Each item says when the trash's sweep takes it (Ente's): the site's
+  // retention, 30 days by default, just started.
+  await expect(page.getByRole('checkbox', { name: /^Select big\.png,.*deleted forever in 30 days$/ })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId('trash-days-left')).toHaveText('30 days')
+  await expect(page.getByText('They are deleted forever 30 days after they were moved here.')).toBeVisible()
   await page.getByTestId('trash-empty').click()
   const confirm = page.getByRole('alertdialog')
   await expect(confirm).toContainText('Empty the trash?')

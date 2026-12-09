@@ -75,7 +75,7 @@ no table. Both are cheapest before the wipe.
 | Album list filters (shared, received, links, pinned, archived, hidden) | `Collections/AllAlbums.tsx`; Proton `Tags.tsx` (All, Mine, Shared, Shared with me) | 🟡 Proton's four, with counts (`?show=`; "Shared" from `/drive/shared-by-me`: people, other servers or a link); no pinned, archived or hidden albums (**format**: the library record) |
 | Pin, archive, hide an album | `CollectionHeader.tsx` | ❌ (**format**: the account's library record) |
 | Album layouts (grouped, masonry, trip) | `layout` in `media/collection.ts`, `apps/albums/.../TripLayout/` | ❌ |
-| Album map | `Collections/CollectionMapDialog.tsx` | ❌ (Places covers the whole library) |
+| Album map | `Collections/CollectionMapDialog.tsx` | ✅ "Show on map" in an album's menu opens its photos on Places' map (`/albums/:id/places`), with the way back |
 | Share with people: view, add photos | `Collections/CollectionShare.tsx` (viewer, collaborator, admin) | 🟡 Can view / Can add photos on this server; other servers view only; no admin role (**schema** for an admin role: `drive_collection_shares` has only `can_upload`, `can_delete`) |
 | Album invitations with Join or Decline, unverified-sender warning | Proton `PhotosWithAlbums/AlbumsInvitations.tsx` | 🟡 other servers through an invite link (`AcceptAlbumInviteDialog.tsx`); on this server the album appears at once |
 | Leave a shared album | `CollectionHeader.tsx` | ✅ your photos leave with you |
@@ -125,7 +125,7 @@ no table. Both are cheapest before the wipe.
 |---|---|---|
 | Restore, delete forever | `new/photos/services/trash.ts`, `SelectedFileOptions.tsx` | ✅ photos-only view of Drive's trash (`trash/TrashPage.tsx`) |
 | Empty trash | `CollectionHeader.tsx` | ✅ "Empty trash" on Photos' trash deletes its photos and videos forever (Drive's other files stay in Drive's trash) |
-| Auto-delete after 30 days, shown per item | `deleteBy` per item | 🟡 the server's trash sweeper (`jobs.rs`, `trash_retention_days` from the environment); not an admin setting, and no "deleted in N days" on items |
+| Auto-delete after 30 days, shown per item | `deleteBy` per item | ✅ the server's hourly sweep after `drive.trash_retention_days` (an admin site setting, 30 by default; 0 keeps the trash); Photos' trash says so and shows each item's days left (`daysUntilPurge`, the retention from `GET /drive/limits`) |
 
 ## Settings
 

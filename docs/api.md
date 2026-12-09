@@ -3682,9 +3682,15 @@ account: its own where administrators set them, else the site's.
   "streamResponseMaxBytes": 5242880,
   "streamBlobFallbackMaxBytes": 1073741824,
   "publicLinkMaxExpiryDays": 0,
-  "publicLinkPasswordMaxChars": 50
+  "publicLinkPasswordMaxChars": 50,
+  "trashRetentionDays": 30
 }
 ```
+
+`trashRetentionDays` (the site setting `drive.trash_retention_days`) is how
+long an item stays in the trash before the hourly sweep deletes it for good;
+0 keeps the trash until its owner empties it. Clients show each item's days
+left from it and the item's `deletedAt`.
 
 ### POST /api/v1/drive/files
 

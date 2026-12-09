@@ -1,7 +1,7 @@
-import { MapPinned } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, MapPinned } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { thumbnailUrl } from '@kutup/drive-core/thumbnails'
 import { clusterPoints, type Cluster } from '@kutup/map/cluster'
 import { useMapConfig } from '@kutup/map/config'
@@ -14,6 +14,7 @@ import { formatDay } from '../library/format'
 import type { Photo } from '../library/library'
 import { useLibraryContext } from '../library/libraryContext'
 import { daysOf } from '../library/timeline'
+import { useAlbumItems, useAlbums } from '../albums/albums'
 import { useThumbnail } from '../timeline/useThumbnail'
 import { PhotoViewer } from '../viewer/PhotoViewer'
 
@@ -70,24 +71,76 @@ function PanelTile({ photo, onOpen }: { photo: Photo; onOpen: (photo: Photo) => 
 
 /**
  * Where your photos were taken, as Ente shows it (docs/plans/photos.md,
- * "Places"): photos near each other on screen are one marker showing the
- * newest; opening a group zooms to it, a single photo opens. The panel lists
- * what is in view, newest first. Places come only from each photo's
- * encrypted details, put on the map here; only map tiles are fetched.
+ * "Places"): every photo in the library but the archived and hidden.
  */
 export function PlacesPage() {
-  const { t, i18n } = useTranslation()
   const { photos, marks, loading } = useLibraryContext()
+  const shown = useMemo(() => photos.filter((p) => !marks.archived.has(p.id) && !marks.hidden.has(p.id)), [photos, marks.archived, marks.hidden])
+  return <PlacesMap photos={shown} loading={loading} />
+}
+
+/**
+ * One album's photos on the map (Ente's album map): what its page shows,
+ * the hidden left out, with the way back to the album.
+ */
+export function AlbumPlacesPage() {
+  const { t } = useTranslation()
+  const { id } = useParams()
+  const { index, photos: library, marks, loading } = useLibraryContext()
+  const albums = useAlbums()
+  const album = albums.data?.find((a) => a.id === id)
+  const items = useAlbumItems(album, index, library)
+  const shown = useMemo(() => (items.data ?? []).filter((p) => !marks.hidden.has(p.id)), [items.data, marks.hidden])
+  if (albums.isPending || (album && items.isPending)) return <GridSkeleton label={t('albums.loading')} />
+  if (!album || items.isError) {
+    return (
+      <div className="px-4 py-6 md:px-8">
+        <EmptyState
+          title={t('albums.notFoundTitle')}
+          description={t('albums.notFound')}
+          action={
+            <Button asChild variant="outline">
+              <Link to="/albums">{t('albums.title')}</Link>
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
+  return (
+    <PlacesMap
+      photos={shown}
+      loading={loading}
+      heading={
+        <Link
+          to={`/albums/${album.id}`}
+          className="flex min-w-0 items-center gap-1.5 text-sm font-medium hover:underline"
+          data-testid="album-places-back"
+        >
+          <ArrowLeft className="size-4 shrink-0" aria-hidden />
+          <span className="truncate">{album.name}</span>
+        </Link>
+      }
+    />
+  )
+}
+
+/**
+ * Photos on a map: photos near each other on screen are one marker showing
+ * the newest; opening a group zooms to it, a single photo opens. The panel
+ * lists what is in view, newest first. Places come only from each photo's
+ * encrypted details, put on the map here; only map tiles are fetched.
+ */
+function PlacesMap({ photos, loading, heading }: { photos: readonly Photo[]; loading: boolean; heading?: ReactNode }) {
+  const { t, i18n } = useTranslation()
   const mapConfig = useMapConfig()
   const [params, setParams] = useSearchParams()
   const located = useMemo(
     () =>
       photos.flatMap((p): Located[] =>
-        p.media?.lat !== undefined && p.media.lon !== undefined && !marks.archived.has(p.id) && !marks.hidden.has(p.id)
-          ? [{ ...p, lat: p.media.lat, lon: p.media.lon }]
-          : [],
+        p.media?.lat !== undefined && p.media.lon !== undefined ? [{ ...p, lat: p.media.lat, lon: p.media.lon }] : [],
       ),
-    [photos, marks.archived, marks.hidden],
+    [photos],
   )
   const byId = useMemo(() => new Map(located.map((p) => [p.id, p])), [located])
   const first = located[0]
@@ -215,9 +268,12 @@ export function PlacesPage() {
         aria-label={t('places.inView')}
         className="min-h-0 flex-1 overflow-y-auto border-t border-border md:w-96 md:flex-none md:border-l md:border-t-0"
       >
-        <div className="sticky top-0 z-10 flex items-center gap-2 bg-background/95 px-4 py-3 backdrop-blur-sm">
-          <MapPinned className="size-4 text-muted-foreground" aria-hidden />
-          <h1 className="text-sm font-medium">{t('places.count', { count: inView.length })}</h1>
+        <div className="sticky top-0 z-10 space-y-1.5 bg-background/95 px-4 py-3 backdrop-blur-sm">
+          {heading}
+          <div className="flex items-center gap-2">
+            <MapPinned className="size-4 text-muted-foreground" aria-hidden />
+            <h1 className="text-sm font-medium">{t('places.count', { count: inView.length })}</h1>
+          </div>
         </div>
         {inView.length === 0 ? (
           <p className="px-4 py-6 text-sm text-muted-foreground">{located.length > 0 ? t('places.moveMap') : t('places.noneShort')}</p>

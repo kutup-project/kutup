@@ -512,6 +512,10 @@ pub struct DriveLimits {
     public_link_max_expiry_days: i64,
     /// The longest public link password, in characters.
     public_link_password_max_chars: i64,
+    /// How long an item stays in the trash before it is deleted for good, in
+    /// days (the hourly sweep, `jobs::trash_sweep_once`); 0 keeps it until
+    /// its owner empties the trash. Clients show each item's day from it.
+    trash_retention_days: i64,
 }
 
 /// `GET /api/v1/drive/limits` — the upload and streaming limits, as they are
@@ -547,6 +551,7 @@ pub async fn limits(
             .await?,
         public_link_max_expiry_days: s::DRIVE_PUBLIC_LINK_MAX_EXPIRY_DAYS.load(pool).await?,
         public_link_password_max_chars: s::DRIVE_PUBLIC_LINK_PASSWORD_MAX_CHARS.load(pool).await?,
+        trash_retention_days: s::DRIVE_TRASH_RETENTION_DAYS.load(pool).await?,
     }))
 }
 

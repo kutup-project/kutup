@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { DriveFile } from '@kutup/drive-core/model'
-import { RestoreCancelled, usePurge, useRestore, useTrash, type TrashEntry } from '@kutup/drive-core/trash'
+import { daysUntilPurge, RestoreCancelled, usePurge, useRestore, useTrash, useTrashRetention, type TrashEntry } from '@kutup/drive-core/trash'
 import { useRestoreNameDialog } from '@kutup/drive-ui/RestoreNameDialog'
 import { appUrl } from '@kutup/session/apps'
 import { Alert } from '@kutup/ui/components/alert'
@@ -18,7 +18,18 @@ import { useThumbnail } from '../timeline/useThumbnail'
 
 type TrashedPhoto = TrashEntry & { file: DriveFile }
 
-function TrashTile({ entry, selected, onToggle }: { entry: TrashedPhoto; selected: boolean; onToggle: () => void }) {
+function TrashTile({
+  entry,
+  selected,
+  daysLeft,
+  onToggle,
+}: {
+  entry: TrashedPhoto
+  selected: boolean
+  /** Days before the sweep deletes it for good (Ente's `deleteBy`); null when the trash keeps it. */
+  daysLeft: number | null
+  onToggle: () => void
+}) {
   const { t, i18n } = useTranslation()
   const url = useThumbnail(entry.file)
   return (
@@ -26,7 +37,12 @@ function TrashTile({ entry, selected, onToggle }: { entry: TrashedPhoto; selecte
       type="button"
       role="checkbox"
       aria-checked={selected}
-      aria-label={t('trash.select', { name: entry.name ?? '', when: formatInstant(entry.deletedAt, i18n.language) })}
+      aria-label={[
+        t('trash.select', { name: entry.name ?? '', when: formatInstant(entry.deletedAt, i18n.language) }),
+        daysLeft === null ? null : daysLeft === 0 ? t('trash.goingNow') : t('trash.daysLeft', { count: daysLeft }),
+      ]
+        .filter(Boolean)
+        .join(', ')}
       onClick={onToggle}
       className="group relative aspect-square overflow-hidden bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
@@ -39,6 +55,15 @@ function TrashTile({ entry, selected, onToggle }: { entry: TrashedPhoto; selecte
       >
         <Check className="size-3.5" strokeWidth={3} aria-hidden />
       </span>
+      {daysLeft !== null ? (
+        <span
+          aria-hidden
+          data-testid="trash-days-left"
+          className="absolute bottom-1.5 right-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-medium leading-none text-white"
+        >
+          {daysLeft === 0 ? t('trash.goingNowShort') : t('trash.daysLeftShort', { count: daysLeft })}
+        </span>
+      ) : null}
     </button>
   )
 }
@@ -54,6 +79,8 @@ export function TrashPage() {
   const restoreName = useRestoreNameDialog()
   const restore = useRestore(restoreName.ask)
   const purge = usePurge()
+  const retention = useTrashRetention()
+  const retentionDays = retention.data ?? 0
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   // What "delete forever" is asked for: the selection, or every photo here (Ente's "Empty trash").
   const [confirming, setConfirming] = useState<'selection' | 'all' | null>(null)
@@ -90,7 +117,9 @@ export function TrashPage() {
       {restoreName.dialog}
       <PageHeader
         title={t('trash.title')}
-        description={t('trash.description')}
+        description={
+          retentionDays > 0 ? `${t('trash.description')} ${t('trash.retention', { count: retentionDays })}` : t('trash.description')
+        }
         actions={
           photos.length > 0 ? (
             <Button variant="outline" size="sm" onClick={() => setConfirming('all')} data-testid="trash-empty">
@@ -140,6 +169,7 @@ export function TrashPage() {
               key={entry.id}
               entry={entry}
               selected={selected.has(entry.id)}
+              daysLeft={daysUntilPurge(entry.deletedAt, retentionDays)}
               onToggle={() =>
                 setSelected((current) => {
                   const next = new Set(current)
