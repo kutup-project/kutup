@@ -279,6 +279,14 @@ first message after the reset (sealed to the new identity), are what to
 look at. Until then it is a known flake of the recovery job, not a reason to
 hold a merge whose own suites pass.
 
+It failed the same way again on 2026-12-09 (master c7b8e0fb7:
+`protectedCursor=8 state=Protected cursor=8 pendingLines=0 messagesShown=6
+arrivedWithin60sMore=0`), so it is a restore bug, not timing. The
+diagnostic now also says where the message is: how many conversations with
+Bob the restored list has and how many elements carry the reply in each,
+hidden ones included. The spec opens the first matching conversation, so two
+threads after the restore would explain it.
+
 ### Chat backup: the reducer and content schema in Rust (after the wipe)
 
 The format already carries what this needs (docs/plans/format-evolution.md,
