@@ -39,8 +39,8 @@ RUN --mount=type=cache,id=kutup-browser-cargo-registry,target=/usr/local/cargo/r
     && bash scripts/build-calendar-ics-wasm.sh \
     && bash scripts/build-chat-wasm.sh
 
-# OnlyOffice's client, x2t and templates (~1 GB): checked, moved and
-# compressed here from the assets image alone, so a change to the apps reuses
+# OnlyOffice's client, x2t and templates (~1 GB): checked, moved, stripped of
+# source maps (as the apps' are) and compressed here from the assets image alone, so a change to the apps reuses
 # these layers as they are. The client and x2t move to directories named for
 # their versions, so their files can be cached for good: a new build of
 # either is a new URL (docs/research/18-web-performance.md). Only the bridge
@@ -58,6 +58,7 @@ RUN o=/office \
     && grep -Fx '2025.6.0' $o/templates/.version \
     && client=$(cat $o/dist/v9/.version) && x2t=x2t-$(cat $o/dist/x2t/.version) \
     && mv $o/dist/v9 "$o/dist/$client" && mv $o/dist/x2t "$o/dist/$x2t" \
+    && find $o -name '*.map' -delete \
     && mkdir /names && printf 'client=%s\nx2t=%s\n' "$client" "$x2t" > /names/onlyoffice.env \
     && ls -A $o > /names/onlyoffice.files
 
