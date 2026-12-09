@@ -375,8 +375,10 @@ mv "$out_dir/429.json.new" "$out_dir/429.json"
 printf '%s\n' "$config" > "$out_dir/koru.toml.new"
 mv "$out_dir/koru.toml.new" "$out_dir/koru.toml"
 # The authority the public admin interface's client certificates come from:
-# made once, kept in Koru's state volume (`koru ca issue` hands one out).
-if [ "$KORU_ADMIN" = public ] && [ "$action" = run ] && [ ! -f "$admin_ca/ca.crt" ]; then
+# made once, kept in the admin volume (`koru ca issue` hands one out). Made
+# before `check` too, as the deploy checks a release against the real volume
+# before its first start; `print` changes nothing.
+if [ "$KORU_ADMIN" = public ] && [ "$action" != print ] && [ ! -f "$admin_ca/ca.crt" ]; then
   "$koru" ca init "$admin_ca" --name "Kutup Koru admin ($(host_of "$KORU_ADMIN_HOST"))"
 fi
 case "$action" in
