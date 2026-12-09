@@ -168,8 +168,23 @@ def main() -> None:
     check(all(s.get("proxy_protocol") == "v2" for s in relay["stream"]), "KORU_RELAY_PROXY_PROTOCOL")
     check(relay["server"]["proxy_protocol_from"] == ["10.0.0.5", "10.1.0.0/16"], "KORU_PROXY_PROTOCOL_FROM")
 
+    # Koru's admin interface (KORU_ADMIN, docs/self-hosting.md): off unless asked for;
+    # local behind a self-signed certificate; public only with its own ACME
+    # certificate and Kutup's client-certificate authority.
+    check("admin" not in cfg, "no admin interface by default")
+    local = config(KORU_ADMIN="local")["admin"]
+    check(local["listen"] == "0.0.0.0:9443" and local["tls"] == "self-signed", "KORU_ADMIN=local: self-signed on 9443")
+    check(local["db"] == "/var/lib/koru-admin/admin.db" and "client_ca" not in local, "KORU_ADMIN=local: its database, no client CA")
+    public = config(KORU_ADMIN="public", KORU_ADMIN_HOST="https://Koru.example.org", KORU_TLS="acme")["admin"]
+    check(public["tls"] == "acme" and public["hosts"] == ["koru.example.org"], "KORU_ADMIN=public: its own ACME certificate")
+    check(public["client_ca"] == "/var/lib/koru-admin/ca/ca.crt" and public["client_crl"] == ["/var/lib/koru-admin/ca/crl.pem"],
+          "KORU_ADMIN=public: only Kutup's client certificates")
+
     for bad in [{"KORU_MODE": "loud"}, {"KORU_TLS": "self"}, {"KORU_TRUSTED_PROXIES": 'x"y'},
-                {"KUTUP_DRIVE_URL": 'https://dr"ive.example.org'}, {"KUTUP_BASE_DOMAIN": ""}]:
+                {"KUTUP_DRIVE_URL": 'https://dr"ive.example.org'}, {"KUTUP_BASE_DOMAIN": ""},
+                {"KORU_ADMIN": "yes"}, {"KORU_ADMIN": "public", "KORU_TLS": "acme"},
+                {"KORU_ADMIN": "public", "KORU_ADMIN_HOST": "koru.example.org"},
+                {"KORU_ADMIN": "public", "KORU_ADMIN_HOST": 'ko"ru.example.org', "KORU_TLS": "acme"}]:
         check(render(**bad).returncode != 0, f"refused: {bad}")
 
     if failures:
