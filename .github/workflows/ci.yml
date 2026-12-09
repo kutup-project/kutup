@@ -243,10 +243,17 @@ jobs:
               "ci-docker-cache/browser-chat-target": { "target": "/src/crates/kutup-chat-core/target", "id": "kutup-browser-chat-target" }
             }
           skip-extraction: ${{ steps.image-build-cache.outputs.cache-hit }}
-      # publish-images.sh refuses a working tree with changes; the caches
-      # above live in it, so git is told to look past them.
-      - name: Keep the build caches out of the working tree's status
-        run: echo /ci-docker-cache/ >> .git/info/exclude
+      # publish-images.sh refuses a working tree with changes. The steps
+      # above leave untracked files in it (the build caches, among others),
+      # which git is told to look past; a changed tracked file still stops
+      # the build, so a tag still names exactly one source state.
+      - name: Keep the steps' untracked files out of the working tree's status
+        run: |
+          set -euo pipefail
+          echo /ci-docker-cache/ >> .git/info/exclude
+          git status --porcelain --untracked-files=normal
+          git status --porcelain --untracked-files=normal | sed -n 's#^?? #/#p' >> .git/info/exclude
+          test -z "$(git status --porcelain)"
       - name: Log in to ghcr.io
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -255,12 +262,22 @@ jobs:
       - name: Build and push the images
         id: publish
         run: |
+          # pipefail: a failed build must fail here, not vanish into tee.
+          set -euo pipefail
           scripts/publish-images.sh | tee "$RUNNER_TEMP/publish.log"
-          image() { grep "^$1=" "$RUNNER_TEMP/publish.log" | cut -d= -f2-; }
+          image() {
+            local ref
+            ref=$(grep "^$1=" "$RUNNER_TEMP/publish.log" | cut -d= -f2-)
+            [[ -n "$ref" ]] || { echo "no $1 in publish-images.sh's output" >&2; return 1; }
+            echo "$ref"
+          }
+          server=$(image KUTUP_SERVER_IMAGE)
+          web=$(image KUTUP_WEB_IMAGE)
+          setup=$(image KUTUP_STALWART_SETUP_IMAGE)
           {
-            echo "server=$(image KUTUP_SERVER_IMAGE)"
-            echo "web=$(image KUTUP_WEB_IMAGE)"
-            echo "stalwart-setup=$(image KUTUP_STALWART_SETUP_IMAGE)"
+            echo "server=$server"
+            echo "web=$web"
+            echo "stalwart-setup=$setup"
           } >> "$GITHUB_OUTPUT"
 
   chat-backup-browser:
