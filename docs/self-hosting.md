@@ -1412,6 +1412,44 @@ What differs from the nginx edge:
 log privacy above; the static gate checks the written configuration
 (`scripts/test-koru-config.py`).
 
+### Koru's admin interface
+
+Koru's own admin pages (live counters, events and what was blocked, the
+rules and exclusions, client certificates) run beside the proxy on port 9443
+when `KORU_ADMIN` turns them on. They are off by default.
+
+| `KORU_ADMIN` | How you reach it |
+|---|---|
+| `off` | Not at all (the default). |
+| `local` | Over an SSH tunnel: the port is published on the host's loopback only (`127.0.0.1:9443`), behind a self-signed certificate. `ssh -L 8099:127.0.0.1:9443 root@<server>`, then `https://localhost:8099` (accept the certificate once). |
+| `public` | At `https://<KORU_ADMIN_HOST>:9443`, with its own Let's Encrypt certificate (needs `KORU_TLS=acme`; the name must resolve to the server and must not be one of Kutup's own). Only a browser holding a client certificate from Kutup's admin authority gets a TLS connection at all; a password is asked after that. Set `KORU_ADMIN_BIND=0.0.0.0` so the port is published beyond loopback, and open 9443 in any firewall in front. |
+
+The first admin is made on the server; the password is typed twice and is
+at least 12 characters:
+
+```sh
+docker compose … exec koru koru admin user add <name> -c /etc/koru/koru.toml
+```
+
+For `public`, the authority is made in Koru's state volume
+(`/var/lib/koru/ca/admin`) at the first start. A certificate for one person,
+as a password-protected `.p12` to import into the browser or the operating
+system:
+
+```sh
+docker compose … exec koru koru ca issue /var/lib/koru/ca/admin <name> --generate --out /var/lib/koru/<name>.p12
+docker compose … cp koru:/var/lib/koru/<name>.p12 .    # then remove it from the volume
+```
+
+`--generate` prints the `.p12`'s password once. Certificates are revoked in
+the admin pages ("Client certificates") or with `koru ca revoke`.
+
+Changes made in the admin pages last until Koru restarts: `render.sh`
+writes `koru.toml` again from Kutup's settings at every start. Use the pages
+to watch and to try a rule; keep what should stay in Kutup's settings. The
+admin database (users, sessions, events) and the authority are kept in the
+`koru_state` volume.
+
 ---
 
 ## Maps

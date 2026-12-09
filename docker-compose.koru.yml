@@ -27,6 +27,11 @@ services:
     ports:
       - "${KUTUP_HTTP_PORT:-38080}:8080"
       - "${KUTUP_HTTPS_PORT:-38443}:8443"
+      # Koru's admin interface (KORU_ADMIN): the host's loopback only, for an
+      # SSH tunnel; KORU_ADMIN_BIND=0.0.0.0 with KORU_ADMIN=public, where
+      # only client-certificate holders connect (docs/self-hosting.md).
+      # Nothing answers there while KORU_ADMIN is off.
+      - "${KORU_ADMIN_BIND:-127.0.0.1}:${KORU_ADMIN_PORT:-9443}:9443"
     # The SFU and the call relays run on the host network.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -41,6 +46,8 @@ services:
       KORU_PROXY_PROTOCOL_FROM: ${KORU_PROXY_PROTOCOL_FROM:-}
       KORU_RELAY_PROXY_PROTOCOL: ${KORU_RELAY_PROXY_PROTOCOL:-}
       KORU_BLOCK_CONTACT: ${KORU_BLOCK_CONTACT:-}
+      KORU_ADMIN: ${KORU_ADMIN:-off}
+      KORU_ADMIN_HOST: ${KORU_ADMIN_HOST:-}
       KUTUP_BASE_DOMAIN: ${KUTUP_BASE_DOMAIN:-}
       KUTUP_ACCOUNT_URL: ${KUTUP_ACCOUNT_URL:-}
       KUTUP_DRIVE_URL: ${KUTUP_DRIVE_URL:-}

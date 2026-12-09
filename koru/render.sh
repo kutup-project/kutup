@@ -29,6 +29,17 @@
 #   KORU_BLOCK_CONTACT   who a blocked visitor should write to (shown on Koru's page)
 #   KORU_BACKEND, KORU_FRONTEND, KORU_SFU, KORU_TURN_RELAY, KORU_SFU_TURN_RELAY
 #                        the upstreams (defaults: the compose services and host ports)
+#   KORU_ADMIN           Koru's admin interface on port 9443 (docs/self-hosting.md,
+#                        "Koru's admin interface"): off (default); local: a
+#                        self-signed certificate, for an SSH tunnel to the host's
+#                        loopback; public: KORU_ADMIN_HOST's own Let's Encrypt
+#                        certificate (needs KORU_TLS=acme), and only browsers
+#                        holding a client certificate from the authority made in
+#                        /var/lib/koru/ca/admin at the first start get a TLS
+#                        connection at all; a password is asked after that.
+#                        Its edits last until the next start: this file is
+#                        written again from these settings every time.
+#   KORU_ADMIN_HOST      the admin interface's name, for KORU_ADMIN=public
 set -eu
 
 out_dir=${KORU_CONFIG_DIR:-/etc/koru}
@@ -111,6 +122,15 @@ case "${KORU_TLS:=files}" in
   files | acme) ;;
   *) fail "KORU_TLS must be files or acme, not '$KORU_TLS'" ;;
 esac
+case "${KORU_ADMIN:=off}" in
+  off | local) ;;
+  public)
+    [ -n "${KORU_ADMIN_HOST:-}" ] || fail "KORU_ADMIN=public needs KORU_ADMIN_HOST, the admin interface's name"
+    [ "$KORU_TLS" = acme ] || fail "KORU_ADMIN=public needs KORU_TLS=acme, which gets its certificate"
+    ;;
+  *) fail "KORU_ADMIN must be off, local or public, not '$KORU_ADMIN'" ;;
+esac
+admin_ca=/var/lib/koru/ca/admin
 case "${KORU_RELAY_PROXY_PROTOCOL:=}" in
   '' | v1 | v2) ;;
   *) fail "KORU_RELAY_PROXY_PROTOCOL must be v1, v2 or empty" ;;
@@ -328,7 +348,22 @@ render() {
   fi
 }
 
-config=$(render)
+# Koru's admin interface (KORU_ADMIN), its state beside the ACME account.
+admin_section() {
+  [ "$KORU_ADMIN" != off ] || return 0
+  printf '\n[admin]\nlisten = "0.0.0.0:9443"\ndb = "/var/lib/koru/admin.db"\n'
+  if [ "$KORU_ADMIN" = local ]; then
+    printf 'tls = "self-signed"\nhosts = ["localhost"]\n'
+  else
+    admin_host=$(host_of "$KORU_ADMIN_HOST")
+    check_host "$admin_host"
+    printf 'tls = "acme"\nhosts = ["%s"]\n' "$admin_host"
+    printf 'client_ca = "%s/ca.crt"\nclient_crl = "%s/crl.pem"\n' "$admin_ca" "$admin_ca"
+  fi
+}
+
+[ "$KORU_ADMIN" != public ] || check_host "$(host_of "$KORU_ADMIN_HOST")"
+config=$(render; admin_section)
 if [ "$action" = print ]; then
   printf '%s\n' "$config"
   exit 0
@@ -338,6 +373,11 @@ printf '{"error":"too many requests","code":"rateLimited","event_id":"{event_id}
 mv "$out_dir/429.json.new" "$out_dir/429.json"
 printf '%s\n' "$config" > "$out_dir/koru.toml.new"
 mv "$out_dir/koru.toml.new" "$out_dir/koru.toml"
+# The authority the public admin interface's client certificates come from:
+# made once, kept in Koru's state volume (`koru ca issue` hands one out).
+if [ "$KORU_ADMIN" = public ] && [ "$action" = run ] && [ ! -f "$admin_ca/ca.crt" ]; then
+  "$koru" ca init "$admin_ca" --name "Kutup Koru admin ($(host_of "$KORU_ADMIN_HOST"))"
+fi
 case "$action" in
   run) exec "$koru" run -c "$out_dir/koru.toml" ;;
   check) exec "$koru" check -c "$out_dir/koru.toml" ;;
