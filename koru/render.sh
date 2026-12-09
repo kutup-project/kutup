@@ -35,7 +35,7 @@
 #                        loopback; public: KORU_ADMIN_HOST's own Let's Encrypt
 #                        certificate (needs KORU_TLS=acme), and only browsers
 #                        holding a client certificate from the authority made in
-#                        /var/lib/koru/ca/admin at the first start get a TLS
+#                        /var/lib/koru-admin/ca at the first start get a TLS
 #                        connection at all; a password is asked after that.
 #                        Its edits last until the next start: this file is
 #                        written again from these settings every time.
@@ -130,7 +130,7 @@ case "${KORU_ADMIN:=off}" in
     ;;
   *) fail "KORU_ADMIN must be off, local or public, not '$KORU_ADMIN'" ;;
 esac
-admin_ca=/var/lib/koru/ca/admin
+admin_ca=/var/lib/koru-admin/ca
 case "${KORU_RELAY_PROXY_PROTOCOL:=}" in
   '' | v1 | v2) ;;
   *) fail "KORU_RELAY_PROXY_PROTOCOL must be v1, v2 or empty" ;;
@@ -348,17 +348,18 @@ render() {
   fi
 }
 
-# Koru's admin interface (KORU_ADMIN), its state beside the ACME account.
+# Koru's admin interface (KORU_ADMIN): its database and client-certificate
+# authority in a volume of their own (docker-compose.koru.yml).
 admin_section() {
   [ "$KORU_ADMIN" != off ] || return 0
-  printf '\n[admin]\nlisten = "0.0.0.0:9443"\ndb = "/var/lib/koru/admin.db"\n'
+  printf '\n[admin]\nlisten = "0.0.0.0:9443"\ndb = "/var/lib/koru-admin/admin.db"\n'
   if [ "$KORU_ADMIN" = local ]; then
     printf 'tls = "self-signed"\nhosts = ["localhost"]\n'
   else
     admin_host=$(host_of "$KORU_ADMIN_HOST")
     check_host "$admin_host"
     printf 'tls = "acme"\nhosts = ["%s"]\n' "$admin_host"
-    printf 'client_ca = "%s/ca.crt"\nclient_crl = "%s/crl.pem"\n' "$admin_ca" "$admin_ca"
+    printf 'client_ca = "%s/ca.crt"\nclient_crl = ["%s/crl.pem"]\n' "$admin_ca" "$admin_ca"
   fi
 }
 

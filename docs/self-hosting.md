@@ -1431,14 +1431,14 @@ at least 12 characters:
 docker compose … exec koru koru admin user add <name> -c /etc/koru/koru.toml
 ```
 
-For `public`, the authority is made in Koru's state volume
-(`/var/lib/koru/ca/admin`) at the first start. A certificate for one person,
+For `public`, the authority is made in the admin volume
+(`/var/lib/koru-admin/ca`) at the first start. A certificate for one person,
 as a password-protected `.p12` to import into the browser or the operating
 system:
 
 ```sh
-docker compose … exec koru koru ca issue /var/lib/koru/ca/admin <name> --generate --out /var/lib/koru/<name>.p12
-docker compose … cp koru:/var/lib/koru/<name>.p12 .    # then remove it from the volume
+docker compose … exec koru koru ca issue /var/lib/koru-admin/ca <name> --generate --out /var/lib/koru-admin/<name>.p12
+docker compose … cp koru:/var/lib/koru-admin/<name>.p12 .    # then remove it from the volume
 ```
 
 `--generate` prints the `.p12`'s password once. Certificates are revoked in
@@ -1448,7 +1448,7 @@ Changes made in the admin pages last until Koru restarts: `render.sh`
 writes `koru.toml` again from Kutup's settings at every start. Use the pages
 to watch and to try a rule; keep what should stay in Kutup's settings. The
 admin database (users, sessions, events) and the authority are kept in the
-`koru_state` volume.
+`koru_admin` volume.
 
 ---
 

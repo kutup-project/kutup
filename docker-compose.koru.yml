@@ -74,6 +74,9 @@ services:
       - ./nginx/certs:/certs
       # The ACME account and certificates (KORU_TLS=acme).
       - koru_state:/var/lib/koru
+      # The admin interface's database and client-certificate authority
+      # (KORU_ADMIN), apart from the ACME state.
+      - koru_admin:/var/lib/koru-admin
     # The configuration is written at start into a memory file system.
     read_only: true
     tmpfs:
@@ -115,3 +118,4 @@ services:
 
 volumes:
   koru_state:
+  koru_admin:

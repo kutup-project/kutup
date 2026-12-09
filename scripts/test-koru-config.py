@@ -174,10 +174,10 @@ def main() -> None:
     check("admin" not in cfg, "no admin interface by default")
     local = config(KORU_ADMIN="local")["admin"]
     check(local["listen"] == "0.0.0.0:9443" and local["tls"] == "self-signed", "KORU_ADMIN=local: self-signed on 9443")
-    check(local["db"] == "/var/lib/koru/admin.db" and "client_ca" not in local, "KORU_ADMIN=local: its database, no client CA")
+    check(local["db"] == "/var/lib/koru-admin/admin.db" and "client_ca" not in local, "KORU_ADMIN=local: its database, no client CA")
     public = config(KORU_ADMIN="public", KORU_ADMIN_HOST="https://Koru.example.org", KORU_TLS="acme")["admin"]
     check(public["tls"] == "acme" and public["hosts"] == ["koru.example.org"], "KORU_ADMIN=public: its own ACME certificate")
-    check(public["client_ca"] == "/var/lib/koru/ca/admin/ca.crt" and public["client_crl"] == "/var/lib/koru/ca/admin/crl.pem",
+    check(public["client_ca"] == "/var/lib/koru-admin/ca/ca.crt" and public["client_crl"] == ["/var/lib/koru-admin/ca/crl.pem"],
           "KORU_ADMIN=public: only Kutup's client certificates")
 
     for bad in [{"KORU_MODE": "loud"}, {"KORU_TLS": "self"}, {"KORU_TRUSTED_PROXIES": 'x"y'},
