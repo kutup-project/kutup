@@ -50,12 +50,17 @@ KUTUP_MAIL_DNS_DIR="$(mktemp -d)"
 chmod a+rx "$KUTUP_MAIL_DNS_DIR" "$KUTUP_MAIL_KEYS_DIR"
 export KUTUP_MAIL_DNS_DIR
 
+# shellcheck source=scripts/lib/images.sh
+. "$root_dir/scripts/lib/images.sh"
+mapfile -t image_files < <(kutup_image_files "$root_dir" mail)
+
 compose() {
   docker compose \
     --project-name "$project" \
     --file "$root_dir/docker-compose.yml" \
     --file "$root_dir/docker-compose.mail.yml" \
     --file "$root_dir/tests/mail/compose.yml" \
+    "${image_files[@]}" \
     "$@"
 }
 psql_stack() {
@@ -118,7 +123,12 @@ spf="_spf IN TXT $(txt 'v=spf1 ip4:0.0.0.0/0 -all')"
 write_zone "$CHAT_SERVER_NAME" "$spf"
 
 compose down --volumes --remove-orphans
-compose build backend stalwart-setup frontend
+# Prebuilt images are pulled; otherwise built from this tree.
+if kutup_prebuilt; then
+  compose pull backend stalwart-setup frontend
+else
+  compose build backend stalwart-setup frontend
+fi
 compose up --detach --wait \
   postgres seaweedfs-master seaweedfs-volume seaweedfs-filer seaweedfs-s3 seaweedfs-init \
   backend stalwart mail-sink mail-keys mail-dns frontend nginx

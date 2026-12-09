@@ -190,6 +190,79 @@ jobs:
       - name: Run isolated live backup lifecycle
         run: scripts/gate.sh live backup
 
+  images:
+    name: Images for this commit
+    # The server, web and Stalwart setup images, built once and pushed to
+    # ghcr.io/kutup-project with the commit's tag: the browser jobs and live
+    # gates below run them instead of building their own, and the deploy
+    # ships these same images (docs/plans/ci-images-once.md). Master and on
+    # demand only, as the jobs that use them.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    timeout-minutes: 75
+    outputs:
+      server: ${{ steps.publish.outputs.server }}
+      web: ${{ steps.publish.outputs.web }}
+      stalwart-setup: ${{ steps.publish.outputs.stalwart-setup }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The release number counts the day's commits (publish-images.sh).
+          fetch-depth: 0
+      - name: Free runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      # The image builds keep Cargo's registry and target directories in
+      # BuildKit cache mounts, which a fresh runner starts without. Carry
+      # them between runs so only changed crates compile. Never fatal: a
+      # cache problem costs time, not the gate.
+      - name: Restore image build caches
+        id: image-build-cache
+        continue-on-error: true
+        uses: actions/cache@v6
+        with:
+          path: ci-docker-cache
+          key: image-build-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/kutup-chat-core/Cargo.lock', 'Dockerfile.server', 'frontend/Dockerfile') }}
+          restore-keys: |
+            image-build-${{ runner.os }}-
+      - name: Hand the caches to the image builder
+        continue-on-error: true
+        uses: reproducible-containers/buildkit-cache-dance@v3
+        with:
+          cache-map: |
+            {
+              "ci-docker-cache/server-registry": { "target": "/usr/local/cargo/registry", "id": "kutup-server-cargo-registry" },
+              "ci-docker-cache/server-target": { "target": "/build/target", "id": "kutup-server-release-target" },
+              "ci-docker-cache/browser-registry": { "target": "/usr/local/cargo/registry", "id": "kutup-browser-cargo-registry" },
+              "ci-docker-cache/browser-git": { "target": "/usr/local/cargo/git", "id": "kutup-browser-cargo-git" },
+              "ci-docker-cache/browser-target": { "target": "/src/target", "id": "kutup-browser-root-target" },
+              "ci-docker-cache/browser-chat-target": { "target": "/src/crates/kutup-chat-core/target", "id": "kutup-browser-chat-target" }
+            }
+          skip-extraction: ${{ steps.image-build-cache.outputs.cache-hit }}
+      # publish-images.sh refuses a working tree with changes; the caches
+      # above live in it, so git is told to look past them.
+      - name: Keep the build caches out of the working tree's status
+        run: echo /ci-docker-cache/ >> .git/info/exclude
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+      - name: Build and push the images
+        id: publish
+        run: |
+          scripts/publish-images.sh | tee "$RUNNER_TEMP/publish.log"
+          image() { grep "^$1=" "$RUNNER_TEMP/publish.log" | cut -d= -f2-; }
+          {
+            echo "server=$(image KUTUP_SERVER_IMAGE)"
+            echo "web=$(image KUTUP_WEB_IMAGE)"
+            echo "stalwart-setup=$(image KUTUP_STALWART_SETUP_IMAGE)"
+          } >> "$GITHUB_OUTPUT"
+
   chat-backup-browser:
     name: Clean-browser Chat backup recovery
     # The browser gates build the whole stack and take the longest. They run
@@ -200,11 +273,20 @@ jobs:
       - rust-workspace
       - web
       - chat-backup-integration
+      - images
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
     # A cold image cache builds every image first: its specs passed at 30
     # minutes, the job didn't.
     timeout-minutes: 45
     env:
+      # This commit's images, built once by the `images` job; the stacks run
+      # them instead of building (scripts/lib/images.sh).
+      KUTUP_SERVER_IMAGE: ${{ needs.images.outputs.server }}
+      KUTUP_WEB_IMAGE: ${{ needs.images.outputs.web }}
+      KUTUP_STALWART_SETUP_IMAGE: ${{ needs.images.outputs.stalwart-setup }}
       KUTUP_E2E_SAFE_ARTIFACTS: "1"
       KUTUP_E2E_DIAGNOSTICS_DIR: sanitized-results
       # The stack's certificate is self-signed (generated below): Chromium
@@ -219,7 +301,7 @@ jobs:
       KUTUP_E2E_CHAT_DIAGNOSTICS: "1"
       # The stack with its database logging each error's SQLSTATE, for the
       # sanitized failure diagnostics (docker-compose.ci-diagnostics.yml).
-      COMPOSE_FILE: docker-compose.yml:docker-compose.ci-diagnostics.yml
+      COMPOSE_FILE: docker-compose.yml:docker-compose.ci-diagnostics.yml:docker-compose.images.yml
       POSTGRES_PASSWORD: chat-backup-ci-postgres
       JWT_SECRET: chat-backup-ci-jwt-secret-at-least-32-bytes
       OPAQUE_SETUP_KEYS: "1:0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dE="
@@ -277,33 +359,13 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
-      # The image builds keep Cargo's registry and target directories in
-      # BuildKit cache mounts, which a fresh runner starts without. Carry
-      # them between runs so only changed crates compile. Never fatal: a
-      # cache problem costs time, not the gate.
-      - name: Restore image build caches
-        id: image-build-cache
-        continue-on-error: true
-        uses: actions/cache@v6
-        with:
-          path: ci-docker-cache
-          key: image-build-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/kutup-chat-core/Cargo.lock', 'Dockerfile.server', 'frontend/Dockerfile') }}
-          restore-keys: |
-            image-build-${{ runner.os }}-
-      - name: Hand the caches to the image builder
-        continue-on-error: true
-        uses: reproducible-containers/buildkit-cache-dance@v3
-        with:
-          cache-map: |
-            {
-              "ci-docker-cache/server-registry": { "target": "/usr/local/cargo/registry", "id": "kutup-server-cargo-registry" },
-              "ci-docker-cache/server-target": { "target": "/build/target", "id": "kutup-server-release-target" },
-              "ci-docker-cache/browser-registry": { "target": "/usr/local/cargo/registry", "id": "kutup-browser-cargo-registry" },
-              "ci-docker-cache/browser-git": { "target": "/usr/local/cargo/git", "id": "kutup-browser-cargo-git" },
-              "ci-docker-cache/browser-target": { "target": "/src/target", "id": "kutup-browser-root-target" },
-              "ci-docker-cache/browser-chat-target": { "target": "/src/crates/kutup-chat-core/target", "id": "kutup-browser-chat-target" }
-            }
-          skip-extraction: ${{ steps.image-build-cache.outputs.cache-hit }}
+      # The images the `images` job pushed for this commit are pulled from
+      # ghcr.io (docs/plans/ci-images-once.md).
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
       - name: Start the single-server stack
         run: docker compose up --detach --build --wait
       - name: Wait for the browser application route
@@ -340,13 +402,22 @@ jobs:
     needs:
       - rust-workspace
       - web
+      - images
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
     # Five suites (Mail, Pass, Calendar, Account, Office collaboration) after
     # a stack build: about 56 minutes on a good runner (2026-12-08), more when
     # the runner's apt is slow (ffmpeg took 18 minutes twice that day, and
     # the job hit 60). Raised from 45 (#379) and 60.
     timeout-minutes: 90
     env:
+      # This commit's images, built once by the `images` job; the stacks run
+      # them instead of building (scripts/lib/images.sh).
+      KUTUP_SERVER_IMAGE: ${{ needs.images.outputs.server }}
+      KUTUP_WEB_IMAGE: ${{ needs.images.outputs.web }}
+      KUTUP_STALWART_SETUP_IMAGE: ${{ needs.images.outputs.stalwart-setup }}
       KUTUP_E2E_SAFE_ARTIFACTS: "1"
       KUTUP_E2E_DIAGNOSTICS_DIR: sanitized-results
       # The stack's certificate is self-signed (generated below): Chromium
@@ -358,7 +429,7 @@ jobs:
       KUTUP_E2E_ACCOUNT_DIAGNOSTICS: "1"
       # The stack with its database logging each error's SQLSTATE, for the
       # sanitized failure diagnostics (docker-compose.ci-diagnostics.yml).
-      COMPOSE_FILE: docker-compose.yml:docker-compose.ci-diagnostics.yml
+      COMPOSE_FILE: docker-compose.yml:docker-compose.ci-diagnostics.yml:docker-compose.images.yml
       POSTGRES_PASSWORD: mail-browser-ci-postgres
       JWT_SECRET: mail-browser-ci-jwt-secret-at-least-32-bytes
       OPAQUE_SETUP_KEYS: "1:wsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsI="
@@ -433,33 +504,13 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
-      # The image builds keep Cargo's registry and target directories in
-      # BuildKit cache mounts, which a fresh runner starts without. Carry
-      # them between runs so only changed crates compile. Never fatal: a
-      # cache problem costs time, not the gate.
-      - name: Restore image build caches
-        id: image-build-cache
-        continue-on-error: true
-        uses: actions/cache@v6
-        with:
-          path: ci-docker-cache
-          key: image-build-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/kutup-chat-core/Cargo.lock', 'Dockerfile.server', 'frontend/Dockerfile') }}
-          restore-keys: |
-            image-build-${{ runner.os }}-
-      - name: Hand the caches to the image builder
-        continue-on-error: true
-        uses: reproducible-containers/buildkit-cache-dance@v3
-        with:
-          cache-map: |
-            {
-              "ci-docker-cache/server-registry": { "target": "/usr/local/cargo/registry", "id": "kutup-server-cargo-registry" },
-              "ci-docker-cache/server-target": { "target": "/build/target", "id": "kutup-server-release-target" },
-              "ci-docker-cache/browser-registry": { "target": "/usr/local/cargo/registry", "id": "kutup-browser-cargo-registry" },
-              "ci-docker-cache/browser-git": { "target": "/usr/local/cargo/git", "id": "kutup-browser-cargo-git" },
-              "ci-docker-cache/browser-target": { "target": "/src/target", "id": "kutup-browser-root-target" },
-              "ci-docker-cache/browser-chat-target": { "target": "/src/crates/kutup-chat-core/target", "id": "kutup-browser-chat-target" }
-            }
-          skip-extraction: ${{ steps.image-build-cache.outputs.cache-hit }}
+      # The images the `images` job pushed for this commit are pulled from
+      # ghcr.io (docs/plans/ci-images-once.md).
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
       - name: Start the single-server stack
         run: docker compose up --detach --build --wait
       - name: Wait for the browser application route
@@ -508,9 +559,18 @@ jobs:
     needs:
       - rust-workspace
       - web
+      - images
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
     timeout-minutes: 60
     env:
+      # This commit's images, built once by the `images` job; the stacks run
+      # them instead of building (scripts/lib/images.sh).
+      KUTUP_SERVER_IMAGE: ${{ needs.images.outputs.server }}
+      KUTUP_WEB_IMAGE: ${{ needs.images.outputs.web }}
+      KUTUP_STALWART_SETUP_IMAGE: ${{ needs.images.outputs.stalwart-setup }}
       KUTUP_E2E_SAFE_ARTIFACTS: "1"
       KUTUP_E2E_DIAGNOSTICS_DIR: sanitized-results
       # The stack's certificate is self-signed (generated below): Chromium
@@ -527,7 +587,7 @@ jobs:
       KUTUP_E2E_COLLAB_DIAGNOSTICS: "1"
       # The stack with its database logging each error's SQLSTATE, for the
       # sanitized failure diagnostics (docker-compose.ci-diagnostics.yml).
-      COMPOSE_FILE: docker-compose.yml:docker-compose.ci-diagnostics.yml
+      COMPOSE_FILE: docker-compose.yml:docker-compose.ci-diagnostics.yml:docker-compose.images.yml
       POSTGRES_PASSWORD: workspace-browser-ci-postgres
       JWT_SECRET: workspace-browser-ci-jwt-secret-at-least-32-bytes
       OPAQUE_SETUP_KEYS: "1:wsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsI="
@@ -595,33 +655,13 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
-      # The image builds keep Cargo's registry and target directories in
-      # BuildKit cache mounts, which a fresh runner starts without. Carry
-      # them between runs so only changed crates compile. Never fatal: a
-      # cache problem costs time, not the gate.
-      - name: Restore image build caches
-        id: image-build-cache
-        continue-on-error: true
-        uses: actions/cache@v6
-        with:
-          path: ci-docker-cache
-          key: image-build-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/kutup-chat-core/Cargo.lock', 'Dockerfile.server', 'frontend/Dockerfile') }}
-          restore-keys: |
-            image-build-${{ runner.os }}-
-      - name: Hand the caches to the image builder
-        continue-on-error: true
-        uses: reproducible-containers/buildkit-cache-dance@v3
-        with:
-          cache-map: |
-            {
-              "ci-docker-cache/server-registry": { "target": "/usr/local/cargo/registry", "id": "kutup-server-cargo-registry" },
-              "ci-docker-cache/server-target": { "target": "/build/target", "id": "kutup-server-release-target" },
-              "ci-docker-cache/browser-registry": { "target": "/usr/local/cargo/registry", "id": "kutup-browser-cargo-registry" },
-              "ci-docker-cache/browser-git": { "target": "/usr/local/cargo/git", "id": "kutup-browser-cargo-git" },
-              "ci-docker-cache/browser-target": { "target": "/src/target", "id": "kutup-browser-root-target" },
-              "ci-docker-cache/browser-chat-target": { "target": "/src/crates/kutup-chat-core/target", "id": "kutup-browser-chat-target" }
-            }
-          skip-extraction: ${{ steps.image-build-cache.outputs.cache-hit }}
+      # The images the `images` job pushed for this commit are pulled from
+      # ghcr.io (docs/plans/ci-images-once.md).
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
       - name: Start the single-server stack
         run: docker compose up --detach --build --wait
       - name: Wait for the browser application route
@@ -662,8 +702,19 @@ jobs:
     # inbound, end-to-end and outside sending, and PGP/MIME GnuPG opens.
     # On master and on demand only, like the browser gates.
     if: github.event_name != 'pull_request'
+    needs:
+      - images
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
     timeout-minutes: 45
+    env:
+      # This commit's images, built once by the `images` job; the stacks run
+      # them instead of building (scripts/lib/images.sh).
+      KUTUP_SERVER_IMAGE: ${{ needs.images.outputs.server }}
+      KUTUP_WEB_IMAGE: ${{ needs.images.outputs.web }}
+      KUTUP_STALWART_SETUP_IMAGE: ${{ needs.images.outputs.stalwart-setup }}
     steps:
       - uses: actions/checkout@v7
       - name: Install protobuf compiler and GnuPG
@@ -693,25 +744,13 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
-      - name: Restore image build caches
-        id: image-build-cache
-        continue-on-error: true
-        uses: actions/cache@v6
-        with:
-          path: ci-docker-cache
-          key: mail-gate-image-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Dockerfile.server') }}
-          restore-keys: |
-            mail-gate-image-${{ runner.os }}-
-      - name: Hand the caches to the image builder
-        continue-on-error: true
-        uses: reproducible-containers/buildkit-cache-dance@v3
-        with:
-          cache-map: |
-            {
-              "ci-docker-cache/server-registry": { "target": "/usr/local/cargo/registry", "id": "kutup-server-cargo-registry" },
-              "ci-docker-cache/server-target": { "target": "/build/target", "id": "kutup-server-release-target" }
-            }
-          skip-extraction: ${{ steps.image-build-cache.outputs.cache-hit }}
+      # The images the `images` job pushed for this commit are pulled from
+      # ghcr.io (docs/plans/ci-images-once.md).
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
       - name: Run the mail gate
         run: scripts/gate.sh live mail
 
@@ -724,9 +763,18 @@ jobs:
     needs:
       - rust-workspace
       - web
+      - images
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
     timeout-minutes: 45
     env:
+      # This commit's images, built once by the `images` job; the stacks run
+      # them instead of building (scripts/lib/images.sh).
+      KUTUP_SERVER_IMAGE: ${{ needs.images.outputs.server }}
+      KUTUP_WEB_IMAGE: ${{ needs.images.outputs.web }}
+      KUTUP_STALWART_SETUP_IMAGE: ${{ needs.images.outputs.stalwart-setup }}
       KUTUP_E2E_SAFE_ARTIFACTS: "1"
       KUTUP_E2E_DIAGNOSTICS_DIR: sanitized-results
       # Spec 116 names the domain badges' tones when its wait gives up
@@ -757,29 +805,13 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
-      - name: Restore image build caches
-        id: image-build-cache
-        continue-on-error: true
-        uses: actions/cache@v6
-        with:
-          path: ci-docker-cache
-          key: image-build-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/kutup-chat-core/Cargo.lock', 'Dockerfile.server', 'frontend/Dockerfile') }}
-          restore-keys: |
-            image-build-${{ runner.os }}-
-      - name: Hand the caches to the image builder
-        continue-on-error: true
-        uses: reproducible-containers/buildkit-cache-dance@v3
-        with:
-          cache-map: |
-            {
-              "ci-docker-cache/server-registry": { "target": "/usr/local/cargo/registry", "id": "kutup-server-cargo-registry" },
-              "ci-docker-cache/server-target": { "target": "/build/target", "id": "kutup-server-release-target" },
-              "ci-docker-cache/browser-registry": { "target": "/usr/local/cargo/registry", "id": "kutup-browser-cargo-registry" },
-              "ci-docker-cache/browser-git": { "target": "/usr/local/cargo/git", "id": "kutup-browser-cargo-git" },
-              "ci-docker-cache/browser-target": { "target": "/src/target", "id": "kutup-browser-root-target" },
-              "ci-docker-cache/browser-chat-target": { "target": "/src/crates/kutup-chat-core/target", "id": "kutup-browser-chat-target" }
-            }
-          skip-extraction: ${{ steps.image-build-cache.outputs.cache-hit }}
+      # The images the `images` job pushed for this commit are pulled from
+      # ghcr.io (docs/plans/ci-images-once.md).
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
       - name: Run the custom domains browser specs
         run: scripts/gate.sh live mail-domains
       - name: Upload failure artifacts
@@ -803,9 +835,18 @@ jobs:
       - chat-core
       - web
       - chat-backup-integration
+      - images
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
     timeout-minutes: 60
     env:
+      # This commit's images, built once by the `images` job; the stacks run
+      # them instead of building (scripts/lib/images.sh).
+      KUTUP_SERVER_IMAGE: ${{ needs.images.outputs.server }}
+      KUTUP_WEB_IMAGE: ${{ needs.images.outputs.web }}
+      KUTUP_STALWART_SETUP_IMAGE: ${{ needs.images.outputs.stalwart-setup }}
       KUTUP_E2E_SAFE_ARTIFACTS: "1"
       KUTUP_E2E_DIAGNOSTICS_DIR: sanitized-results
     steps:
@@ -844,33 +885,13 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
-      # The image builds keep Cargo's registry and target directories in
-      # BuildKit cache mounts, which a fresh runner starts without. Carry
-      # them between runs so only changed crates compile. Never fatal: a
-      # cache problem costs time, not the gate.
-      - name: Restore image build caches
-        id: image-build-cache
-        continue-on-error: true
-        uses: actions/cache@v6
-        with:
-          path: ci-docker-cache
-          key: image-build-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/kutup-chat-core/Cargo.lock', 'Dockerfile.server', 'frontend/Dockerfile') }}
-          restore-keys: |
-            image-build-${{ runner.os }}-
-      - name: Hand the caches to the image builder
-        continue-on-error: true
-        uses: reproducible-containers/buildkit-cache-dance@v3
-        with:
-          cache-map: |
-            {
-              "ci-docker-cache/server-registry": { "target": "/usr/local/cargo/registry", "id": "kutup-server-cargo-registry" },
-              "ci-docker-cache/server-target": { "target": "/build/target", "id": "kutup-server-release-target" },
-              "ci-docker-cache/browser-registry": { "target": "/usr/local/cargo/registry", "id": "kutup-browser-cargo-registry" },
-              "ci-docker-cache/browser-git": { "target": "/usr/local/cargo/git", "id": "kutup-browser-cargo-git" },
-              "ci-docker-cache/browser-target": { "target": "/src/target", "id": "kutup-browser-root-target" },
-              "ci-docker-cache/browser-chat-target": { "target": "/src/crates/kutup-chat-core/target", "id": "kutup-browser-chat-target" }
-            }
-          skip-extraction: ${{ steps.image-build-cache.outputs.cache-hit }}
+      # The images the `images` job pushed for this commit are pulled from
+      # ghcr.io (docs/plans/ci-images-once.md).
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
       - name: Run two-server federation and browser gate
         run: scripts/gate.sh live federation
       - name: Upload browser failure artifacts

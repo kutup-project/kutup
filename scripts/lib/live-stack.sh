@@ -40,11 +40,16 @@ export OPAQUE_SETUP_KEYS="1:0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dE="
 # talks to the API, so any domain will do.
 export KUTUP_BASE_DOMAIN="${KUTUP_BASE_DOMAIN:-backup.test}"
 
+# shellcheck source=scripts/lib/images.sh
+. "$root_dir/scripts/lib/images.sh"
+mapfile -t image_files < <(kutup_image_files "$root_dir")
+
 compose() {
   docker compose \
     --project-name "$project" \
     --file "$root_dir/docker-compose.yml" \
     --file "$root_dir/tests/chat-backup/compose.yml" \
+    "${image_files[@]}" \
     "$@"
 }
 
@@ -55,7 +60,8 @@ live_stack_healthy() {
   curl --fail --silent --max-time 3 "$live_server_url/api/health" >/dev/null 2>&1
 }
 
-# Builds what changed and starts the stack; `fresh` wipes it first.
+# Builds what changed (or pulls the prebuilt images, scripts/lib/images.sh)
+# and starts the stack; `fresh` wipes it first.
 live_stack_up() {
   if [[ "${1:-}" == fresh ]]; then
     compose down --volumes --remove-orphans
