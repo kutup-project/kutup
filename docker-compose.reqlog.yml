@@ -32,5 +32,10 @@ services:
     environment:
       KORU_BACKEND: http://reqlog:3001
       KORU_FRONTEND: http://reqlog:3002
+      # 1 adds a catch-all so requests to any other host (not just Kutup's
+      # apps) are forwarded through the logger instead of 404 — every request
+      # logged. Pair with KORU_MODE=detect to also log what the WAF would
+      # block. docs/self-hosting.md, "Logging every request".
+      KORU_LOG_ALL: ${KORU_LOG_ALL:-0}
     depends_on:
       - reqlog

@@ -341,9 +341,24 @@ render() {
   [ -z "$turn" ] || relay_stream "$turn" "$turn_relay"
   [ -z "$sfu_turn" ] || relay_stream "$sfu_turn" "$sfu_turn_relay"
 
+  # Log-all catch-all (KORU_LOG_ALL=1, docs/self-hosting.md "Logging every
+  # request"): every host with no site of its own is forwarded, through the
+  # request logger, instead of 404 — so its requests and bodies are logged,
+  # plain HTTP included (forwarded, not redirected). A temporary debugging
+  # setting only. It gets no ACME certificate, so HTTPS to it still needs a
+  # real name's SNI; pair it with KORU_MODE=detect to also log what the WAF
+  # would otherwise block.
+  if [ "${KORU_LOG_ALL:-0}" = 1 ]; then
+    [ -z "${KORU_ACME_WEBROOT:-}" ] || fail "KORU_LOG_ALL and KORU_ACME_WEBROOT both want the catch-all host"
+    printf '\n[[site]]\nhosts = ["*"]\nupstreams = ["%s"]\n' "$frontend"
+    printf 'mode = "%s"\nhttps_redirect = false\n' "$KORU_MODE"
+    printf '%s\n' "$site_tls"
+    printf 'max_body_size = "1GB"\n'
+    printf '\n[[site.route]]\npath = "/api/*"\nupstreams = ["%s"]\n' "$backend"
+    edge_headers
   # Any other name, plain HTTP only: certbot's answers and nothing else
   # (no TLS, no redirect; the webroot holds only challenge files).
-  if [ -n "${KORU_ACME_WEBROOT:-}" ]; then
+  elif [ -n "${KORU_ACME_WEBROOT:-}" ]; then
     printf '\n[[site]]\nhosts = ["*"]\nroot = "%s"\nmode = "off"\nhttps_redirect = false\n' "$KORU_ACME_WEBROOT"
   fi
 }

@@ -1444,6 +1444,24 @@ tail -f reqlog/requests.jsonl
 To stop, take `docker-compose.reqlog.yml` out of `COMPOSE_FILE`, run
 `docker compose up -d --wait --remove-orphans koru`, and delete the file.
 
+By default the logger sees only what Koru forwards to a Kutup app. To log
+**every** request that reaches the edge, including unknown hosts and ones the
+WAF would block:
+
+- `KORU_LOG_ALL=1` adds a catch-all site: any host with no site of its own
+  (the bare IP, scanners, a `Host:` you forge) is forwarded through the
+  logger instead of answered 404, plain HTTP included. It gets no
+  certificate of its own, so HTTPS to it still needs a real name in the TLS
+  SNI.
+- `KORU_MODE=detect` makes the WAF log what it would block but forward it, so
+  those requests reach the logger with their bodies. **This lowers
+  protection: the WAF blocks nothing while it is set.** Put `KORU_MODE` back
+  to `block` when the test ends.
+
+Both are `.env` settings; `docker compose up -d --wait koru reqlog` applies
+them, and clearing them (and the reqlog overlay) restores normal routing and
+blocking.
+
 ### Koru's admin interface
 
 Koru's own admin pages (live counters, events and what was blocked, the
