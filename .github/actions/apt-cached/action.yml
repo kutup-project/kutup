@@ -1,0 +1,69 @@
+name: Install apt packages (cached)
+description: >
+  Installs Debian packages from .deb files kept in the Actions cache, keyed
+  on the runner image and the package list, so a job does not wait on an apt
+  mirror (they took 18 and 39 minutes on 2026-12-08). Installs from the
+  mirror, and keeps what it downloaded, when nothing is kept yet or the kept
+  files fail.
+inputs:
+  packages:
+    description: Packages to install, separated by spaces.
+    default: ""
+  flags:
+    description: apt-get install flags, as the job used them.
+    default: ""
+  playwright-chromium:
+    description: >
+      "true" adds the system packages Playwright installs for Chromium
+      (tests/e2e), with its flags; the browser itself is installed apart.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        FLAGS: ${{ inputs.flags }}
+        PLAYWRIGHT_CHROMIUM: ${{ inputs.playwright-chromium }}
+      run: |
+        packages="$PACKAGES"
+        flags="$FLAGS"
+        if [[ "$PLAYWRIGHT_CHROMIUM" == true ]]; then
+          # Playwright's own command: `apt-get install -y <flags> <packages>`.
+          line=$(npx --prefix tests/e2e playwright install-deps --dry-run chromium \
+            | grep -o 'apt-get install -y [^"]*' | head -1)
+          if [[ -z "$line" ]]; then
+            echo "apt-cached: no install command from Playwright's dry run" >&2
+            exit 1
+          fi
+          words=(${line#apt-get install -y })
+          for word in "${words[@]}"; do
+            if [[ "$word" == -* ]]; then flags="$flags $word"; else packages="$packages $word"; fi
+          done
+        fi
+        packages=$(tr ' ' '\n' <<<"$packages" | sed '/^$/d' | sort -u | tr '\n' ' ')
+        flags=$(tr ' ' '\n' <<<"$flags" | sed '/^$/d' | sort -u | tr '\n' ' ')
+        if [[ -z "$packages" ]]; then
+          echo "apt-cached: no packages named" >&2
+          exit 1
+        fi
+        hash=$(printf '%s|%s' "$flags" "$packages" | sha256sum | cut -c1-16)
+        {
+          echo "packages=$packages"
+          echo "flags=$flags"
+          echo "key=apt-${ImageOS:-unknown}-${ImageVersion:-unknown}-$hash"
+          echo "dir=$RUNNER_TEMP/apt-cached-$hash"
+        } >>"$GITHUB_OUTPUT"
+    - uses: actions/cache@v6
+      with:
+        path: ${{ steps.plan.outputs.dir }}
+        key: ${{ steps.plan.outputs.key }}
+    - shell: bash
+      env:
+        DIR: ${{ steps.plan.outputs.dir }}
+        FLAGS: ${{ steps.plan.outputs.flags }}
+        PACKAGES: ${{ steps.plan.outputs.packages }}
+      run: |
+        # shellcheck disable=SC2086 # the packages are words
+        "$GITHUB_ACTION_PATH/install.sh" "$DIR" "$FLAGS" $PACKAGES

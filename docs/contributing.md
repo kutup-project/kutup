@@ -189,6 +189,7 @@ docker run --rm -v "$PWD:/repo" -w /repo \
   -no-color                                       # GitHub workflow lint
 ./scripts/audit-unified-federation.sh           # no feature-owned federation stack
 ./scripts/test-chat-backup-integration.sh        # real Postgres/SeaweedFS backup lifecycle
+./scripts/test-live.sh drive_blocks_live           # chosen live tests on that gate's stack, kept up (minutes)
 ./scripts/test-chat-federation.sh               # full two-server API + browser security/recovery gate
 ./scripts/dev-chat-federation-up.sh              # leave a two-server Chat federation stack running
 KUTUP_SERVER=… ./scripts/verify-cli.sh          # the kutup CLI's Drive round trip (registers its own account)
@@ -201,7 +202,16 @@ The live tests (`crates/kutup-server/tests/*_live.rs` and the `live_` unit
 tests) return at once without `KUTUP_LIVE_SERVER` (or `KUTUP_TEST_DB`), so a
 plain `cargo test` passes them without running anything. Each one runs only
 where a gate script names it, mostly `test-chat-backup-integration.sh`. A new
-live test goes into a gate in the same change. On 2026-12-08, twelve were
+live test goes into a gate in the same change.
+
+While you work on the server, `scripts/test-live.sh` runs only the live
+tests you name against the backup gate's stack, set up by the same
+`scripts/lib/live-stack.sh`. It builds what changed, starts the stack or
+reuses the running one, and leaves it up: a test file takes a minute or two
+instead of the full gate's half hour. Name one test with `file::test`, the
+server's own `live_` tests with `bin::<filter>`. `--fresh` starts from an
+empty stack, `--down` stops it. The full gate still runs before a merge: it
+starts from nothing and checks what sums over every account. On 2026-12-08, twelve were
 found in no gate. Four of them had broken unnoticed since the block format
 and the W7 table renames (a helper that sealed a bad revision id, a rotate
 sealed at a stale metadata revision, a report link on the wrong origin, old
