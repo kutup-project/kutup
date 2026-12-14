@@ -24,6 +24,12 @@ export interface PhotosLibraryMarks {
   favourites: string[]
   archived: string[]
   hidden: string[]
+  /** Albums (their ids) first in the album list (docs/plans/photos-album-marks.md). */
+  pinnedAlbums?: string[]
+  /** Albums out of the album list, their photos out of the timeline and Places. */
+  archivedAlbums?: string[]
+  /** Albums, and their photos, only in Hidden. */
+  hiddenAlbums?: string[]
   /** How the album list is sorted (absent: the album changed last first). */
   albumSort?: AlbumSort
 }

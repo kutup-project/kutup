@@ -13,6 +13,7 @@ import { GridSkeleton } from '@kutup/ui/components/skeleton'
 import { formatDay } from '../library/format'
 import type { Photo } from '../library/library'
 import { useLibraryContext } from '../library/libraryContext'
+import { outOfTimeline } from '../library/visibility'
 import { daysOf } from '../library/timeline'
 import { useAlbumItems, useAlbums } from '../albums/albums'
 import { useThumbnail } from '../timeline/useThumbnail'
@@ -71,11 +72,13 @@ function PanelTile({ photo, onOpen }: { photo: Photo; onOpen: (photo: Photo) => 
 
 /**
  * Where your photos were taken, as Ente shows it (docs/plans/photos.md,
- * "Places"): every photo in the library but the archived and hidden.
+ * "Places"): every photo in the library but the archived and hidden, on
+ * their own or by their album.
  */
 export function PlacesPage() {
-  const { photos, marks, loading } = useLibraryContext()
-  const shown = useMemo(() => photos.filter((p) => !marks.archived.has(p.id) && !marks.hidden.has(p.id)), [photos, marks.archived, marks.hidden])
+  const library = useLibraryContext()
+  const { photos, marks, loading } = library
+  const shown = useMemo(() => photos.filter((p) => !outOfTimeline(p, marks, library)), [photos, marks, library])
   return <PlacesMap photos={shown} loading={loading} />
 }
 

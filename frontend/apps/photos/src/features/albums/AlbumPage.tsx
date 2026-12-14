@@ -1,4 +1,4 @@
-import { ArrowDownUp, Download, LogOut, MapPinned, MoreVertical, Pencil, Share2, Trash2, Upload } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowDownUp, Download, Eye, EyeOff, LogOut, MapPinned, MoreVertical, Pencil, Pin, PinOff, Share2, Trash2, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -11,6 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -19,7 +20,9 @@ import {
 import type { AlbumOrder } from '@kutup/crypto/album'
 import { GridSkeleton } from '@kutup/ui/components/skeleton'
 import { EmptyState } from '@kutup/ui/components/states'
+import { HiddenGate } from '../library/HiddenGate'
 import { useLibraryContext } from '../library/libraryContext'
+import type { AlbumMarkKind } from '../library/marks'
 import { PhotoGrid } from '../timeline/PhotoGrid'
 import { saveZipWithProgress } from '../timeline/downloads'
 import { hasPlaces } from '../places/hasPlaces'
@@ -43,8 +46,27 @@ const ORDERS: { order: AlbumOrder; label: string }[] = [
   { order: 'added', label: 'albums.orderAdded' },
 ]
 
-/** One album: its photos in the order its owner chose (newest first until then). */
+/**
+ * One album. A hidden one (docs/plans/photos-album-marks.md) opens only
+ * behind Hidden's lock, as its photos show only there.
+ */
 export function AlbumPage() {
+  const { t } = useTranslation()
+  const { id } = useParams()
+  const { marks } = useLibraryContext()
+  if (marks.loading) return <GridSkeleton label={t('albums.loading')} />
+  if (id && marks.hiddenAlbums.has(id)) {
+    return (
+      <HiddenGate>
+        <AlbumView />
+      </HiddenGate>
+    )
+  }
+  return <AlbumView />
+}
+
+/** One album: its photos in the order its owner chose (newest first until then). */
+function AlbumView() {
   const { t } = useTranslation()
   const { id } = useParams()
   const navigate = useNavigate()
@@ -61,6 +83,18 @@ export function AlbumPage() {
   const [sharing, setSharing] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [downloading, setDownloading] = useState(false)
+  // Your own marks on the album: pinned, archived, hidden (no one else sees them).
+  const markAlbum = (kind: AlbumMarkKind, on: boolean, done: string) => {
+    if (!album) return
+    const known = new Set((albums.data ?? []).map((a) => a.id))
+    void marks.setAlbum(kind, [album.id], on, known).then(
+      () => {
+        toast.success(t(done, { name: album.name }))
+        if (kind === 'hiddenAlbums' && on) void navigate('/albums', { replace: true })
+      },
+      () => toast.error(t('albums.failed')),
+    )
+  }
   // Upload into this album (Ente's): into the library, then here once the
   // library lists them all (those it had already go in too).
   const picker = useRef<HTMLInputElement>(null)
@@ -187,6 +221,35 @@ export function AlbumPage() {
               >
                 <MapPinned /> {t('albums.map')}
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {marks.pinnedAlbums.has(album.id) ? (
+                <DropdownMenuItem data-testid="album-unpin" onSelect={() => markAlbum('pinnedAlbums', false, 'albums.marks.unpinned')}>
+                  <PinOff /> {t('albums.marks.unpin')}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem data-testid="album-pin" onSelect={() => markAlbum('pinnedAlbums', true, 'albums.marks.pinnedDone')}>
+                  <Pin /> {t('albums.marks.pin')}
+                </DropdownMenuItem>
+              )}
+              {marks.archivedAlbums.has(album.id) ? (
+                <DropdownMenuItem data-testid="album-unarchive" onSelect={() => markAlbum('archivedAlbums', false, 'albums.marks.unarchived')}>
+                  <ArchiveRestore /> {t('albums.marks.unarchive')}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem data-testid="album-archive" onSelect={() => markAlbum('archivedAlbums', true, 'albums.marks.archived')}>
+                  <Archive /> {t('albums.marks.archive')}
+                </DropdownMenuItem>
+              )}
+              {marks.hiddenAlbums.has(album.id) ? (
+                <DropdownMenuItem data-testid="album-unhide" onSelect={() => markAlbum('hiddenAlbums', false, 'albums.marks.unhidden')}>
+                  <Eye /> {t('albums.marks.unhide')}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem data-testid="album-hide" onSelect={() => markAlbum('hiddenAlbums', true, 'albums.marks.hidden')}>
+                  <EyeOff /> {t('albums.marks.hide')}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
               {album.owned ? (
                 <>
                   <DropdownMenuItem onSelect={() => setSharing(true)}>

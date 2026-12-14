@@ -23,8 +23,12 @@ export function coverOf(record: AlbumRecordV1 | null, photos: readonly Photo[]):
   return (chosen ? photos.find((p) => p.id === chosen || p.live?.id === chosen) : undefined) ?? newestFirst(photos)[0]
 }
 
-/** The album list in the account's sort (slice 4); ties fall to the name. */
-export function sortAlbums(albums: readonly Album[], sort: AlbumSort, locale?: string): Album[] {
+/**
+ * The album list in the account's sort (slice 4); ties fall to the name.
+ * Pinned albums (docs/plans/photos-album-marks.md) come first, each part in
+ * that sort.
+ */
+export function sortAlbums(albums: readonly Album[], sort: AlbumSort, locale?: string, pinned: ReadonlySet<string> = new Set()): Album[] {
   const byName = (a: Album, b: Album) => a.name.localeCompare(b.name, locale, { sensitivity: 'base', numeric: true }) || a.id.localeCompare(b.id)
   const by: Record<AlbumSort, (a: Album, b: Album) => number> = {
     updated: (a, b) => b.updatedAt.localeCompare(a.updatedAt) || byName(a, b),
@@ -32,7 +36,12 @@ export function sortAlbums(albums: readonly Album[], sort: AlbumSort, locale?: s
     newest: (a, b) => b.folder.createdAt.localeCompare(a.folder.createdAt) || byName(a, b),
     oldest: (a, b) => a.folder.createdAt.localeCompare(b.folder.createdAt) || byName(a, b),
   }
-  return [...albums].sort(by[sort])
+  return [...albums].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || by[sort](a, b))
+}
+
+/** The albums the album list shows: your archived and hidden ones are listed in Archive and Hidden instead. */
+export function listedAlbums(albums: readonly Album[], archived: ReadonlySet<string>, hidden: ReadonlySet<string>): Album[] {
+  return albums.filter((a) => !archived.has(a.id) && !hidden.has(a.id))
 }
 
 /** The album list's filters (Proton's album tags): all, yours, yours that you share, others' shared with you. */
