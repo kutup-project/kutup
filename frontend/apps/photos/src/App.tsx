@@ -34,12 +34,13 @@ import { HiddenGate } from './features/library/HiddenGate'
 // The map (maplibre, about a megabyte) loads only when Places is opened.
 const PlacesPage = lazy(() => import('./features/places/PlacesPage').then((m) => ({ default: m.PlacesPage })))
 const AlbumPlacesPage = lazy(() => import('./features/places/PlacesPage').then((m) => ({ default: m.AlbumPlacesPage })))
+const SavedPlacePage = lazy(() => import('./features/places/PlacesPage').then((m) => ({ default: m.SavedPlacePage })))
 
-function Places({ album = false }: { album?: boolean }) {
+function Places({ album = false, saved = false }: { album?: boolean; saved?: boolean }) {
   const { t } = useTranslation()
   return (
     <Suspense fallback={<LoadingPanel label={t('places.loading')} />}>
-      {album ? <AlbumPlacesPage /> : <PlacesPage />}
+      {album ? <AlbumPlacesPage /> : saved ? <SavedPlacePage /> : <PlacesPage />}
     </Suspense>
   )
 }
@@ -84,6 +85,7 @@ function SignedIn() {
           <Route element={<PhotosShell primaryAction={<UploadButton />} />}>
             <Route index element={<TimelinePage />} />
             <Route path="/places" element={<Places />} />
+            <Route path="/places/saved/:id" element={<Places saved />} />
             <Route path="/albums" element={<AlbumsPage />} />
             <Route path="/albums/:id" element={<AlbumPage />} />
             <Route path="/albums/:id/places" element={<Places album />} />
