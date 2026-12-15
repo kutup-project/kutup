@@ -30,9 +30,25 @@ export interface PhotosLibraryMarks {
   archivedAlbums?: string[]
   /** Albums, and their photos, only in Hidden. */
   hiddenAlbums?: string[]
+  /** Places you named (docs/plans/photos-saved-places.md), by id. */
+  savedPlaces?: SavedPlace[]
   /** How the album list is sorted (absent: the album changed last first). */
   albumSort?: AlbumSort
 }
+
+/** A place you named: photos taken within `radiusKm` of its centre are in it. */
+export interface SavedPlace {
+  /** A random uuid, the same through renames and moves. */
+  id: string
+  name: string
+  lat: number
+  lon: number
+  /** One of {@link PLACE_RADII_KM}. */
+  radiusKm: number
+}
+
+/** A saved place's radii, in kilometres (Ente's location tags' values; Rust checks them). */
+export const PLACE_RADII_KM = [1, 2, 10, 20, 40, 80, 200, 400, 1200] as const
 
 /** The album list's sort: changed last, by name, made last, made first. */
 export type AlbumSort = 'updated' | 'name' | 'newest' | 'oldest'

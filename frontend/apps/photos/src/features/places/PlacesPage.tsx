@@ -1,13 +1,16 @@
-import { ArrowLeft, MapPinned } from 'lucide-react'
+import { ArrowLeft, BookmarkPlus, MapPin, MapPinned, Pencil, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
+import type { SavedPlace } from '@kutup/crypto/photosLibrary'
 import { thumbnailUrl } from '@kutup/drive-core/thumbnails'
 import { clusterPoints, type Cluster } from '@kutup/map/cluster'
 import { useMapConfig } from '@kutup/map/config'
 import { maplibregl, useKutupMap } from '@kutup/map/useKutupMap'
 import { appUrl } from '@kutup/session/apps'
 import { Button } from '@kutup/ui/components/button'
+import { ConfirmDestructive } from '@kutup/ui/components/confirm-destructive'
 import { EmptyState } from '@kutup/ui/components/states'
 import { GridSkeleton } from '@kutup/ui/components/skeleton'
 import { formatDay } from '../library/format'
@@ -18,6 +21,8 @@ import { daysOf } from '../library/timeline'
 import { useAlbumItems, useAlbums } from '../albums/albums'
 import { useThumbnail } from '../timeline/useThumbnail'
 import { PhotoViewer } from '../viewer/PhotoViewer'
+import { SavePlaceDialog } from './SavePlaceDialog'
+import { byName, photosInPlace } from './savedPlaces'
 
 /** How close, in pixels, two markers may be before they become one. */
 const MARKER_DISTANCE = 72
@@ -76,10 +81,130 @@ function PanelTile({ photo, onOpen }: { photo: Photo; onOpen: (photo: Photo) => 
  * their own or by their album.
  */
 export function PlacesPage() {
+  const { t, i18n } = useTranslation()
   const library = useLibraryContext()
   const { photos, marks, loading } = library
   const shown = useMemo(() => photos.filter((p) => !outOfTimeline(p, marks, library)), [photos, marks, library])
-  return <PlacesMap photos={shown} loading={loading} />
+  const [savingAt, setSavingAt] = useState<{ lat: number; lon: number } | null>(null)
+  // Your saved places (docs/plans/photos-saved-places.md), each with how many photos are in it.
+  const places = useMemo(() => byName(marks.savedPlaces, i18n.language).map((place) => ({ place, count: photosInPlace(shown, place).length })), [marks.savedPlaces, shown, i18n.language])
+  return (
+    <>
+      <PlacesMap
+        photos={shown}
+        loading={loading}
+        onSaveHere={setSavingAt}
+        heading={
+          places.length ? (
+            <ul className="flex flex-wrap gap-1.5" aria-label={t('savedPlaces.title')} data-testid="saved-places">
+              {places.map(({ place, count }) => (
+                <li key={place.id}>
+                  <Link
+                    to={`/places/saved/${place.id}`}
+                    className="flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs hover:bg-accent"
+                    data-testid="saved-place"
+                  >
+                    <MapPin className="size-3.5 text-muted-foreground" aria-hidden />
+                    <span className="max-w-40 truncate">{place.name}</span>
+                    <span className="tabular-nums text-muted-foreground">{count}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null
+        }
+      />
+      {savingAt ? <SavePlaceDialog open onClose={() => setSavingAt(null)} centre={savingAt} /> : null}
+    </>
+  )
+}
+
+/**
+ * One of your saved places: its photos on the map and in the panel, the
+ * timeline's photos only (archived and hidden stay out); renamed, re-sized
+ * or deleted here.
+ */
+export function SavedPlacePage() {
+  const { t } = useTranslation()
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const library = useLibraryContext()
+  const { photos, marks, loading } = library
+  const place = marks.savedPlaces.find((p) => p.id === id)
+  const shown = useMemo(
+    () => (place ? photosInPlace(photos.filter((p) => !outOfTimeline(p, marks, library)), place) : []),
+    [photos, marks, library, place],
+  )
+  const [editing, setEditing] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [pending, setPending] = useState(false)
+  if (marks.loading) return <GridSkeleton label={t('places.loading')} />
+  if (!place) {
+    return (
+      <div className="px-4 py-6 md:px-8">
+        <EmptyState
+          title={t('savedPlaces.notFoundTitle')}
+          description={t('savedPlaces.notFound')}
+          action={
+            <Button asChild variant="outline">
+              <Link to="/places">{t('nav.places')}</Link>
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
+  const remove = async () => {
+    setPending(true)
+    try {
+      await marks.removePlace(place.id)
+      setDeleting(false)
+      toast.success(t('savedPlaces.deleted', { name: place.name }))
+      void navigate('/places', { replace: true })
+    } catch {
+      toast.error(t('savedPlaces.failed'))
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <>
+      <PlacesMap
+        key={place.id}
+        photos={shown}
+        loading={loading}
+        focus={place}
+        heading={
+          <div className="space-y-1.5" data-testid="saved-place-page">
+            <Link to="/places" className="flex min-w-0 items-center gap-1.5 text-sm font-medium hover:underline">
+              <ArrowLeft className="size-4 shrink-0" aria-hidden />
+              <span className="truncate" data-testid="saved-place-name">{place.name}</span>
+            </Link>
+            <p className="text-xs text-muted-foreground">{t('savedPlaces.within', { count: place.radiusKm })}</p>
+            <div className="flex gap-1.5">
+              <Button variant="outline" size="sm" onClick={() => setEditing(true)} data-testid="saved-place-edit">
+                <Pencil /> {t('savedPlaces.edit')}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setDeleting(true)} data-testid="saved-place-delete">
+                <Trash2 /> {t('savedPlaces.delete')}
+              </Button>
+            </div>
+          </div>
+        }
+      />
+      <SavePlaceDialog open={editing} onClose={() => setEditing(false)} centre={place} place={place} />
+      <ConfirmDestructive
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={t('savedPlaces.deleteTitle', { name: place.name })}
+        description={t('savedPlaces.deleteDescription')}
+        submit={t('savedPlaces.delete')}
+        pending={pending}
+        errorFallback={t('savedPlaces.failed')}
+        onConfirm={() => void remove()}
+      />
+    </>
+  )
 }
 
 /**
@@ -134,7 +259,15 @@ export function AlbumPlacesPage() {
  * lists what is in view, newest first. Places come only from each photo's
  * encrypted details, put on the map here; only map tiles are fetched.
  */
-function PlacesMap({ photos, loading, heading }: { photos: readonly Photo[]; loading: boolean; heading?: ReactNode }) {
+function PlacesMap({ photos, loading, heading, onSaveHere, focus }: {
+  photos: readonly Photo[]
+  loading: boolean
+  heading?: ReactNode
+  /** Offer "Save a place here": the map's centre goes to it. */
+  onSaveHere?: (centre: { lat: number; lon: number }) => void
+  /** A saved place: the map opens on its circle rather than on every photo. */
+  focus?: SavedPlace
+}) {
   const { t, i18n } = useTranslation()
   const mapConfig = useMapConfig()
   const [params, setParams] = useSearchParams()
@@ -165,12 +298,27 @@ function PlacesMap({ photos, loading, heading }: { photos: readonly Photo[]; loa
   // Open on every place at once, after the whole library has loaded so a
   // first page of photos does not decide the view.
   useEffect(() => {
-    if (!map || framed.current || loading || located.length === 0) return
+    if (!map || framed.current) return
+    if (focus) {
+      // The place's circle, whatever photos are in it.
+      framed.current = true
+      const dLat = focus.radiusKm / 111.2
+      const dLon = dLat / Math.max(0.01, Math.cos((focus.lat * Math.PI) / 180))
+      map.fitBounds(
+        [
+          [focus.lon - dLon, Math.max(-85, focus.lat - dLat)],
+          [focus.lon + dLon, Math.min(85, focus.lat + dLat)],
+        ],
+        { padding: 40, duration: 0 },
+      )
+      return
+    }
+    if (loading || located.length === 0) return
     framed.current = true
     const bounds = new maplibregl.LngLatBounds()
     for (const p of located) bounds.extend([p.lon, p.lat])
     map.fitBounds(bounds, { padding: 80, maxZoom: 14, duration: 0 })
-  }, [map, loading, located])
+  }, [map, loading, located, focus])
 
   // Group after every move, and draw the groups as picture markers.
   useEffect(() => {
@@ -240,8 +388,10 @@ function PlacesMap({ photos, loading, heading }: { photos: readonly Photo[]; loa
 
   if ((loading && photos.length === 0) || mapConfig.isPending) return <GridSkeleton label={t('timeline.loading')} />
   if (!effective) {
+    // Saved places stay reachable with maps off: their list, a place's own controls.
     return (
-      <div className="px-4 py-6 md:px-8">
+      <div className="space-y-4 px-4 py-6 md:px-8">
+        {heading}
         <EmptyState
           title={t('places.mapsOffTitle')}
           description={t('places.mapsOff')}
@@ -276,6 +426,20 @@ function PlacesMap({ photos, loading, heading }: { photos: readonly Photo[]; loa
           <div className="flex items-center gap-2">
             <MapPinned className="size-4 text-muted-foreground" aria-hidden />
             <h1 className="text-sm font-medium">{t('places.count', { count: inView.length })}</h1>
+            {onSaveHere && map ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="ml-auto"
+                data-testid="places-save-here"
+                onClick={() => {
+                  const centre = map.getCenter()
+                  onSaveHere({ lat: centre.lat, lon: ((((centre.lng + 180) % 360) + 360) % 360) - 180 })
+                }}
+              >
+                <BookmarkPlus /> {t('savedPlaces.saveHere')}
+              </Button>
+            ) : null}
           </div>
         </div>
         {inView.length === 0 ? (

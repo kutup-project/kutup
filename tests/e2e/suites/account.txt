@@ -13,5 +13,6 @@ specs/192-stream-long-video.spec.ts
 specs/239-account-pin.spec.ts
 specs/240-photos-hidden-lock.spec.ts
 specs/241-photos-album-marks.spec.ts
+specs/242-photos-saved-places.spec.ts
 # A reset server: each origin clears what it kept (docs/plans/api-surface.md §5).
 specs/196-instance-reset.spec.ts

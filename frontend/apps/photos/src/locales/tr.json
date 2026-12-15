@@ -414,12 +414,37 @@
       "newerLink": "Bu bağlantı daha yeni bir Kutup gerektiriyor. Bu sunucunun çalıştırdığından daha yeni bir Kutup sürümüyle oluşturulmuş."
     }
   },
+  "savedPlaces": {
+    "title": "Kayıtlı yerler",
+    "newTitle": "Bu yeri kaydet",
+    "editTitle": "Yeri düzenle",
+    "private": "Kayıtlı yerlerinizi yalnızca siz görürsünüz: adları ve konumları şifreli kalır.",
+    "name": "Ad",
+    "radius": "Şu uzaklıktaki fotoğraflar",
+    "km_one": "{{count}} km",
+    "km_other": "{{count}} km",
+    "saveThis": "Bu yeri kaydet",
+    "saveHere": "Burayı yer olarak kaydet",
+    "saved": "{{name}} kaydedildi.",
+    "deleted": "{{name}} silindi.",
+    "failed": "Yer kaydedilemedi. Yeniden deneyin.",
+    "inPlaces": "{{names}} içinde",
+    "within_one": "{{count}} km içindeki fotoğraflar",
+    "within_other": "{{count}} km içindeki fotoğraflar",
+    "edit": "Düzenle",
+    "delete": "Sil",
+    "deleteTitle": "{{name}} silinsin mi?",
+    "deleteDescription": "Yer kayıtlı yerlerinizden kalkar. Fotoğraflar oldukları yerde kalır.",
+    "notFoundTitle": "Yer bulunamadı",
+    "notFound": "Başka bir cihazda silinmiş olabilir."
+  },
   "search": {
     "label": "Fotoğraflarda ara",
     "placeholder": "Ad, açıklama, kamera, tarih, albüm ile ara",
     "clear": "Aramayı temizle",
     "title": "“{{query}}”",
     "albums": "Bulunan albümler",
+    "places": "Bulunan yerler",
     "noneTitle": "Bir şey bulunamadı",
     "noneDescription": "Adında, açıklamasında, kamerasında ya da tarihinde bu sözcükler olan fotoğraf yok."
   },

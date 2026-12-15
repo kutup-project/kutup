@@ -5,7 +5,8 @@ import type { Photo } from '../library/library'
 // on this device, over what each photo's sealed record already says. Every
 // word typed must be found in a photo's words: its name, caption, camera,
 // kind, and when it was taken (year, month in this language and English,
-// day). Places are not searched: the device has coordinates, not names.
+// day). A photo's coordinates have no name; your saved places give them
+// one (SearchPage, docs/plans/photos-saved-places.md).
 
 /** Lowercased, accents and Turkish dotted/dotless i folded: "Gün" finds "gun", "İzmir" "izmir". */
 export function fold(text: string): string {

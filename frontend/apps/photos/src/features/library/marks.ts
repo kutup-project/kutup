@@ -5,10 +5,12 @@ import {
   sealPhotosLibrary,
   type AlbumSort,
   type PhotosLibraryMarks,
+  type SavedPlace,
 } from '@kutup/crypto/photosLibrary'
 import { useDriveIdentity, type DriveIdentity } from '@kutup/drive-core/identity'
 import { accountHead } from '@kutup/session/accountHead'
 import { randomRecordId, type ScopeRecords } from '@kutup/session/accountRecords'
+import { mergedPlaces, withoutPlace, withPlace } from '../places/savedPlaces'
 
 // Your own marks on photos (docs/plans/photos.md): favourites, archived and
 // hidden, in one account-private record, the account-records store's
@@ -67,6 +69,7 @@ async function marksOf(copy: ScopeRecords, me: DriveIdentity): Promise<MarksStat
       const ids = other.marks[kind]
       if (ids?.length) marks = withMark(marks, kind, ids, true)
     }
+    if (other.marks.savedPlaces?.length) marks = { ...marks, savedPlaces: mergedPlaces(marks.savedPlaces, other.marks.savedPlaces) }
   }
   return { id: first.id, revision: first.revision, marks, others: rest.map((r) => r.id) }
 }
@@ -148,6 +151,12 @@ export interface Marks {
   set: (kind: MarkKind, ids: readonly string[], on: boolean) => Promise<void>
   /** Mark or unmark albums; `known` drops the marks of albums gone. Resolves once stored. */
   setAlbum: (kind: AlbumMarkKind, ids: readonly string[], on: boolean, known?: ReadonlySet<string>) => Promise<void>
+  /** Places you named (docs/plans/photos-saved-places.md). */
+  savedPlaces: readonly SavedPlace[]
+  /** Save a place (a new id adds it, a known one replaces it); resolves once stored. */
+  savePlace: (place: SavedPlace) => Promise<void>
+  /** Delete a place; resolves once stored. */
+  removePlace: (id: string) => Promise<void>
   /** How the album list is sorted (docs/plans/photos-tags-album-details.md, slice 4). */
   albumSort: AlbumSort
   setAlbumSort: (sort: AlbumSort) => Promise<void>
@@ -189,6 +198,21 @@ export function useMarks(): Marks {
     },
     [me, queryClient],
   )
+  const savePlace = useCallback(
+    (place: SavedPlace) => {
+      if (!me) return Promise.reject(new Error('the library is not ready'))
+      return changeMarks(queryClient, me, (marks) => withPlace(marks, place))
+    },
+    [me, queryClient],
+  )
+  const removePlace = useCallback(
+    (id: string) => {
+      if (!me) return Promise.reject(new Error('the library is not ready'))
+      return changeMarks(queryClient, me, (marks) => withoutPlace(marks, id))
+    },
+    [me, queryClient],
+  )
+  const savedPlaces = useMemo(() => data?.marks.savedPlaces ?? [], [data])
   const setAlbumSort = useCallback(
     (albumSort: AlbumSort) => {
       if (!me) return Promise.reject(new Error('the library is not ready'))
@@ -200,7 +224,7 @@ export function useMarks(): Marks {
   const loading = query.isPending
   const error = query.isError
   return useMemo(
-    () => ({ ...sets, loading, error, set, setAlbum, albumSort, setAlbumSort }),
-    [sets, loading, error, set, setAlbum, albumSort, setAlbumSort],
+    () => ({ ...sets, loading, error, set, setAlbum, savedPlaces, savePlace, removePlace, albumSort, setAlbumSort }),
+    [sets, loading, error, set, setAlbum, savedPlaces, savePlace, removePlace, albumSort, setAlbumSort],
   )
 }

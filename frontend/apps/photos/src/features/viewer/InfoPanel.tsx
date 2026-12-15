@@ -1,4 +1,4 @@
-import { ExternalLink, MapPin, Pencil, X } from 'lucide-react'
+import { BookmarkPlus, ExternalLink, MapPin, Pencil, X } from 'lucide-react'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Folder } from '@kutup/drive-core/model'
@@ -31,7 +31,15 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
  * small map, drawn on this device from the photo's encrypted details), the
  * camera, its size, and the Drive folder it is in.
  */
-export function InfoPanel({ photo, onClose, onEdit }: { photo: Photo; onClose: () => void; onEdit?: () => void }) {
+export function InfoPanel({ photo, onClose, onEdit, onSavePlace, inPlaces = [] }: {
+  photo: Photo
+  onClose: () => void
+  onEdit?: () => void
+  /** Save the photo's point as a place (docs/plans/photos-saved-places.md); absent where places cannot be saved. */
+  onSavePlace?: () => void
+  /** The names of your saved places this photo is in. */
+  inPlaces?: readonly string[]
+}) {
   const { t, i18n } = useTranslation()
   const { file, folder, media } = photo
   const taken = formatTaken(photo, i18n.language)
@@ -98,6 +106,16 @@ export function InfoPanel({ photo, onClose, onEdit }: { photo: Photo; onClose: (
                 </Suspense>
               </div>
               <p className="font-mono text-xs text-muted-foreground">{coordinates}</p>
+              {inPlaces.length ? (
+                <p className="text-sm" data-testid="info-in-places">
+                  {t('savedPlaces.inPlaces', { names: inPlaces.join(', ') })}
+                </p>
+              ) : null}
+              {onSavePlace ? (
+                <Button variant="outline" size="sm" onClick={onSavePlace} data-testid="info-save-place">
+                  <BookmarkPlus /> {t('savedPlaces.saveThis')}
+                </Button>
+              ) : null}
               <p className="text-xs text-muted-foreground">{t('info.placeShared')}</p>
             </dd>
           </div>
