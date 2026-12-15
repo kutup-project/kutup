@@ -53,7 +53,7 @@ export function FileThumbnail({ folder, file }: { folder: FolderView; file: File
         ? 'bg-white object-contain p-1'
         : 'bg-white object-cover object-top'
   return (
-    <div ref={box} className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-lg">
+    <div ref={box} className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-lg" data-thumbnail={url ? 'drawn' : 'icon'}>
       {url && file.kind === 'video' ? (
         // A frame alone reads as a photo; the badge says it plays.
         <span className="absolute z-10 flex size-10 items-center justify-center rounded-full bg-black/55 text-white shadow-sm">

@@ -44,7 +44,7 @@ Additions per app:
 
 | App | Adds | Why |
 | --- | --- | --- |
-| Drive | `frame-src blob:`; `style-src-attr 'unsafe-inline'` | Quick Look shows a decrypted PDF in a frame of its `blob:` URL; whiteboards (Excalidraw), mermaid diagrams and KaTeX write `style` attributes into the SVG and HTML they make |
+| Drive | `frame-src <editor sandbox origin> blob:`; `style-src-attr 'unsafe-inline'` | Quick Look shows a decrypted PDF in a frame of its `blob:` URL; a hidden, read-only editor sandbox draws office files' previews ([`plans/drive-office-previews.md`](plans/drive-office-previews.md)); whiteboards (Excalidraw), mermaid diagrams and KaTeX write `style` attributes into the SVG and HTML they make |
 | Photos | `connect-src blob:` | the viewer reads a decrypted original back from its `blob:` URL to convert it |
 | Chat | `connect-src` the SFU (`CHAT_SFU_URL` as `wss://` and `https://`); `frame-src blob:` | group calls (LiveKit); PDF attachments |
 | Mail | `frame-src blob:`; `style-src-attr 'unsafe-inline'` | PDF attachments. The message body is a sandboxed `srcdoc` frame, which inherits this policy and adds its own (`img-src data: blob:`); messages keep their senders' (sanitized) `style` attributes |
@@ -168,8 +168,9 @@ source other than `'wasm-unsafe-eval'`, which is why it is its own origin holdin
 session and no API: the reverse proxy (`nginx/nginx.conf`) and the server
 (by `KUTUP_EDITOR_URL`) answer `404` for `/api/` on its host. Its strict
 policy adds `object-src 'none'`; `frame-ancestors` stays `'self'` plus the
-Office origin, because OnlyOffice nests its own frames and the check covers
-every ancestor. It sends no reports (it has no API to send them to); the e2e
+Office and Drive origins (Drive embeds it hidden and read-only to draw
+office previews), because OnlyOffice nests its own frames and the check
+covers every ancestor. It sends no reports (it has no API to send them to); the e2e
 listener below still sees them.
 
 ## API responses

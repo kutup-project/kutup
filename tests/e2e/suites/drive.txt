@@ -15,3 +15,4 @@ specs/227-drive-version-history.spec.ts
 specs/228-drive-details.spec.ts
 specs/232-drive-shortcuts.spec.ts
 specs/229-drive-search-filters.spec.ts
+specs/243-drive-office-previews.spec.ts

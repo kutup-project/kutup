@@ -73,6 +73,8 @@ interface Props {
   /** False: the document as it is, with no session and no live editing (a
    *  public link's page). Opens read-only. */
   live?: boolean
+  /** OnlyOffice has laid the document out: `thumbnailPdf` can be asked for. */
+  onDocumentReady?: () => void
 }
 
 /** Who the editor is when nobody is signed in (`live` false): one viewer. */
@@ -113,6 +115,8 @@ type FromBridge =
   | { type: 'ready'; docType: string | null }
   | { type: 'pong' }
   | { type: 'init-ack' }
+  /** OnlyOffice has laid the document out (a thumbnail can be asked for). */
+  | { type: 'document-ready' }
   | { type: 'save-result'; requestId: number; bytes?: Uint8Array; format?: DocType; error?: string }
   | { type: 'thumbnail-result'; requestId: number; bytes?: Uint8Array; error?: string }
   | { type: 'oo-local-op'; payload: string }
@@ -166,6 +170,7 @@ function OfficeEditorBase(
     resetBase = false,
     onOutdated,
     live = true,
+    onDocumentReady,
   }: Props,
   ref: Ref<OfficeEditorHandle>,
 ) {
@@ -175,6 +180,8 @@ function OfficeEditorBase(
   onSaveShortcutRef.current = onSaveShortcut
   const onOutdatedRef = useRef(onOutdated)
   onOutdatedRef.current = onOutdated
+  const onDocumentReadyRef = useRef(onDocumentReady)
+  onDocumentReadyRef.current = onDocumentReady
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const [bridgeReady, setBridgeReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -369,6 +376,9 @@ function OfficeEditorBase(
           if (live && peersRef.current) send(peersRef.current)
           return
         case 'init-ack':
+          return
+        case 'document-ready':
+          onDocumentReadyRef.current?.()
           return
         case 'save-result': {
           const pending = pendingSavesRef.current.get(msg.requestId)

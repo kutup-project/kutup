@@ -9,6 +9,7 @@
     "./PublicFileRoute": "./src/PublicFileRoute.tsx",
     "./public/share": "./src/public/share.ts",
     "./viewers/dispatch": "./src/viewers/dispatch.tsx",
+    "./office/OfficeEditor": "./src/office/OfficeEditor.tsx",
     "./text/markdown/MarkdownPreview": "./src/text/markdown/MarkdownPreview.tsx",
     "./styles.css": "./src/styles.css",
     "./locales/*": "./src/locales/*",
