@@ -1052,6 +1052,11 @@
                       onDocumentReady: function () {
                         setStatus('editor: document ready')
                         applyTheme()
+                        // The document is laid out: a print (a thumbnail)
+                        // can be asked for now (docs/plans/drive-office-previews.md).
+                        if (PARENT_ORIGIN && window.parent && window.parent !== window) {
+                          send(window.parent, { type: 'document-ready' })
+                        }
                         // Attach Cmd/Ctrl+S listeners inside OO's own
                         // iframe — when the user is focused on a cell or
                         // canvas, our outer-page listener never sees the

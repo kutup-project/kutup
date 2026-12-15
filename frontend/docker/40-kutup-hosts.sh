@@ -120,11 +120,13 @@ strict_policy() {
       ;;
   esac
   case "$app" in
-    # Quick Look shows PDFs in a frame of their decrypted blob: URL.
+    # Quick Look shows PDFs in a frame of their decrypted blob: URL; a
+    # hidden, read-only editor sandbox draws office files' previews
+    # (docs/plans/drive-office-previews.md).
     # Whiteboards, diagrams and maths (Excalidraw, mermaid, KaTeX) write
     # style attributes into the SVG and HTML they make.
     drive)
-      frames="blob:"
+      frames="$editor_origin blob:"
       style_attrs="; style-src-attr 'unsafe-inline'"
       ;;
     # Photos reads a decrypted original back from its blob: URL to convert it.
@@ -157,13 +159,14 @@ strict_policy() {
 
 # The policy enforced before the strict one (until KUTUP_CSP_ENFORCE=1). WASM
 # needs 'wasm-unsafe-eval'; in-tab viewers render decrypted PDFs and media
-# from blob: URLs; Chat and collaboration use WebSockets. Office alone may
-# frame the editor sandbox; nothing may frame an app. Mail shows a message's
+# from blob: URLs; Chat and collaboration use WebSockets. Office (to edit)
+# and Drive (to draw office previews) may frame the editor sandbox; nothing
+# may frame an app. Mail shows a message's
 # remote images once its reader allows them.
 old_policy() {
   app=$1
   frames="'self' blob:"
-  if [ "$app" = office ]; then frames="$frames $editor_origin"; fi
+  if [ "$app" = office ] || [ "$app" = drive ]; then frames="$frames $editor_origin"; fi
   images="'self' data: blob:"
   if [ "$app" = mail ]; then images="$images https:"; fi
   connect="'self' wss: blob:"
@@ -184,11 +187,13 @@ old_policy() {
 
 # The editor sandbox: OnlyOffice needs eval and inline script, so its origin
 # holds nothing worth stealing (no API: the reverse proxy answers 404 for
-# /api/ there) and only Office may embed it. 'self' in frame-ancestors:
+# /api/ there) and only Office and Drive may embed it (Drive hidden and
+# read-only, for office previews; docs/plans/drive-office-previews.md).
+# 'self' in frame-ancestors:
 # OnlyOffice nests its own editor frame inside the bridge, and the check
 # covers every ancestor. The same policy as the dev server
 # (frontend/packages/config/vite.ts).
-editor_old="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' blob:; frame-ancestors 'self' $office; base-uri 'none'; form-action 'none'"
+editor_old="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' blob:; frame-ancestors 'self' $office $drive; base-uri 'none'; form-action 'none'"
 editor_strict="$editor_old; object-src 'none'"
 
 # The header lines every response of a site carries ($1 the indent), from

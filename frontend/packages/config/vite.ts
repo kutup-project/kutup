@@ -390,7 +390,7 @@ export function kutupApp(opts: {
  * OnlyOffice needs eval and inline script, which is exactly why it gets an
  * origin that holds nothing worth stealing.
  */
-export function editorSandboxCsp(officeOrigin: string): string {
+export function editorSandboxCsp(officeOrigin: string, driveOrigin: string): string {
   return [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
@@ -403,7 +403,9 @@ export function editorSandboxCsp(officeOrigin: string): string {
     "frame-src 'self' blob:",
     // 'self': OnlyOffice nests its own editor frame inside the bridge, and
     // frame-ancestors is checked against every ancestor, not just the top.
-    `frame-ancestors 'self' ${officeOrigin}`,
+    // Drive embeds it hidden and read-only to draw office previews
+    // (docs/plans/drive-office-previews.md).
+    `frame-ancestors 'self' ${officeOrigin} ${driveOrigin}`,
     "base-uri 'none'",
     "form-action 'none'",
     // The strict policy's one addition (report-only in production until
@@ -414,8 +416,9 @@ export function editorSandboxCsp(officeOrigin: string): string {
 
 export function kutupEditorSandbox(): UserConfig {
   const office = process.env.KUTUP_OFFICE_URL ?? `http://office.localhost:${DEV_PORTS.office}`
+  const drive = process.env.KUTUP_DRIVE_URL ?? `http://drive.localhost:${DEV_PORTS.drive}`
   const headers = {
-    'Content-Security-Policy': editorSandboxCsp(new URL(office).origin),
+    'Content-Security-Policy': editorSandboxCsp(new URL(office).origin, new URL(drive).origin),
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
   }

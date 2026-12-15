@@ -15,7 +15,9 @@ page one only, with gridlines (set in that print request's page options,
 never in the document), and show the grid's top-left corner at a readable
 zoom in the card's 4:3 shape. Office files cannot be
 backfilled (drawing needs a running editor): a document gets its thumbnail
-at its first save.
+at its first save. Since 2026-12-15 Drive also draws it at upload and as
+backfill with a hidden, read-only editor
+([`drive-office-previews.md`](drive-office-previews.md)).
 
 Generation reuses the shared preview worker Chat already used
 (`packages/files/src/mediaPreview`: safety classification, header-bounded
