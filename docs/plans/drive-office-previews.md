@@ -61,3 +61,16 @@ and does not get it.
   their cards without being opened in Office, and Quick Look shows it.
 - The policy tests (the hosts script and the dev server's editor policy) with the new
   `frame-ancestors`/`frame-src` entries.
+
+## Found while building: PDF.js could not start (2026-12-15)
+
+The frontend's nginx served `.mjs` files as `application/octet-stream`
+(the image's `mime.types` has no `.mjs`), and browsers refuse to run a
+module script of that type. PDF.js's worker is `pdf.worker.min.mjs`, so
+both its worker and its in-page fallback failed, and every preview drawn
+with PDF.js silently fell back to the kind icon: PDFs at upload, and office
+files on Save in Office as well. kutup.dev answered the same
+(`drive.kutup.dev/assets/pdf.worker.min-*.mjs`, `application/octet-stream`).
+`frontend/docker/nginx.conf` now maps `mjs` to `text/javascript`; spec 243
+covers it end to end. This, more than the missing upload path, is why
+"some previews don't show".
