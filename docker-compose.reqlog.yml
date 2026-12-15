@@ -1,0 +1,41 @@
+# Logs every request the Koru edge forwards, with its headers and body, one
+# JSON line each (tools/reqlog; docs/self-hosting.md, "Logging every
+# request"). A short debugging aid, never left on: the file holds what users
+# send, sign-in tokens and cookies included. Add it after
+# docker-compose.koru.yml:
+#
+#   COMPOSE_FILE=…:docker-compose.koru.yml:docker-compose.reqlog.yml
+#   KUTUP_REQLOG_IMAGE=kutup-reqlog:<tag>   (tools/reqlog's image)
+#   mkdir -m 700 reqlog && chown 65532:65532 reqlog
+#   docker compose up -d --wait reqlog koru
+#
+# Remove it from COMPOSE_FILE and `docker compose up -d --wait koru` to stop.
+
+services:
+  reqlog:
+    image: ${KUTUP_REQLOG_IMAGE:?set KUTUP_REQLOG_IMAGE to tools/reqlog's image}
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      # Koru's two web upstreams, each through its own port here.
+      REQLOG_ROUTES: ":3001=http://backend:3000,:3002=http://frontend:80"
+      REQLOG_MAX_BYTES: ${REQLOG_MAX_BYTES:-1073741824}
+      REQLOG_BODY_BYTES: ${REQLOG_BODY_BYTES:-16777216}
+    volumes:
+      # Owned by UID 65532 (the logger's user), mode 700.
+      - ./reqlog:/log
+    depends_on:
+      - backend
+      - frontend
+
+  koru:
+    environment:
+      KORU_BACKEND: http://reqlog:3001
+      KORU_FRONTEND: http://reqlog:3002
+      # 1 adds a catch-all so requests to any other host (not just Kutup's
+      # apps) are forwarded through the logger instead of 404 — every request
+      # logged. Pair with KORU_MODE=detect to also log what the WAF would
+      # block. docs/self-hosting.md, "Logging every request".
+      KORU_LOG_ALL: ${KORU_LOG_ALL:-0}
+    depends_on:
+      - reqlog
