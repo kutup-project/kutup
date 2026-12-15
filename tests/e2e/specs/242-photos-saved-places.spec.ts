@@ -27,8 +27,14 @@ test('a place saved from a photo: listed with its count, found in search, rename
 
   // From the photo's details: save its point as a place, 2 km around it.
   await page.getByRole('button', { name: /^istanbul\.jpg,/ }).click({ timeout: 60_000 })
+  // The viewer may open with its details shown or not (the last choice is
+  // remembered): open them, checking again after each press.
   const details = page.getByRole('complementary', { name: 'Details' })
-  if (!(await details.isVisible())) await page.keyboard.press('i')
+  await expect(page.getByRole('button', { name: 'Details' })).toBeVisible({ timeout: 60_000 })
+  await expect(async () => {
+    if (!(await details.isVisible())) await page.keyboard.press('i')
+    await expect(details).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 30_000 })
   const save = page.getByTestId('info-save-place')
   await expect(save).toBeVisible({ timeout: 60_000 })
   await save.click()
