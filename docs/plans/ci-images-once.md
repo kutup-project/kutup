@@ -73,3 +73,26 @@ bytes the tests ran.
   release tag, so nothing extra needs cleaning up.
 - Building on pull requests to share with master: pull requests don't run
   the browser jobs.
+
+## The apt cache, taken out (2026-12-15)
+
+The same PR (#502) also installed the jobs' apt packages from `.deb` files
+kept in the Actions cache (`.github/actions/apt-cached`), against slow apt
+mirrors. On master it broke the browser jobs:
+
+- The first master run (49297357516, 975fa6c70) installed Chromium's system
+  packages that way, and Photos uploads then stalled in CI only: five tests
+  of spec 121 waited 120 s for "Uploads complete", and spec 49's upload
+  never reached 25%. The same images passed the whole account suite on the
+  development VM (28 passed), and the server's diagnostics showed no error.
+- Its re-run failed before the tests: the kept files no longer matched the
+  runner's packages (`libpango-1.0-0`, `libasound2-data` had moved on), so
+  `dpkg -i` left apt with unmet dependencies and the mirror fallback could
+  not repair it.
+
+A cache of `.deb` files keyed on the runner image still mixes package
+versions when the image's own packages change under the same key, and a
+half-installed set fails late and unclearly. The jobs install from the
+mirror again (`apt-get`, `playwright install --with-deps chromium`); the
+images built once stay. A slow mirror costs minutes; a mixed install costs
+a red master and a day of diagnosis.
