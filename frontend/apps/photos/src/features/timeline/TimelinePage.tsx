@@ -3,24 +3,23 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '@kutup/ui/components/button'
 import { useLibraryContext } from '../library/libraryContext'
+import { outOfTimeline } from '../library/visibility'
 import { cn } from '@kutup/ui/lib/cn'
 import { PhotoGrid } from './PhotoGrid'
 import { isOfType, parseType, typesPresent } from './types'
 
 /**
- * Every photo and video in the library, but those archived or hidden, with
- * Proton's type filters above them (`?type=`, a chip for each type the
- * library has).
+ * Every photo and video in the library, but those archived or hidden (on
+ * their own or by their album), with Proton's type filters above them
+ * (`?type=`, a chip for each type the library has).
  */
 export function TimelinePage() {
   const { t } = useTranslation()
-  const { photos, marks } = useLibraryContext()
+  const library = useLibraryContext()
+  const { photos, marks } = library
   const [params, setParams] = useSearchParams()
   const type = parseType(params.get('type'))
-  const visible = useMemo(
-    () => photos.filter((p) => !marks.archived.has(p.id) && !marks.hidden.has(p.id)),
-    [photos, marks.archived, marks.hidden],
-  )
+  const visible = useMemo(() => photos.filter((p) => !outOfTimeline(p, marks, library)), [photos, marks, library])
   const present = useMemo(() => typesPresent(visible, marks.favourites), [visible, marks.favourites])
   const shown = useMemo(() => (type ? visible.filter((p) => isOfType(p, type, marks.favourites)) : visible), [visible, type, marks.favourites])
   const choose = (next: string | null) =>

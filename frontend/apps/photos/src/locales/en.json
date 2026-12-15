@@ -174,12 +174,18 @@
   "archive": {
     "title": "Archive",
     "emptyTitle": "Nothing archived",
-    "emptyDescription": "Archived photos stay in your library and in Drive, out of the timeline and Places."
+    "emptyDescription": "Archived photos stay in your library and in Drive, out of the timeline and Places.",
+    "albums": "Archived albums",
+    "noPhotosTitle": "No archived photos",
+    "noPhotos": "Photos you archive one by one show here."
   },
   "hidden": {
     "title": "Hidden",
     "emptyTitle": "Nothing hidden",
-    "emptyDescription": "Hidden photos show only here: not in the timeline, Favourites, Archive or Places. They stay in Drive."
+    "emptyDescription": "Hidden photos show only here: not in the timeline, Favourites, Archive or Places. They stay in Drive.",
+    "albums": "Hidden albums",
+    "noPhotosTitle": "No hidden photos",
+    "noPhotos": "Photos you hide one by one show here."
   },
   "edit": {
     "title": "Edit details",
@@ -338,7 +344,24 @@
     "retry": "Try again",
     "upload": "Upload",
     "uploadedInto_one": "{{count}} photo added to {{name}}.",
-    "uploadedInto_other": "{{count}} photos added to {{name}}."
+    "uploadedInto_other": "{{count}} photos added to {{name}}.",
+    "allMarkedTitle": "No albums here",
+    "allMarked": "Your archived albums are in Archive, and your hidden ones in Hidden.",
+    "pinned": "Pinned",
+    "marks": {
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "archive": "Archive",
+      "unarchive": "Unarchive",
+      "hide": "Hide",
+      "unhide": "Unhide",
+      "pinnedDone": "{{name}} pinned to the top of Albums.",
+      "unpinned": "{{name}} unpinned.",
+      "archived": "{{name}} archived: its photos are out of the timeline and Places.",
+      "unarchived": "{{name}} is back in Albums.",
+      "hidden": "{{name}} hidden: find it in Hidden.",
+      "unhidden": "{{name}} is back in Albums."
+    }
   },
   "share": {
     "title": "Share {{name}}",

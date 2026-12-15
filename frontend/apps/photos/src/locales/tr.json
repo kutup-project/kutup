@@ -174,12 +174,18 @@
   "archive": {
     "title": "Arşiv",
     "emptyTitle": "Arşivlenen bir şey yok",
-    "emptyDescription": "Arşivlenen fotoğraflar kitaplığınızda ve Depo'da kalır; zaman çizelgesinde ve Yerler'de görünmez."
+    "emptyDescription": "Arşivlenen fotoğraflar kitaplığınızda ve Depo'da kalır; zaman çizelgesinde ve Yerler'de görünmez.",
+    "albums": "Arşivlenen albümler",
+    "noPhotosTitle": "Arşivlenen fotoğraf yok",
+    "noPhotos": "Tek tek arşivlediğiniz fotoğraflar burada görünür."
   },
   "hidden": {
     "title": "Gizli",
     "emptyTitle": "Gizlenen bir şey yok",
-    "emptyDescription": "Gizlenen fotoğraflar yalnızca burada görünür: zaman çizelgesinde, Favoriler'de, Arşiv'de ya da Yerler'de görünmez. Depo'da kalırlar."
+    "emptyDescription": "Gizlenen fotoğraflar yalnızca burada görünür: zaman çizelgesinde, Favoriler'de, Arşiv'de ya da Yerler'de görünmez. Depo'da kalırlar.",
+    "albums": "Gizli albümler",
+    "noPhotosTitle": "Gizli fotoğraf yok",
+    "noPhotos": "Tek tek gizlediğiniz fotoğraflar burada görünür."
   },
   "edit": {
     "title": "Ayrıntıları düzenle",
@@ -338,7 +344,24 @@
     "retry": "Yeniden dene",
     "upload": "Yükle",
     "uploadedInto_one": "{{count}} fotoğraf {{name}} albümüne eklendi.",
-    "uploadedInto_other": "{{count}} fotoğraf {{name}} albümüne eklendi."
+    "uploadedInto_other": "{{count}} fotoğraf {{name}} albümüne eklendi.",
+    "allMarkedTitle": "Burada albüm yok",
+    "allMarked": "Arşivlediğiniz albümler Arşiv'de, gizledikleriniz Gizli'de.",
+    "pinned": "Sabitlendi",
+    "marks": {
+      "pin": "Sabitle",
+      "unpin": "Sabitlemeyi kaldır",
+      "archive": "Arşivle",
+      "unarchive": "Arşivden çıkar",
+      "hide": "Gizle",
+      "unhide": "Gizlemeyi kaldır",
+      "pinnedDone": "{{name}} Albümler'in en üstüne sabitlendi.",
+      "unpinned": "{{name}} artık sabitli değil.",
+      "archived": "{{name}} arşivlendi: fotoğrafları zaman çizelgesinde ve Yerler'de görünmez.",
+      "unarchived": "{{name}} yeniden Albümler'de.",
+      "hidden": "{{name}} gizlendi: Gizli'de bulabilirsiniz.",
+      "unhidden": "{{name}} yeniden Albümler'de."
+    }
   },
   "share": {
     "title": "{{name}} albümünü paylaş",

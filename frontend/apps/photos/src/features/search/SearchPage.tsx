@@ -4,26 +4,31 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAlbums } from '../albums/albums'
 import { useLibraryContext } from '../library/libraryContext'
+import { outOfSight } from '../library/visibility'
 import { PhotoGrid } from '../timeline/PhotoGrid'
 import { fold, queryWords, searchPhotos } from './photoSearch'
 
 /**
  * `/search?q=`: the library's photos holding every word asked (name,
  * caption, camera, kind, when taken), and above them the albums whose name
- * does, as Ente's search suggests albums. Hidden photos stay out of it.
+ * does, as Ente's search suggests albums. Hidden photos and albums, and
+ * the photos of hidden albums, stay out of it.
  */
 export function SearchPage() {
   const { t, i18n } = useTranslation()
   const [params] = useSearchParams()
   const query = params.get('q') ?? ''
-  const { photos, marks } = useLibraryContext()
+  const library = useLibraryContext()
+  const { photos, marks } = library
   const albums = useAlbums()
   const found = useMemo(
-    () => searchPhotos(photos.filter((p) => !marks.hidden.has(p.id)), query, i18n.language),
-    [photos, marks.hidden, query, i18n.language],
+    () => searchPhotos(photos.filter((p) => !outOfSight(p, marks, library)), query, i18n.language),
+    [photos, marks, library, query, i18n.language],
   )
   const words = queryWords(query)
-  const albumsFound = words.length ? (albums.data ?? []).filter((album) => words.every((word) => fold(album.name).includes(word))) : []
+  const albumsFound = words.length
+    ? (albums.data ?? []).filter((album) => !marks.hiddenAlbums.has(album.id) && words.every((word) => fold(album.name).includes(word)))
+    : []
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {albumsFound.length ? (

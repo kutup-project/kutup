@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Photo } from '../library/library'
 import type { Album } from './albums'
-import { coverOf, filterAlbums, inAlbumOrder, sortAlbums } from './order'
+import { coverOf, filterAlbums, inAlbumOrder, listedAlbums, sortAlbums } from './order'
 
 const photo = (id: string, takenAt: number, addedAt?: string) => ({ id, takenAt, addedAt }) as Photo
 
@@ -51,6 +51,8 @@ describe('the album list', () => {
     expect(ids(sortAlbums([trip, alps, trip2], 'name', 'en'))).toEqual(['2', '3', '1'])
     expect(ids(sortAlbums([trip, alps, trip2], 'newest'))).toEqual(['3', '2', '1'])
     expect(ids(sortAlbums([trip2, alps, trip], 'oldest'))).toEqual(['1', '2', '3'])
+    // Pinned first, each part in the sort.
+    expect(ids(sortAlbums([trip, alps, trip2], 'name', 'en', new Set(['1', '3'])))).toEqual(['3', '1', '2'])
   })
 })
 
@@ -65,5 +67,12 @@ describe('the album filters', () => {
     expect(ids(filterAlbums(albums, 'mine', shared))).toEqual(['mine', 'shared'])
     expect(ids(filterAlbums(albums, 'shared', shared))).toEqual(['shared'])
     expect(ids(filterAlbums(albums, 'sharedWithMe', shared))).toEqual(['theirs'])
+  })
+})
+
+describe('the album list', () => {
+  it('leaves out your archived and hidden albums', () => {
+    const albums = ['1', '2', '3', '4'].map((id) => ({ id }) as Album)
+    expect(listedAlbums(albums, new Set(['2']), new Set(['4'])).map((a) => a.id)).toEqual(['1', '3'])
   })
 })

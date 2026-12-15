@@ -25,6 +25,8 @@ pub const RECORD_ID_LEN: usize = 32;
 /// Enough for 100,000 marked photos.
 pub const MAX_PHOTOS_LIBRARY_PLAINTEXT_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_MARKED_PHOTOS: usize = 100_000;
+/// Pinned, archived and hidden albums together.
+pub const MAX_MARKED_ALBUMS: usize = 10_000;
 
 fn check_plaintext(plaintext: &[u8]) -> Result<()> {
     if plaintext.is_empty() || plaintext.len() > MAX_PHOTOS_LIBRARY_PLAINTEXT_BYTES {
@@ -106,9 +108,10 @@ pub enum AlbumSort {
 }
 
 /// What the record holds: `v` first (docs/plans/format-evolution.md), then
-/// file ids, each set sorted and without repeats, then the album list's sort
-/// when one was chosen, then any fields a newer writer added, kept and
-/// written back.
+/// file ids, each set sorted and without repeats, then album ids
+/// (docs/plans/photos-album-marks.md) the same way when any is marked, then
+/// the album list's sort when one was chosen, then any fields a newer writer
+/// added, kept and written back.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PhotosLibraryV1 {
     pub v: u16,
@@ -117,6 +120,27 @@ pub struct PhotosLibraryV1 {
     pub favourites: Vec<String>,
     pub archived: Vec<String>,
     pub hidden: Vec<String>,
+    /// Albums (Drive collection ids) first in the album list.
+    #[serde(
+        rename = "pinnedAlbums",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub pinned_albums: Vec<String>,
+    /// Albums out of the album list, their photos out of the timeline.
+    #[serde(
+        rename = "archivedAlbums",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub archived_albums: Vec<String>,
+    /// Albums, and their photos, shown only in Hidden.
+    #[serde(
+        rename = "hiddenAlbums",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub hidden_albums: Vec<String>,
     #[serde(rename = "albumSort", default, skip_serializing_if = "Option::is_none")]
     pub album_sort: Option<AlbumSort>,
     #[serde(flatten, default, skip_serializing_if = "Extra::is_empty")]
@@ -131,6 +155,9 @@ impl Default for PhotosLibraryV1 {
             favourites: Vec::new(),
             archived: Vec::new(),
             hidden: Vec::new(),
+            pinned_albums: Vec::new(),
+            archived_albums: Vec::new(),
+            hidden_albums: Vec::new(),
             album_sort: None,
             extra: Extra::new(),
         }
@@ -147,9 +174,23 @@ impl PhotosLibraryV1 {
                 "Photos library marks too many photos".into(),
             ));
         }
-        for set in [&self.favourites, &self.archived, &self.hidden] {
+        let albums =
+            self.pinned_albums.len() + self.archived_albums.len() + self.hidden_albums.len();
+        if albums > MAX_MARKED_ALBUMS {
+            return Err(CryptoError::InvalidInput(
+                "Photos library marks too many albums".into(),
+            ));
+        }
+        for (set, what) in [
+            (&self.favourites, "Photos library file"),
+            (&self.archived, "Photos library file"),
+            (&self.hidden, "Photos library file"),
+            (&self.pinned_albums, "Photos library album"),
+            (&self.archived_albums, "Photos library album"),
+            (&self.hidden_albums, "Photos library album"),
+        ] {
             for (i, id) in set.iter().enumerate() {
-                parse_canonical_uuid(id, "Photos library file")?;
+                parse_canonical_uuid(id, what)?;
                 if i > 0 && set[i - 1] >= *id {
                     return Err(CryptoError::InvalidInput(
                         "Photos library sets must be sorted without repeats".into(),
@@ -162,7 +203,14 @@ impl PhotosLibraryV1 {
 
     /// Sorted, deduplicated, checked: the canonical form of any input.
     pub fn canonicalize(mut self) -> Result<Self> {
-        for set in [&mut self.favourites, &mut self.archived, &mut self.hidden] {
+        for set in [
+            &mut self.favourites,
+            &mut self.archived,
+            &mut self.hidden,
+            &mut self.pinned_albums,
+            &mut self.archived_albums,
+            &mut self.hidden_albums,
+        ] {
             set.sort();
             set.dedup();
         }
@@ -287,6 +335,33 @@ mod tests {
         );
         assert!(decode_library(
             br#"{"v":1,"favourites":[],"archived":[],"hidden":[],"albumSort":"size"}"#
+        )
+        .is_err());
+        // Album marks: sorted, deduplicated, written only when there are any,
+        // before the sort; an album id must be a uuid.
+        let marked = PhotosLibraryV1 {
+            pinned_albums: vec![B.into(), A.into()],
+            hidden_albums: vec![A.into(), A.into()],
+            album_sort: Some(AlbumSort::Name),
+            ..Default::default()
+        }
+        .canonicalize()
+        .unwrap();
+        let encoded = encode_library(&marked).unwrap();
+        assert_eq!(
+            std::str::from_utf8(&encoded).unwrap(),
+            format!(
+                r#"{{"v":1,"favourites":[],"archived":[],"hidden":[],"pinnedAlbums":["{A}","{B}"],"hiddenAlbums":["{A}"],"albumSort":"name"}}"#
+            )
+        );
+        assert_eq!(decode_library(&encoded).unwrap(), marked);
+        assert!(decode_library(
+            br#"{"v":1,"favourites":[],"archived":[],"hidden":[],"archivedAlbums":["x"]}"#
+        )
+        .is_err());
+        assert!(decode_library(
+            format!(r#"{{"v":1,"favourites":[],"archived":[],"hidden":[],"pinnedAlbums":["{B}","{A}"]}}"#)
+                .as_bytes()
         )
         .is_err());
         for newer in [

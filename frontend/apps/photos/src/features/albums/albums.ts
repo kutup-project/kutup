@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { createOwnedCollectionV1, openFileMetadataV1, renameOwnedCollectionV1 } from '@kutup/crypto'
 import { acceptFileMetadata } from '@kutup/drive-core/metadataGuard'
 import { openAlbumFileKeyV1, openAlbumRecordV1, sealAlbumFileKeyV1, sealAlbumRecordV1, type AlbumOrder, type AlbumRecordV1 } from '@kutup/crypto/album'
@@ -218,10 +219,59 @@ function folderFor(index: FolderIndex | undefined, row: FileRow, album: Album): 
 /** An album's photos, opened with its key. Items sealed at an older file key are re-sealed by whoever has the current one. */
 export function useAlbumItems(album: Album | undefined, index: FolderIndex | undefined, library: readonly Photo[]) {
   const queryClient = useQueryClient()
-  return useQuery({
+  return useQuery(albumItemsQuery(queryClient, album, index, library))
+}
+
+/**
+ * The photos of your archived and hidden albums (docs/plans/photos-album-marks.md),
+ * read as their album pages read them (one cache): the timeline, Places
+ * and search leave them out.
+ */
+export function useAlbumMarkedPhotos(
+  archivedAlbums: ReadonlySet<string>,
+  hiddenAlbums: ReadonlySet<string>,
+  index: FolderIndex | undefined,
+  library: readonly Photo[],
+): { inArchivedAlbums: ReadonlySet<string>; inHiddenAlbums: ReadonlySet<string> } {
+  const queryClient = useQueryClient()
+  const albums = useAlbums()
+  const marked = (albums.data ?? []).filter((a) => archivedAlbums.has(a.id) || hiddenAlbums.has(a.id))
+  const ids = marked.map((a) => a.id).join(',')
+  // Stable while the marks and the albums' items are: the sets change only then.
+  const combine = useCallback(
+    (results: { data?: Photo[] }[]) => {
+      const order = ids ? ids.split(',') : []
+      const items = new Map<string, readonly Photo[]>()
+      results.forEach((r, i) => {
+        if (r.data) items.set(order[i], r.data)
+      })
+      return albumMarkedPhotos(items, archivedAlbums, hiddenAlbums)
+    },
+    [ids, archivedAlbums, hiddenAlbums],
+  )
+  return useQueries({ queries: marked.map((album) => albumItemsQuery(queryClient, album, index, library)), combine })
+}
+
+/** The photos in archived albums and in hidden albums, by the albums' items. */
+export function albumMarkedPhotos(
+  items: ReadonlyMap<string, readonly Photo[]>,
+  archivedAlbums: ReadonlySet<string>,
+  hiddenAlbums: ReadonlySet<string>,
+): { inArchivedAlbums: Set<string>; inHiddenAlbums: Set<string> } {
+  const inArchivedAlbums = new Set<string>()
+  const inHiddenAlbums = new Set<string>()
+  for (const [albumId, photos] of items) {
+    const into = hiddenAlbums.has(albumId) ? inHiddenAlbums : archivedAlbums.has(albumId) ? inArchivedAlbums : null
+    if (into) for (const p of photos) into.add(p.id)
+  }
+  return { inArchivedAlbums, inHiddenAlbums }
+}
+
+function albumItemsQuery(queryClient: QueryClient, album: Album | undefined, index: FolderIndex | undefined, library: readonly Photo[]) {
+  return {
     queryKey: [...albumItemsKey(album?.id ?? ''), album?.folder.keyEpoch],
     enabled: Boolean(album),
-    retry: (count, error) => !(error instanceof AlbumGone) && count < 2,
+    retry: (count: number, error: Error) => !(error instanceof AlbumGone) && count < 2,
     queryFn: async (): Promise<Photo[]> => {
       const a = album!
       if (a.folder.source === 'remote') return remoteAlbumItems(a, () => queryClient.invalidateQueries({ queryKey: albumsKey }))
@@ -259,7 +309,7 @@ export function useAlbumItems(album: Album | undefined, index: FolderIndex | und
       }
       return newestFirst(joinLivePhotos(photos.filter((p): p is Photo => Boolean(p))))
     },
-  })
+  }
 }
 
 /**

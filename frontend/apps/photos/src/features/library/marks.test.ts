@@ -28,7 +28,7 @@ const crypto = {
 vi.mock('@kutup/crypto/photosLibrary', () => crypto)
 vi.mock('@kutup/drive-core/identity', () => ({ useDriveIdentity: vi.fn() }))
 
-const { changeMarks, loadMarks, withMark } = await import('./marks')
+const { changeMarks, loadMarks, withAlbumMark, withMark } = await import('./marks')
 
 const me = { accountId: 'u', binding: 'b', masterKeys: 'keys', roots: {} } as never
 
@@ -96,5 +96,45 @@ describe('the Photos library record, as read', () => {
     expect(crypto.sealPhotosLibrary).toHaveBeenLastCalledWith(
       { favourites: ['2'], archived: [], hidden: [] }, me, 'A', 5,
     )
+  })
+})
+
+describe('marks on albums', () => {
+  const none = { favourites: [], archived: [], hidden: [] }
+
+  it('pins, archives and hides albums in the same record', () => {
+    let marks = withAlbumMark(none, 'pinnedAlbums', ['a1'], true)
+    marks = withAlbumMark(marks, 'archivedAlbums', ['a2'], true)
+    expect(marks).toEqual({ ...none, pinnedAlbums: ['a1'], archivedAlbums: ['a2'] })
+    expect(withAlbumMark(marks, 'pinnedAlbums', ['a1'], false).pinnedAlbums).toEqual([])
+  })
+
+  it('keeps an album archived or hidden, not both', () => {
+    const archived = withAlbumMark(none, 'archivedAlbums', ['a1'], true)
+    const hidden = withAlbumMark(archived, 'hiddenAlbums', ['a1'], true)
+    expect(hidden.archivedAlbums).toEqual([])
+    expect(hidden.hiddenAlbums).toEqual(['a1'])
+    expect(withAlbumMark(hidden, 'archivedAlbums', ['a1'], true)).toMatchObject({ archivedAlbums: ['a1'], hiddenAlbums: [] })
+    expect(withAlbumMark(none, 'pinnedAlbums', ['a1'], false)).toBe(none)
+  })
+
+  it('drops the marks of albums gone, when told which albums there are', () => {
+    const marks = { ...none, pinnedAlbums: ['gone', 'a1'], hiddenAlbums: ['gone2'] }
+    expect(withAlbumMark(marks, 'archivedAlbums', ['a1'], true, new Set(['a1']))).toEqual({
+      ...none,
+      pinnedAlbums: ['a1'],
+      archivedAlbums: ['a1'],
+      hiddenAlbums: [],
+    })
+  })
+
+  it('merges album marks from a raced second record', async () => {
+    scope.records.clear()
+    opened.clear()
+    scope.records.set('A', { revision: 1, envelope: 'a1' })
+    scope.records.set('B', { revision: 1, envelope: 'b1' })
+    opened.set('a1', { marks: { ...none, pinnedAlbums: ['p1'] } as never, revision: 1 })
+    opened.set('b1', { marks: { ...none, hiddenAlbums: ['h1'] } as never, revision: 1 })
+    expect((await loadMarks(me)).marks).toEqual({ ...none, pinnedAlbums: ['p1'], hiddenAlbums: ['h1'] })
   })
 })
