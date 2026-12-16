@@ -26,6 +26,8 @@ contains anything that only the home drive needs.
 3b. **Fixed folders, reports, the lockup, the New menu** (below).
 3d. **`DocumentStore`** in the editors: loading and saving a document,
    versions, thumbnails, embedded pictures; the file page over the sources.
+   First, Kutup's sources move to `@kutup/drive-kutup` (a move only), so
+   Office can pass them too.
 3e. **`CollabCrypto`**: frames, the sender check, devices, the socket.
 4. **A PMTiles provider type** in `@kutup/map` and its config.
 
@@ -436,12 +438,12 @@ they are: none of them reaches Kutup's crypto.
 |---|---|---|
 | `drive-core/keyring` (`fileKeyAt`, `currentContentOf`, `versionContentOf`, `originalContentOf`), `rekeyFile`, the `SnapshotTarget` built in `FileEditorPage` | the page, all editors | `DocumentStore.open` (an opaque `OpenDocument`) |
 | `content.ts` (`currentContent`, `contentAt`, `versionToOpen`), `snapshots.loadVersionBytes`, the note's newest `yjs` version in `session.ts` | the page, text session | `DocumentStore.load*` |
-| `snapshots.saveSnapshot` / `saveFileVersion` (`sealDriveFile`, `commitNextMetadata`, `createVersion`), `stateCommitter` + `encryptSnapshot` in `session.ts`, `claimSeed` | office, whiteboard, text session, Pass | `DocumentStore.saveFile` / `saveState` / `claimSeed` |
+| `snapshots.saveSnapshot` / `saveFileVersion` (`sealDriveFile`, `commitNextMetadata`, `createVersion`), `stateCommitter` + `encryptSnapshot` in `session.ts`, `claimSeed` | office, whiteboard, text session, Maps, Pass | `DocumentStore.saveFile` / `saveState` / `claimSeed`; for `openCollabSession`, `CollabStates` |
 | `collab/api` `listVersions`, `patchVersion`, `deleteVersion` | history panel, `VersionRow`, the page | `DocumentStore.versions` / `labelVersion` / `deleteVersion` |
 | `storeThumbnails` + `enqueueThumbnail` (`sealThumbnailV1`) | the page, note scheduler | `DocumentStore.storeThumbnails` |
 | `whiteboardAssets` `uploadAsset` / `fetchAsset`; `noteImages` (`kutup:asset/<id>`) | whiteboard, notes | `DocumentStore.assets` and `DocumentStore.noteImages` |
 | `useFolders`, `useFolderFiles`, `useSharedFiles`, `useRenameFile`, `openPlayback`, `downloadFile`, `isNameTaken`, `FileShareDialog` + `shareRole`, `appFor` redirects | the page | `DriveSource` (all exist since PR 1–3a) |
-| `IdentityBanner`, `VerifyPersonButton`, `folderOwnerClaim`, `personOf` | the page's header | a `FileHeaderBanner` slot on `DocumentStore` (Kutup's as today; null elsewhere) |
+| `IdentityBanner`, `VerifyPersonButton`, `folderOwnerClaim`, `personOf` | the page's header | a `FileHeaderBanner` slot on `DriveSource`, beside `DetailsBanner` (Kutup's as today; null elsewhere) |
 | `useRequiredSession` (username, colour, accountId), `useCursorColor` (`PATCH /account`) | all editors | `SessionSource` (+ `name`, `useCursorColor`) |
 | `encryptCollabFrame` / `openCollabFrame(AtGeneration)`, `SenderCheck` + `accountAuthorityVerdict` + `accountNameOfKey`, `currentDevice` / `replaceRefusedDevice` / `stillListed` / `deviceRefused`, `collabSocketUrl` (device tickets), `randomSenderSeqPrefix`, `localBase` | office, whiteboard, `openCollabSession` (text, Maps) | `CollabCrypto` (3e) |
 | `api.get('/auth/settings')` in `useLiveEditingBlocked` | the page | `CollabCrypto.reachable` (3e) |
@@ -506,9 +508,16 @@ export interface DocumentStore {
   isQuotaExceeded(error: unknown): boolean
   /** OnlyOffice's origin (Kutup: `editor.<domain>`); null: office files are not opened here. */
   readonly officeOrigin: string | null
-  /** Above the file in its header (Kutup: the owner's identity warning and Verify); null for none. */
-  FileHeaderBanner: ComponentType<{ folder: FolderView; file: FileView }> | null
 }
+```
+
+The store is about content only: loading, saving, versions and assets. Who
+shared the folder is the source's concern, so the header's banner is a
+`DriveSource` slot beside `DetailsBanner`:
+
+```ts
+/** Above the file in the file page's header (Kutup: the owner's identity warning and Verify); null for none. */
+FileHeaderBanner: ComponentType<{ folder: FolderView; file: FileView }> | null
 ```
 
 - **The page.** `FileEditorPage` gets its folder and file from
@@ -524,19 +533,70 @@ export interface DocumentStore {
 - **Pass** keeps `saveFileVersion` and `loadVersionBytes` exactly as they
   are (agreed): Pass's vault code does not move with the editors. Kutup's
   store calls them.
-- **Kutup's implementation** is `@kutup/editors/kutup/store`: today's
+- **Kutup's implementation** is `@kutup/editors/kutupStore`: today's
   `content.ts`, `snapshots.ts`, keyring calls, thumbnail queue and assets,
-  moved, not rewritten. Drive and Office pass it next to their
-  `DriveSource`. The home app never imports that entry point, so none of it
+  moved, not rewritten. Drive and Office pass it next to Kutup's
+  `DriveSource` (from `@kutup/drive-kutup`, below). The home app never imports that entry point, so none of it
   is in its bundle (as libsodium left it in 3a).
 - **`SessionSource`** gains `name` (what peers see; Kutup: `username`) and
   `useCursorColor(): [string, (color: string) => void]` (Kutup: today's
   `useCursorColor`, the account's colour synced across tabs).
 
+#### Notes and place lists: `CollabStates`
+
+`openCollabSession` (notes, code files, Maps' place lists) loads the newest
+saved state, saves through `SnapshotTrigger` and claims the seed itself. It
+takes those as an interface in `@kutup/collab/states`, bound to one file
+when it is built, so it carries no keys, generations or base:
+
+```ts
+export interface CollabStates {
+  /** The newest saved state and the log position it covers; null when never saved. */
+  loadState(): Promise<{ state: Uint8Array; seq: number } | null>
+  /** A saved version's state (a restore). */
+  loadStateAt(versionId: string): Promise<Uint8Array>
+  /**
+   * Stores `state` as a new version. `position` is the log position the state
+   * covers: every frame through `position.seq` is in it, and the server trims
+   * its log to that point (Kutup: with the file's next metadata naming the
+   * state, `commitState`). A position past what the state holds drops the
+   * frames in between for good.
+   */
+  saveState(state: Uint8Array, opts: { label?: string; keepForever?: boolean; position: { seq: number; docKeyId: number } }): Promise<{ id: string; seqAtSnapshot: number }>
+  /** The newest version's id (a named save of unchanged content names it); null when there is none. */
+  newestVersionId(): Promise<string | null>
+  labelVersion(versionId: string, patch: { label: string; keepForever: boolean }): Promise<void>
+  /** True only for the first tab to ask, on a file never saved. */
+  claimSeed(): Promise<boolean>
+}
+```
+
+`SnapshotTrigger` calls `saveState` in place of `encryptSnapshot`,
+`createVersion` and `commitState`. Kutup's implementation,
+`@kutup/collab/kutupStates`, is today's code from `session.ts` and
+`snapshot.ts`, moved, bound to a file (its keys, base and `stateCommitter`).
+Maps builds it for a place list; the editors build one from the store
+(`DocumentStore.loadState` / `saveState` / `claimSeed` / `loadAt` /
+`versions` / `labelVersion` for the open document).
+
 Tests: the page against a fake store and sources (opens each kind, saves,
 restores, a conflict, over quota, read-only); Kutup's store against today's
 requests byte for byte (`snapshots`, `content`, thumbnails, assets, note
-images); Office specs 04 and 19 and the Drive suite pass unchanged before merging.
+images); `kutupStates.saveState` sends the same `createVersion` and
+`commitState` requests as today's `SnapshotTrigger`, byte for byte; the seed
+race test runs against `kutupStates.claimSeed`. Office specs 04 and 19 and the
+Drive suite pass unchanged before merging.
+
+### Before 3d: Kutup's sources in `@kutup/drive-kutup`
+
+The file page reads through `DriveSource`, and Office mounts it too, but
+Kutup's source lives in `apps/drive/src/source`, which Office cannot import.
+A move-only PR first: `kutupDriveSource`, `kutupSessionSource`,
+`kutupPublicSource` and `source/kutup/` go to `@kutup/drive-kutup` with their
+tests, unchanged. Their strings (sharing dialogs, upload, copy and move
+toasts, the signature banner) move verbatim from Drive's locales to the
+package's own `locales/{en,tr}.json`, which the app loads as it loads
+`@kutup/drive-screens`'. Nothing in the bundle differs but the import paths.
 
 ### 3e: `CollabCrypto`
 
@@ -571,7 +631,7 @@ export interface CollabCrypto {
 `OpenedFrame` is today's minus what only the sealing knows: `{ kind,
 plaintext, account, deviceId, sequence }`. `SenderVerifier` is `SenderCheck`'s
 `verify`, `whenTrusted` and `close`, unchanged. Kutup's implementation
-(`@kutup/collab/kutup`) is today's calls, moved; Maps passes it to
+(`@kutup/collab/kutupCrypto`) is today's calls, moved; Maps passes it to
 `openCollabSession`. Tests: each editor against a fake `CollabCrypto` over a
 fake transport (two tabs co-edit, a forged frame is refused, the device limit,
 a refused socket); Kutup's against `cryptoFrame` and `senders` as today. Before
@@ -597,13 +657,20 @@ and sees the other reopen on the restored version.
 
 ### Questions for review
 
-Answered in the thread (2026-12-08): two PRs, `DocumentStore` first; Pass
-unchanged; the whiteboard fix first. Open:
+Answered in the thread (2026-12-08):
 
-1. Entry points: `@kutup/editors/store` + `@kutup/editors/kutup/store`, and
-   `@kutup/collab/crypto` + `@kutup/collab/kutup`, or other names?
-2. `FileHeaderBanner` on the store, or a second slot on `DriveSource` beside
-   `DetailsBanner`?
+1. Two PRs, `DocumentStore` first; Pass unchanged; the whiteboard fix first
+   (#493).
+2. Entry points: the types in `@kutup/editors/store` and
+   `@kutup/collab/crypto`; Kutup's implementations in
+   `@kutup/editors/kutupStore` and `@kutup/collab/kutupCrypto` (flat names,
+   like `kutupSource.ts`).
+3. `FileHeaderBanner` is a `DriveSource` slot beside `DetailsBanner`: who
+   shared the folder is the source's concern, and the store stays free of
+   identity.
+4. Kutup's sources move to `@kutup/drive-kutup` before 3d, with their strings.
+5. `openCollabSession` takes `CollabStates`, bound to a file; Maps and the
+   editors each build their own.
 
 ## Review
 

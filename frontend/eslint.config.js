@@ -13,7 +13,7 @@ import tseslint from 'typescript-eslint'
  * - Native <select> and checkbox are banned: they take the platform's chrome,
  *   cannot be themed and render in the platform font. Use the ui primitives.
  *
- * The new UI code (apps/*, packages/ui, packages/i18n, packages/config, packages/map, packages/drive-core, packages/drive-ui, packages/drive-source, packages/drive-screens, packages/editors, packages/contacts-core, packages/mail-core, packages/calendar-core) gets
+ * The new UI code (apps/*, packages/ui, packages/i18n, packages/config, packages/map, packages/drive-core, packages/drive-ui, packages/drive-source, packages/drive-screens, packages/drive-kutup, packages/editors, packages/contacts-core, packages/mail-core, packages/calendar-core) gets
  * the type-checked rule set. The logic packages moved from the old SPA
  * (crypto, session, files, collab, chat-core) get the untyped recommended set
  * until they are tightened on their own. Both refuse Web Crypto and libsodium
@@ -130,7 +130,7 @@ const sodiumImports = [
 
 /* The Drive screens (@kutup/drive-screens) read their data only through
    @kutup/drive-source (docs/plans/drive-source.md): Kutup's implementation is
-   in apps/drive/src/source, and another app supplies its own. */
+   @kutup/drive-kutup, and another app supplies its own. */
 const DRIVE_SCREENS = ['packages/drive-screens/src/**/*.{ts,tsx}']
 const driveScreenImports = [
   'error',
@@ -140,7 +140,7 @@ const driveScreenImports = [
       ...sodiumImports[1].patterns,
       {
         group: ['@kutup/drive-core', '@kutup/drive-core/*'],
-        message: 'The Drive screens read their data through @kutup/drive-source (useDriveSource); Kutup\'s own code belongs in apps/drive/src/source (docs/plans/drive-source.md).',
+        message: 'The Drive screens read their data through @kutup/drive-source (useDriveSource); Kutup\'s own code belongs in @kutup/drive-kutup (docs/plans/drive-source.md).',
       },
       {
         group: ['@kutup/session', '@kutup/session/*'],
@@ -167,12 +167,12 @@ const drivePublicImports = [
       ...sodiumImports[1].patterns,
       {
         group: ['@kutup/drive-core', '@kutup/drive-core/*', '@kutup/session', '@kutup/session/*', '@kutup/editors/public/*'],
-        message: 'The public page reads a link through usePublicSource(); Kutup\'s link code belongs in apps/drive/src/source/kutupPublic.ts (docs/plans/drive-source.md, PR 2).',
+        message: 'The public page reads a link through usePublicSource(); Kutup\'s link code belongs in @kutup/drive-kutup (kutupPublic.ts; docs/plans/drive-source.md, PR 2).',
       },
     ],
   },
 ]
-const UI_CODE = ['apps/*/src/**/*.{ts,tsx}', 'packages/{ui,i18n,config,map,drive-core,drive-ui,drive-source,drive-screens,editors,contacts-core,mail-core,calendar-core}/**/*.{ts,tsx}']
+const UI_CODE = ['apps/*/src/**/*.{ts,tsx}', 'packages/{ui,i18n,config,map,drive-core,drive-ui,drive-source,drive-screens,drive-kutup,editors,contacts-core,mail-core,calendar-core}/**/*.{ts,tsx}']
 const LOGIC_CODE = ['packages/{session,files,collab,chat-core}/src/**/*.{ts,tsx,js,mjs}']
 const CRYPTO_CODE = ['packages/crypto/src/**/*.ts']
 /* The WASM loaders that import their own wasm-bindgen glue by URL. */
