@@ -85,7 +85,7 @@ no table. Both are cheapest before the wipe.
 | Link expiry | `CollectionShare.tsx` | ✅ album link settings ([`drive-link-password.md`](drive-link-password.md)) |
 | Link: downloads off, device limit | `CollectionShare.tsx` | 🟡 downloads off for album links (the page hides its download button; viewers still see the photos: docs/plans/photos-link-downloads.md); no device limit (it would need anonymous viewers told apart) |
 | Collect link (anyone uploads, with a name) | `upload/components/UploaderNameInput.tsx` | ❌ (**schema**: no upload permission on a link, anonymous uploads need an owner-quota rule) |
-| Join album from a public link | `access/hooks/use-join-album.ts` | ❌ |
+| Join album from a public link | `access/hooks/use-join-album.ts` | ✅ off by default per link; the person asks, and the owner's Photos adds them with a signed share ([`photos-join-from-link.md`](photos-join-from-link.md)) |
 | Comments and likes | `gallery/components/viewer/CommentsSidebar.tsx`, `LikesSidebar.tsx`, `new/photos/services/comment.ts` | ❌ (**schema**: new tables, or Chat) |
 | Per-photo links, several photos in one link | Proton `toolbar/PhotosShareLinkButton.tsx`, `PhotosShareMultipleLinkButton.tsx` | 🟡 Share on one photo opens Drive's file sharing (people, file links); several photos need an album |
 | Cast to a TV, embed | `AlbumCastDialog.tsx`, `apps/embed/` | ➖ |

@@ -33,6 +33,8 @@ export interface LinkSettingsLink {
   expiresAt: string | null
   /** Whether the link's page offers downloads (album links: docs/plans/photos-link-downloads.md). */
   allowDownload?: boolean
+  /** Whether signed-in people with the link may ask to join its album (docs/plans/photos-join-from-link.md). */
+  allowJoin?: boolean
 }
 
 /** What the link opens, with its key now: a folder (or album) at its epoch, or a file at its generation. */
@@ -105,6 +107,14 @@ export async function setLinkDownloads(link: Pick<LinkSettingsLink, 'token'>, al
   await api.put(`/drive/public-links/${encodeURIComponent(link.token)}/downloads`, { allowDownload })
 }
 
+/**
+ * Whether signed-in people with an album's link may ask to join it
+ * (docs/plans/photos-join-from-link.md); off drops the open requests.
+ */
+export async function setLinkJoining(link: Pick<LinkSettingsLink, 'token'>, allowJoin: boolean): Promise<void> {
+  await api.put(`/drive/public-links/${encodeURIComponent(link.token)}/joining`, { allowJoin })
+}
+
 /** Sets when a link stops opening, or never (null). */
 export async function setLinkExpiry(link: Pick<LinkSettingsLink, 'token'>, expiresAt: Date | null): Promise<void> {
   await api.put(`/drive/public-links/${encodeURIComponent(link.token)}/expiry`, {
@@ -121,6 +131,8 @@ export interface LinkSettingsChange {
   expiresAt?: Date | null
   /** Whether the page offers downloads; undefined leaves it. */
   allowDownload?: boolean
+  /** Whether people with the link may ask to join; undefined leaves it. */
+  allowJoin?: boolean
 }
 
 /** Saves a link's settings dialog: expiry first, then the password. */
@@ -133,6 +145,7 @@ export function useSaveLinkSettings() {
       if (!me) throw new Error('drive identity is not ready')
       if (change.expiresAt !== undefined) await setLinkExpiry(change.link, change.expiresAt)
       if (change.allowDownload !== undefined) await setLinkDownloads(change.link, change.allowDownload)
+      if (change.allowJoin !== undefined) await setLinkJoining(change.link, change.allowJoin)
       if (change.password !== undefined) await setLinkPassword(change.link, change.target, change.password || null, me)
     },
     onSettled: () =>

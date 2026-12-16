@@ -4446,6 +4446,37 @@ needs the content. `GET …/:token` and the owner's
 
 ---
 
+### PUT /api/v1/drive/public-links/:token/joining
+
+Whether signed-in people with an album's link may ask to join it:
+`{"allowJoin": true}` (off for every link until its owner turns it on; the
+link's owner, album links only; `204`, `404` otherwise). Off drops the link's
+open requests. `GET …/:token` and the owner's access list return `allowJoin`
+(docs/plans/photos-join-from-link.md).
+
+### GET /api/v1/drive/public-links/:token/join, POST …/join
+
+Signed in, with the link (and its `X-Kutup-Link-Proof` when protected):
+`GET` says where the person stands with the link's album, `POST` asks to join
+it. Both answer `{"standing": "none" | "requested" | "member" | "owner",
+"albumId": "<uuid>"}`. Asking when already a member, the owner or asked
+answers the standing and changes nothing; asking on a link without joining
+is `403` `joiningOff`; more than the site's `photos.join_requests_per_day`
+requests in a day is `429` `joinRequestsLimit`. The server never adds the
+member: the owner's client completes the request with an ordinary signed
+share (below).
+
+### GET /api/v1/photos/join-requests, DELETE /api/v1/photos/join-requests/:id
+
+The album owner's open requests, oldest first (at most 200):
+`[{"id", "albumId", "accountId", "account": "user@server", "requestedAt"}]`,
+only for links that still allow joining. The owner's Photos shares the album
+with each requester as a viewer (`POST /api/v1/drive/collections/:id/share`,
+sealed and signed by the owner as any share) and then `DELETE`s the request
+(`204`; `404` for a request not on the caller's albums).
+
+---
+
 ### GET /api/v1/drive/public-links/:token
 
 Get metadata for a public share. The wrapped collection key is included; the link key needed to unwrap it lives only in the URL fragment held by the recipient.

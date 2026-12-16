@@ -412,6 +412,13 @@
       "notAlbum": "This link is not to an album.",
       "other": "Something went wrong. Try again.",
       "newerLink": "This link needs a newer Kutup. It was made by a newer version of Kutup than this server runs."
+    },
+    "join": {
+      "ask": "Join album",
+      "signIn": "Sign in to join",
+      "open": "Open in your Albums",
+      "requested": "Asked to join. The album appears in your Albums once {{owner}}'s Kutup adds you, usually when they next open Photos.",
+      "failed": "Could not ask to join. Try again."
     }
   },
   "savedPlaces": {

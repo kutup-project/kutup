@@ -47,6 +47,8 @@ export interface AccessLink {
   blockedReason?: 'legalOrder' | 'abuse' | 'other'
   /** Whether the link's page offers downloads (docs/plans/photos-link-downloads.md). */
   allowDownload: boolean
+  /** Whether signed-in people with the link may ask to join its album (docs/plans/photos-join-from-link.md). */
+  allowJoin: boolean
 }
 
 export interface AccessFederated {

@@ -344,6 +344,8 @@
     "expiryHint": "Turn this link off at the end of a chosen day",
     "downloads": "Offer downloads",
     "downloadsHint": "Viewers can still save what they see; turning this off only hides the download buttons.",
+    "joining": "People with the link can join",
+    "joiningHint": "Signed-in Kutup users who open the link can ask to join the album. Your Kutup adds each one as a viewer the next time it is open; they then see it in their own Albums. Turning this off drops open requests.",
     "expiryRequired_one": "Links on this server expire within {{count}} day",
     "expiryRequired_other": "Links on this server expire within {{count}} days",
     "expiryFuture": "Choose a day from tomorrow on.",
