@@ -13,6 +13,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 test('a person with the link asks to join, and the owner’s Photos adds them', async ({ browser }) => {
   test.slow()
   const aliceContext = await browser.newContext({ viewport: { width: 1200, height: 900 } })
+  // The new link is copied for her: read back from the clipboard.
+  await aliceContext.grantPermissions(['clipboard-read', 'clipboard-write'])
   await registerAccount(aliceContext, newAccount('pjoinowner', PASSWORD))
   const alice = await aliceContext.newPage()
   await alice.goto(appUrl('photos', '/albums'))
