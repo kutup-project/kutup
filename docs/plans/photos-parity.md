@@ -99,7 +99,7 @@ no table. Both are cheapest before the wipe.
 | CLIP search ("magic search") | `new/photos/services/ml/clip.ts`, `sidebar/MLSettings.tsx` | ❌ slice 6 |
 | Search bar: name, caption, camera, date, album, file type, place | `apps/photos/src/components/SearchBar.tsx`, `new/photos/services/search/` | 🟡 `features/search/`: on the device, every word in the name, caption, camera, kind (photo, video, live, RAW) or date (year, month in this language and English, day); albums by name. Places: the device has coordinates only, no names |
 | Places map of the library | Ente web: maps in the info panel and album map only; mobile `ui/map` | ✅ `places/PlacesPage.tsx`: clustered map, photos in view; maps opt in |
-| Location tags with a radius | `new/photos/services/user-entity/index.ts` (made on mobile) | ❌ |
+| Location tags with a radius | `new/photos/services/user-entity/index.ts` (made on mobile) | ✅ saved places: from a photo's details or the map, listed in Places with counts, found by name in search; a true circle, not Ente's ellipse ([`photos-saved-places.md`](photos-saved-places.md)) |
 | Similar images, OCR | mobile `services/machine_learning/` | ❌ slice 6 |
 
 ## Viewer and editing

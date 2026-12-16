@@ -1,6 +1,6 @@
 # Photos: saved places, a name and a radius (proposal)
 
-Status: **approved 2026-12-15** (as proposed). The Photos parity list's row "Location tags
+Status: **approved 2026-12-15** (as proposed), **built** (#506, live 2026-12-15). The Photos parity list's row "Location tags
 with a radius" ([`photos-parity.md`](photos-parity.md), People, places and
 search).
 

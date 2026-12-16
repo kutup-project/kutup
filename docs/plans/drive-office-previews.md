@@ -1,6 +1,6 @@
 # Drive: previews of office files at upload (proposal)
 
-Status: **approved 2026-12-15** (the user: "yes do both"). Follows
+Status: **approved 2026-12-15** (the user: "yes do both"), **built** (#507, live 2026-12-15). Follows
 [`drive-thumbnails.md`](drive-thumbnails.md), phase D.
 
 ## The gap
