@@ -69,6 +69,7 @@ mod openapi;
 mod organizations;
 mod outbound;
 mod photos;
+mod photos_join;
 mod public_fetch;
 mod public_sharing;
 mod ratelimit;
@@ -2178,6 +2179,24 @@ fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/drive/public-links/:token/downloads",
             put(handlers::link_settings::set_downloads),
+        )
+        .route(
+            "/api/v1/drive/public-links/:token/joining",
+            put(photos_join::set_joining),
+        )
+        .route(
+            "/api/v1/drive/public-links/:token/join",
+            get(photos_join::join_state)
+                .post(photos_join::request_join)
+                .route_layer(from_fn(middleware::no_store)),
+        )
+        .route(
+            "/api/v1/photos/join-requests",
+            get(photos_join::list_requests),
+        )
+        .route(
+            "/api/v1/photos/join-requests/:id",
+            delete(photos_join::resolve_request),
         )
         .route(
             "/api/v1/drive/public-links/:token/files",

@@ -70,6 +70,8 @@ interface ShareInfo {
   nameRevision?: number
   /** Whether the page offers downloads (docs/plans/photos-link-downloads.md); absent: yes. */
   allowDownload?: boolean
+  /** Whether signed-in people may ask to join the album (docs/plans/photos-join-from-link.md). */
+  allowJoin?: boolean
   /** The album's cover and photo order, sealed under its key of `keyEpoch`. */
   albumRecord?: { envelope: string; revision: number; keyEpoch: number }
 }
@@ -93,6 +95,27 @@ export interface PublicAlbum {
   photos: PublicPhoto[]
   /** Its owner lets the page offer downloads (off hides the button; viewers still see the photos). */
   allowDownload: boolean
+  /** Its owner lets signed-in people ask to join it (docs/plans/photos-join-from-link.md). */
+  allowJoin: boolean
+}
+
+/** Where a signed-in person stands with the link's album. */
+export type JoinStanding = 'none' | 'requested' | 'member' | 'owner'
+
+export interface JoinState {
+  standing: JoinStanding
+  /** The album, to open it in Photos once a member. */
+  albumId: string
+}
+
+/** Where the signed-in person stands with the link's album (the link's password proof goes along). */
+export async function joinState(token: string): Promise<JoinState> {
+  return (await api.get<JoinState>(`${base(token)}/join`, { headers: linkHeaders(token) })).data
+}
+
+/** Ask to join the link's album: its owner's Kutup completes it with a share. */
+export async function askToJoin(token: string): Promise<JoinState> {
+  return (await api.post<JoinState>(`${base(token)}/join`, undefined, { headers: linkHeaders(token) })).data
 }
 
 /** The link's secret, from the fragment (`#v1.…`), which browsers never send. */
@@ -195,7 +218,7 @@ export async function loadPublicAlbum(token: string, password?: string): Promise
     }),
   )
   const shown = joinLivePhotos(photos.filter((p): p is PublicPhoto => Boolean(p)))
-  return { name, owner: share.ownerAccount, photos: inAlbumOrder(shown, (await publicRecord(share, albumKey))?.order), allowDownload: share.allowDownload !== false }
+  return { name, owner: share.ownerAccount, photos: inAlbumOrder(shown, (await publicRecord(share, albumKey))?.order), allowDownload: share.allowDownload !== false, allowJoin: share.allowJoin === true }
 }
 
 /**

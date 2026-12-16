@@ -384,6 +384,7 @@ export interface AdminSettings {
   /** Drive's trash, uploads and streaming (site_settings::DRIVE_SETTINGS), sizes in bytes. */
   driveTrashRetentionDays: number
   photosHiddenUnlockSeconds: number
+  photosJoinRequestsPerDay: number
   driveUploadMaxBytes: number
   driveVersionMaxBytes: number
   driveStreamMaxBytes: number

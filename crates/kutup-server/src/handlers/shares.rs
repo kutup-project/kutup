@@ -244,6 +244,9 @@ struct PublicShareResponse {
     /// Whether the page offers downloads (docs/plans/photos-link-downloads.md):
     /// off only hides its download actions.
     allow_download: bool,
+    /// Whether signed-in people with the link may ask to join its album
+    /// (docs/plans/photos-join-from-link.md).
+    allow_join: bool,
 }
 
 /// `GET /api/v1/drive/public-links/{token}` — mirrors `GetPublicShare`. Anonymous.
@@ -274,12 +277,13 @@ pub async fn get_public_share(
         String,
         i32,
         bool,
+        bool,
     );
     let row: Option<ShareRow> = sqlx::query_as(
         r#"SELECT p.id, p.share_type, p.target_id,
                   kutup_b64(p.collection_key_envelope), p.collection_key_epoch, p.owner_account_id,
                   p.expires_at, kutup_b64(u.account_authority_public_key), u.username,
-                  p.key_revision, p.allow_download
+                  p.key_revision, p.allow_download, p.allow_join
            FROM drive_public_shares p JOIN accounts u ON u.id = p.owner_account_id WHERE p.token = $1"#,
     )
     .bind(&token)
@@ -297,6 +301,7 @@ pub async fn get_public_share(
         owner_username,
         key_revision,
         allow_download,
+        allow_join,
     )) = row
     else {
         return Err(AppError::not_found("not found"));
@@ -357,6 +362,7 @@ pub async fn get_public_share(
         name_revision,
         album_record,
         allow_download,
+        allow_join,
     })
     .into_response())
 }

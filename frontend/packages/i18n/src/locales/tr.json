@@ -344,6 +344,8 @@
     "expiryHint": "Bu bağlantıyı seçilen günün sonunda kapat",
     "downloads": "İndirmeye izin ver",
     "downloadsHint": "Görüntüleyenler gördüklerini yine de kaydedebilir; bunu kapatmak yalnızca indirme düğmelerini gizler.",
+    "joining": "Bağlantıya sahip olanlar katılabilir",
+    "joiningHint": "Bağlantıyı açan ve oturum açmış Kutup kullanıcıları albüme katılmak isteyebilir. Kutup'unuz bir sonraki açılışında her birini izleyici olarak ekler; albümü kendi Albümler'lerinde görürler. Kapatmak bekleyen istekleri siler.",
     "expiryRequired_one": "Bu sunucudaki bağlantıların süresi en çok {{count}} günde dolar",
     "expiryRequired_other": "Bu sunucudaki bağlantıların süresi en çok {{count}} günde dolar",
     "expiryFuture": "Yarından sonraki bir gün seçin.",

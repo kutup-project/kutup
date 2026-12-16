@@ -283,6 +283,8 @@ Specific codes, where an app does something particular (a test in
 | `linkPasswordLocked` | 429 | Too many wrong passwords for this link from this address, or from this address over every link: every try from it is refused until `Retry-After` (seconds, also `retryAfterSeconds`); other addresses still open the link |
 | `expiryInPast` | 400 | A public link's expiry that is not in the future |
 | `expiryTooFar` | 400 | A public link's expiry further ahead than the site's `drive.public_link_max_expiry_days` (`maxDays`) |
+| `joiningOff` | 403 | Asking to join an album from a link whose owner has not turned joining on (docs/plans/photos-join-from-link.md) |
+| `joinRequestsLimit` | 429 | More join requests in a day than the site's `photos.join_requests_per_day` (`max`) |
 | `expiryRequired` | 400 | Taking a public link's expiry off while the site caps expiry (`drive.public_link_max_expiry_days` above 0): every link expires |
 | `keyChanged` | 409 | A recipient's key changed since it was checked |
 | `keysPendingUpgrade` | 409 | The person can't be shared with yet: an account here with no keys (one an administrator made or reset, before its first sign-in), or one on another server still on an X25519 Drive key (docs/plans/pq-shares.md); share with them once they have signed in again |
@@ -4443,6 +4445,37 @@ the page's download actions: no route refuses content on it, since viewing
 needs the content. `GET …/:token` and the owner's
 `GET /api/v1/drive/collections/:id/access` (`publicLinks[]`) return
 `allowDownload`.
+
+---
+
+### PUT /api/v1/drive/public-links/:token/joining
+
+Whether signed-in people with an album's link may ask to join it:
+`{"allowJoin": true}` (off for every link until its owner turns it on; the
+link's owner, album links only; `204`, `404` otherwise). Off drops the link's
+open requests. `GET …/:token` and the owner's access list return `allowJoin`
+(docs/plans/photos-join-from-link.md).
+
+### GET /api/v1/drive/public-links/:token/join, POST …/join
+
+Signed in, with the link (and its `X-Kutup-Link-Proof` when protected):
+`GET` says where the person stands with the link's album, `POST` asks to join
+it. Both answer `{"standing": "none" | "requested" | "member" | "owner",
+"albumId": "<uuid>"}`. Asking when already a member, the owner or asked
+answers the standing and changes nothing; asking on a link without joining
+is `403` `joiningOff`; more than the site's `photos.join_requests_per_day`
+requests in a day is `429` `joinRequestsLimit`. The server never adds the
+member: the owner's client completes the request with an ordinary signed
+share (below).
+
+### GET /api/v1/photos/join-requests, DELETE /api/v1/photos/join-requests/:id
+
+The album owner's open requests, oldest first (at most 200):
+`[{"id", "albumId", "accountId", "account": "user@server", "requestedAt"}]`,
+only for links that still allow joining. The owner's Photos shares the album
+with each requester as a viewer (`POST /api/v1/drive/collections/:id/share`,
+sealed and signed by the owner as any share) and then `DELETE`s the request
+(`204`; `404` for a request not on the caller's albums).
 
 ---
 

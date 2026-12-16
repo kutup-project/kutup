@@ -1549,8 +1549,21 @@ pub const PHOTOS_HIDDEN_UNLOCK_SECONDS: NumericSetting = NumericSetting {
     unit: SettingUnit::Seconds,
     per_account: true,
 };
-pub const DRIVE_SETTINGS: [NumericSetting; 13] = [
+/// How many albums one account may ask to join from links in a day
+/// (docs/plans/photos-join-from-link.md): a request lands in the album
+/// owner's Photos, so it is bounded like a message.
+pub const PHOTOS_JOIN_REQUESTS_PER_DAY: NumericSetting = NumericSetting {
+    key: "photos.join_requests_per_day",
+    field: "photosJoinRequestsPerDay",
+    default: 20,
+    min: 0,
+    max: 10_000,
+    unit: SettingUnit::Count,
+    per_account: true,
+};
+pub const DRIVE_SETTINGS: [NumericSetting; 14] = [
     PHOTOS_HIDDEN_UNLOCK_SECONDS,
+    PHOTOS_JOIN_REQUESTS_PER_DAY,
     DRIVE_TRASH_RETENTION_DAYS,
     DRIVE_PUBLIC_LINK_MAX_EXPIRY_DAYS,
     DRIVE_PUBLIC_LINK_PASSWORD_MAX_CHARS,

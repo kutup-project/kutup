@@ -305,3 +305,127 @@ fn an_album_link_offers_downloads_until_its_owner_turns_them_off() {
     assert_eq!(set(&owner, true), StatusCode::NO_CONTENT);
     assert_eq!(shown(), json!(true));
 }
+
+/// Joining an album from its link (docs/plans/photos-join-from-link.md): off
+/// until the link's owner turns it on; a signed-in person with the link asks
+/// once; the owner's client completes it with an ordinary signed share and
+/// removes the request; turning joining off drops open requests.
+#[test]
+fn people_with_an_album_link_ask_to_join_and_the_owner_completes_it() {
+    let Ok(base) = std::env::var("KUTUP_LIVE_SERVER") else {
+        return;
+    };
+    let base = base.trim_end_matches('/').to_string();
+    let c = client();
+    let owner = register(&c, &base);
+    let joiner = register(&c, &base);
+    let stranger = register(&c, &base);
+    let album = create_album(&c, &base, &owner);
+    let mut secret = [0u8; 32];
+    kutup_crypto::primitives::random(&mut secret);
+    let link_id = uuid();
+    let created = bearer(c.post(format!("{base}/api/v1/drive/public-links")), &owner.token)
+        .json(&json!({
+            "id": link_id,
+            "shareType": "collection",
+            "targetId": album.id,
+            "collectionKeyEnvelope": drive_envelope::seal_b64(
+                &album.key,
+                &secret,
+                DriveEnvelopeContextV1::new(DriveEnvelopePurpose::PublicLinkCollectionKey, 1, 1, &album.id, &owner.id).unwrap(),
+            )
+            .unwrap(),
+            "ownerLinkKeyEnvelope": owner_link_key(&secret, &owner, &link_id),
+        }))
+        .send()
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let token = created.json::<Value>().unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let share_url = format!("{base}/api/v1/drive/public-links/{token}");
+    let join = |who: &User| {
+        let r = bearer(c.post(format!("{share_url}/join")), &who.token)
+            .send()
+            .unwrap();
+        let status = r.status();
+        (status, r.json::<Value>().unwrap_or(Value::Null))
+    };
+    let standing = |who: &User| {
+        bearer(c.get(format!("{share_url}/join")), &who.token)
+            .send()
+            .unwrap()
+            .json::<Value>()
+            .unwrap()["standing"]
+            .clone()
+    };
+    let set = |who: &User, allow: bool| {
+        bearer(c.put(format!("{share_url}/joining")), &who.token)
+            .json(&json!({ "allowJoin": allow }))
+            .send()
+            .unwrap()
+            .status()
+    };
+    let requests = |who: &User| -> Vec<Value> {
+        bearer(
+            c.get(format!("{base}/api/v1/photos/join-requests")),
+            &who.token,
+        )
+        .send()
+        .unwrap()
+        .json()
+        .unwrap()
+    };
+
+    // Off by default: the page says so, and asking is refused.
+    assert_eq!(
+        c.get(&share_url).send().unwrap().json::<Value>().unwrap()["allowJoin"],
+        json!(false)
+    );
+    let (status, body) = join(&joiner);
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["code"], json!("joiningOff"));
+    // Only the owner turns it on; the owner's own standing is `owner`.
+    assert_eq!(set(&stranger, true), StatusCode::NOT_FOUND);
+    assert_eq!(set(&owner, true), StatusCode::NO_CONTENT);
+    assert_eq!(standing(&owner), json!("owner"));
+
+    // Asking: once, and asking again changes nothing.
+    assert_eq!(standing(&joiner), json!("none"));
+    let (status, body) = join(&joiner);
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["standing"], json!("requested"));
+    assert_eq!(join(&joiner).1["standing"], json!("requested"));
+    let open = requests(&owner);
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0]["accountId"], json!(joiner.id));
+    assert_eq!(open[0]["albumId"], json!(album.id));
+    // Nobody else sees or removes the owner's requests.
+    assert!(requests(&stranger).is_empty());
+    let request = open[0]["id"].as_str().unwrap().to_owned();
+    let remove = |who: &User| {
+        bearer(
+            c.delete(format!("{base}/api/v1/photos/join-requests/{request}")),
+            &who.token,
+        )
+        .send()
+        .unwrap()
+        .status()
+    };
+    assert_eq!(remove(&joiner), StatusCode::NOT_FOUND);
+
+    // The owner's client completes it: a signed share, then the request goes.
+    share(&c, &base, &owner, &album, &joiner, false);
+    assert_eq!(remove(&owner), StatusCode::NO_CONTENT);
+    assert!(requests(&owner).is_empty());
+    assert_eq!(standing(&joiner), json!("member"));
+    assert_eq!(join(&joiner).1["standing"], json!("member"));
+
+    // Turning joining off drops open requests.
+    assert_eq!(join(&stranger).1["standing"], json!("requested"));
+    assert_eq!(requests(&owner).len(), 1);
+    assert_eq!(set(&owner, false), StatusCode::NO_CONTENT);
+    assert!(requests(&owner).is_empty());
+    assert_eq!(standing(&stranger), json!("none"));
+}

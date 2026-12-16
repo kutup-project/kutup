@@ -412,6 +412,13 @@
       "notAlbum": "Bu bağlantı bir albüme değil.",
       "other": "Bir şeyler ters gitti. Yeniden deneyin.",
       "newerLink": "Bu bağlantı daha yeni bir Kutup gerektiriyor. Bu sunucunun çalıştırdığından daha yeni bir Kutup sürümüyle oluşturulmuş."
+    },
+    "join": {
+      "ask": "Albüme katıl",
+      "signIn": "Katılmak için oturum açın",
+      "open": "Albümlerinizde açın",
+      "requested": "Katılmak istediniz. {{owner}} kişisinin Kutup'u sizi eklediğinde albüm Albümler'inizde görünür; genellikle Fotoğraflar'ı bir sonraki açışında.",
+      "failed": "Katılma isteği gönderilemedi. Yeniden deneyin."
     }
   },
   "savedPlaces": {

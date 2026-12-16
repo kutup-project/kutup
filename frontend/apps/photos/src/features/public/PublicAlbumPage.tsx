@@ -1,8 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
-import { Aperture, ChevronLeft, ChevronRight, Download, Play, X } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Aperture, ChevronLeft, ChevronRight, Download, Play, UserPlus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
+import { requestFork } from '@kutup/session/fork'
+import { restoreSession } from '@kutup/session/persist'
 import { toast } from 'sonner'
 import { isHeifName, displayableImage } from '@kutup/files/thumbnails'
 import { isRawName } from '@kutup/files/media/raw'
@@ -16,7 +18,7 @@ import { PublicNotice } from '@kutup/drive-ui/PublicNotice'
 import { reportPublicLink } from '@kutup/drive-core/linkReports'
 import { PublicLinkPassword } from '@kutup/drive-ui/PublicLinkPassword'
 import { formatDuration, formatTaken } from '../library/format'
-import { loadPublicAlbum, openPublicVideo, PublicAlbumError, publicThumbnail, readPublicOriginal, type PublicPhoto } from './publicAlbum'
+import { askToJoin, joinState, loadPublicAlbum, openPublicVideo, PublicAlbumError, publicThumbnail, readPublicOriginal, type PublicPhoto } from './publicAlbum'
 import { usePlaybackOf } from '@kutup/drive-core/playback'
 
 const MAX_ORIGINAL_BYTES = 50 * 1024 * 1024
@@ -193,6 +195,52 @@ function Viewer({ token, photos, index, allowDownload, onIndex, onClose }: { tok
  * the address fragment, which never reaches the server; the page opens the
  * album and its photos here.
  */
+/**
+ * Join the album (docs/plans/photos-join-from-link.md), where its owner lets
+ * people: signed in, ask; the owner's Kutup adds them as a viewer, and the
+ * album is then in their own Albums. Not signed in: sign in and come back.
+ */
+function JoinAlbum({ token, owner }: { token: string; owner: string }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  // This origin's session, if it has one (the page itself needs none).
+  const signedIn = useQuery({ queryKey: ['public-signed-in'], queryFn: async () => (await restoreSession().catch(() => 'none')) === 'restored', staleTime: Infinity })
+  const state = useQuery({ queryKey: ['public-join', token], enabled: signedIn.data === true, queryFn: () => joinState(token) })
+  const ask = useMutation({
+    mutationFn: () => askToJoin(token),
+    onSuccess: (data) => queryClient.setQueryData(['public-join', token], data),
+    onError: () => toast.error(t('public.join.failed')),
+  })
+  if (signedIn.isPending || signedIn.data === false) {
+    return signedIn.data === false ? (
+      <Button variant="outline" size="sm" onClick={() => requestFork('photos')} data-testid="public-join-sign-in">
+        <UserPlus /> {t('public.join.signIn')}
+      </Button>
+    ) : null
+  }
+  const standing = state.data?.standing
+  if (!standing || standing === 'owner') return null
+  if (standing === 'member') {
+    return (
+      <Button asChild variant="outline" size="sm" data-testid="public-join-member">
+        <Link to={`/albums/${state.data!.albumId}`}>{t('public.join.open')}</Link>
+      </Button>
+    )
+  }
+  if (standing === 'requested') {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="public-join-requested">
+        {t('public.join.requested', { owner })}
+      </p>
+    )
+  }
+  return (
+    <Button size="sm" loading={ask.isPending} onClick={() => ask.mutate()} data-testid="public-join">
+      <UserPlus /> {t('public.join.ask')}
+    </Button>
+  )
+}
+
 export function PublicAlbumPage() {
   const { t } = useTranslation()
   const { token = '' } = useParams()
@@ -238,7 +286,10 @@ export function PublicAlbumPage() {
               <h1 className="min-w-0 truncate font-display text-2xl font-semibold tracking-tight">{album.data.name}</h1>
               <p className="shrink-0 text-sm text-muted-foreground">{t('timeline.count', { count: album.data.photos.length })}</p>
             </div>
-            <p className="mb-4 px-2 text-sm text-muted-foreground">{t('public.note')}</p>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 px-2">
+              <p className="text-sm text-muted-foreground">{t('public.note')}</p>
+              {album.data.allowJoin ? <JoinAlbum token={token} owner={album.data.owner} /> : null}
+            </div>
             <div className="grid grid-cols-3 gap-0.5 sm:grid-cols-4 lg:grid-cols-6">
               {album.data.photos.map((photo, i) => (
                 <Tile key={photo.id} token={token} photo={photo} onOpen={() => setOpen(i)} />
