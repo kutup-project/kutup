@@ -9,6 +9,7 @@
     "./kutupSession": "./src/kutupSession.ts",
     "./kutupPublic": "./src/kutupPublic.ts",
     "./uploads/useUploadActions": "./src/kutup/uploads/useUploadActions.ts",
+    "./thumbnails/officePreview": "./src/kutup/thumbnails/officePreview.tsx",
     "./locales/*": "./src/locales/*"
   },
   "dependencies": {

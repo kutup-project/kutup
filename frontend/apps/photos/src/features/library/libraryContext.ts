@@ -2,6 +2,7 @@ import type { MediaMetadataV1 } from '@kutup/crypto'
 import { createContext, useContext } from 'react'
 import type { useLibrary } from './library'
 import type { Marks } from './marks'
+import type { AlbumMarked } from './visibility'
 
 export type Library = ReturnType<typeof useLibrary> & {
   /**
@@ -10,9 +11,9 @@ export type Library = ReturnType<typeof useLibrary> & {
    * settled, as an album uploading into itself needs.
    */
   upload: (files: File[], onUploaded?: (ids: string[]) => void, details?: ReadonlyMap<File, MediaMetadataV1>) => Promise<void>
-  /** Your favourites, archived and hidden photos. */
+  /** Your favourites, archived and hidden photos, and your marks on albums. */
   marks: Marks
-}
+} & AlbumMarked
 
 export const LibraryContext = createContext<Library | null>(null)
 

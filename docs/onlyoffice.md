@@ -11,7 +11,8 @@ kutup uses a **CryptPad-pinned bundle** of OnlyOffice — not the upstream `@onl
 
 > **Where it runs.** The editor's code runs in a frame on its own hostname,
 > `editor.<domain>` (`KUTUP_EDITOR_URL`), which holds no session and no keys
-> and which only Office may embed. `office.<domain>` is a different thing: the
+> and which only Office may embed (and Drive, hidden and read-only, to draw
+> office previews: `plans/drive-office-previews.md`). `office.<domain>` is a different thing: the
 > signed-in Office app, which lists documents and opens them on its own file
 > page, embedding the editor frame.
 

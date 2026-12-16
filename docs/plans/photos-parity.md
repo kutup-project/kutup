@@ -59,7 +59,7 @@ no table. Both are cheapest before the wipe.
 | Background read of older photos' details | (on upload only) | ✅ `library/catchUp.ts` fills date, place, hash, thumbnails for files uploaded elsewhere |
 | Resumable uploads after a reload | upload progress UI | ✅ Drive's tus uploads, `InterruptedUploads` |
 | Google Takeout import (sidecar JSON dates, places) | `TakeoutOptions.tsx`, `gallery/services/upload/metadata-json.ts` | ✅ `upload/takeout.ts`: the `.json` sidecars chosen with the photos (or in an uploaded folder) are read on the device, matched by Takeout's naming (clipped names, moved "(n)", "-edited", `.supplemental-metadata`), and their time and place win over EXIF, the description becoming the caption, as Ente; the time is filed as `exif` (the camera's, as Google records it); sidecars are not uploaded |
-| Download one, a selection, an album as ZIP | `apps/photos/src/services/save.ts`, `gallery/services/save-core.ts` | 🟡 one or a selection as ZIP; large ZIPs need Chrome or Edge (File System Access); no "download album" button; live photos not split |
+| Download one, a selection, an album as ZIP | `apps/photos/src/services/save.ts`, `gallery/services/save-core.ts` | 🟡 one, a selection or an album (its menu's "Download album", named after it) as ZIP; large ZIPs need Chrome or Edge (File System Access); live photos not split |
 | Export to a folder, continuous | `desktop/src/main/services/fs.ts`, `apps/photos/src/services/export.ts` | 🟡 `kutup download` / `kutup sync` of the upload folder (no album structure, no metadata sidecars) |
 | Watch folders | `desktop/src/main/services/watch.ts` | 🟡 `kutup sync --watch` into the upload folder; the CLI writes no media details (Photos fills them later, `catchUp.ts`) |
 
@@ -73,9 +73,9 @@ no table. Both are cheapest before the wipe.
 | Cover photo | `PickCoverPhotoDialog.tsx`; Proton `toolbar/PhotosMakeCoverButton.tsx` | ✅ "Set as cover" in the selection menu (the owner, one photo), kept in the album's sealed record (`albums/order.ts`); the newest photo until set, or when the cover leaves the album |
 | Album sort (name, created, updated) and photo order in an album | `CollectionsSortOptions.tsx`, `CollectionHeader.tsx` | ✅ photo order: newest, oldest or recently added (no day headings), set by the owner in the album's sealed record and seen by members and links; the album list by last change, name, newest or oldest, the account's choice in its library record |
 | Album list filters (shared, received, links, pinned, archived, hidden) | `Collections/AllAlbums.tsx`; Proton `Tags.tsx` (All, Mine, Shared, Shared with me) | 🟡 Proton's four, with counts (`?show=`; "Shared" from `/drive/shared-by-me`: people, other servers or a link); no pinned, archived or hidden albums (**format**: the library record) |
-| Pin, archive, hide an album | `CollectionHeader.tsx` | ❌ (**format**: the account's library record) |
+| Pin, archive, hide an album | `CollectionHeader.tsx` | ✅ the album menu; your own marks in the library record ([`photos-album-marks.md`](photos-album-marks.md)) |
 | Album layouts (grouped, masonry, trip) | `layout` in `media/collection.ts`, `apps/albums/.../TripLayout/` | ❌ |
-| Album map | `Collections/CollectionMapDialog.tsx` | ❌ (Places covers the whole library) |
+| Album map | `Collections/CollectionMapDialog.tsx` | ✅ "Show on map" in an album's menu opens its photos on Places' map (`/albums/:id/places`), with the way back |
 | Share with people: view, add photos | `Collections/CollectionShare.tsx` (viewer, collaborator, admin) | 🟡 Can view / Can add photos on this server; other servers view only; no admin role (**schema** for an admin role: `drive_collection_shares` has only `can_upload`, `can_delete`) |
 | Album invitations with Join or Decline, unverified-sender warning | Proton `PhotosWithAlbums/AlbumsInvitations.tsx` | 🟡 other servers through an invite link (`AcceptAlbumInviteDialog.tsx`); on this server the album appears at once |
 | Leave a shared album | `CollectionHeader.tsx` | ✅ your photos leave with you |
@@ -83,7 +83,7 @@ no table. Both are cheapest before the wipe.
 | Public album link | `CollectionShare.tsx`, `apps/albums/src/public-album/page/PublicAlbumPage.tsx` | ✅ key in the link, several links, remove; report link; admin block |
 | Link password | `access/components/PasswordUnlockScreen.tsx` | ✅ album link settings and the password page ([`drive-link-password.md`](drive-link-password.md)) |
 | Link expiry | `CollectionShare.tsx` | ✅ album link settings ([`drive-link-password.md`](drive-link-password.md)) |
-| Link: downloads off, device limit | `CollectionShare.tsx` | ❌ (**schema**: no columns) |
+| Link: downloads off, device limit | `CollectionShare.tsx` | 🟡 downloads off for album links (the page hides its download button; viewers still see the photos: docs/plans/photos-link-downloads.md); no device limit (it would need anonymous viewers told apart) |
 | Collect link (anyone uploads, with a name) | `upload/components/UploaderNameInput.tsx` | ❌ (**schema**: no upload permission on a link, anonymous uploads need an owner-quota rule) |
 | Join album from a public link | `access/hooks/use-join-album.ts` | ❌ |
 | Comments and likes | `gallery/components/viewer/CommentsSidebar.tsx`, `LikesSidebar.tsx`, `new/photos/services/comment.ts` | ❌ (**schema**: new tables, or Chat) |
@@ -124,8 +124,8 @@ no table. Both are cheapest before the wipe.
 | Feature | Ente (Proton) | Kutup |
 |---|---|---|
 | Restore, delete forever | `new/photos/services/trash.ts`, `SelectedFileOptions.tsx` | ✅ photos-only view of Drive's trash (`trash/TrashPage.tsx`) |
-| Empty trash | `CollectionHeader.tsx` | 🟡 in Drive's trash (linked); not in Photos |
-| Auto-delete after 30 days, shown per item | `deleteBy` per item | 🟡 the server's trash sweeper (`jobs.rs`, `trash_retention_days` from the environment); not an admin setting, and no "deleted in N days" on items |
+| Empty trash | `CollectionHeader.tsx` | ✅ "Empty trash" on Photos' trash deletes its photos and videos forever (Drive's other files stay in Drive's trash) |
+| Auto-delete after 30 days, shown per item | `deleteBy` per item | ✅ the server's hourly sweep after `drive.trash_retention_days` (an admin site setting, 30 by default; 0 keeps the trash); Photos' trash says so and shows each item's days left (`daysUntilPurge`, the retention from `GET /drive/limits`) |
 
 ## Settings
 

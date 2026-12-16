@@ -36,6 +36,8 @@ import { useThumbnail } from '../timeline/useThumbnail'
 import { downloadPhoto } from '../timeline/downloads'
 import { EditDetailsDialog } from './EditDetailsDialog'
 import { InfoPanel } from './InfoPanel'
+import { SavePlaceDialog } from '../places/SavePlaceDialog'
+import { insidePlace } from '../places/savedPlaces'
 
 /** Originals up to this size open in the viewer; larger ones show their large thumbnail. */
 const MAX_IMAGE_BYTES = 50 * 1024 * 1024
@@ -332,6 +334,10 @@ export function PhotoViewer({ photos, index, onNavigate, onClose }: Props) {
   const favourite = marks.favourites.has(photo.id)
   const archived = marks.archived.has(photo.id)
   const hidden = marks.hidden.has(photo.id)
+  // Its point, and the places you saved that it is in (docs/plans/photos-saved-places.md).
+  const [savingPlace, setSavingPlace] = useState(false)
+  const point = photo.media?.lat !== undefined && photo.media.lon !== undefined ? { lat: photo.media.lat, lon: photo.media.lon } : null
+  const inPlaces = point ? marks.savedPlaces.filter((place) => insidePlace(place, point)).map((place) => place.name) : []
   /** The photo leaves this list: show the next one, or the one before, or close. */
   const leave = useCallback(() => {
     if (next) onNavigate(next)
@@ -622,9 +628,16 @@ export function PhotoViewer({ photos, index, onNavigate, onClose }: Props) {
         ) : null}
       </div>
       {info ? (
-        <InfoPanel photo={photo} onClose={toggleInfo} onEdit={mayWrite(photo.folder, photo.file, session.accountId) ? () => setEditing(true) : undefined} />
+        <InfoPanel
+          photo={photo}
+          onClose={toggleInfo}
+          onEdit={mayWrite(photo.folder, photo.file, session.accountId) ? () => setEditing(true) : undefined}
+          onSavePlace={point ? () => setSavingPlace(true) : undefined}
+          inPlaces={inPlaces}
+        />
       ) : null}
       <EditDetailsDialog photo={photo} open={editing} onClose={() => setEditing(false)} />
+      {point ? <SavePlaceDialog open={savingPlace} onClose={() => setSavingPlace(false)} centre={point} /> : null}
       <AddToAlbumDialog photos={[photo]} open={adding} onClose={() => setAdding(false)} onAdded={() => setAdding(false)} />
       {editingImage ? <ImageEditor photo={photo} source={editingImage} onClose={() => setEditingImage(null)} /> : null}
       <ShortcutsDialog

@@ -342,6 +342,8 @@
     "description": "Bağlantıyı kim, ne zamana kadar açabilir.",
     "expiry": "Son kullanma",
     "expiryHint": "Bu bağlantıyı seçilen günün sonunda kapat",
+    "downloads": "İndirmeye izin ver",
+    "downloadsHint": "Görüntüleyenler gördüklerini yine de kaydedebilir; bunu kapatmak yalnızca indirme düğmelerini gizler.",
     "expiryRequired_one": "Bu sunucudaki bağlantıların süresi en çok {{count}} günde dolar",
     "expiryRequired_other": "Bu sunucudaki bağlantıların süresi en çok {{count}} günde dolar",
     "expiryFuture": "Yarından sonraki bir gün seçin.",

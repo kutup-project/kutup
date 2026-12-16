@@ -560,16 +560,21 @@ Two web servers stand between a browser and the backend, with different jobs.
 
 **Browser cryptography runtimes.** Rust code runs in the browser as WASM
 runtimes, each a separate file under its app's origin and loaded under the
-CSP's `wasm-unsafe-eval` only: `crypto` (every app), `crypto-calendar`
-(Calendar: event keys, sharing, recurrence), `calendar-ics` (`.ics` import
-and export, loaded only when a file is imported or exported), `chat`,
-`pass` and `mail-search`. Each has a gzipped size budget
+CSP's `wasm-unsafe-eval` only: `crypto` (every app, without OpenPGP),
+`crypto-mail` (the same with Mail's OpenPGP: Mail's own runtime, and loaded
+beside `crypto` the first time another app needs OpenPGP, for Account's
+encryption keys or a contact's key), `crypto-calendar` (Calendar: OpenPGP,
+event keys, sharing, recurrence), `calendar-ics` (`.ics` import and export,
+loaded only when a file is imported or exported), `chat`, `pass` and
+`mail-search`. Each has a gzipped size budget
 (`frontend/wasm-budgets.json`) that the web gate enforces. A runtime near
 its budget is split, not given a bigger one: `calendar-ics` was split off
 `crypto-calendar` when import and export took it past its budget, after
 building the crypto crate for size (`opt-level = "s"`) was measured and
 refused because it made 4 MiB block sealing 22–33 % slower
-([`plans/calendar.md`](plans/calendar.md) E2c).
+([`plans/calendar.md`](plans/calendar.md) E2c); OpenPGP (rPGP, about 45 % of
+the code) was split off `crypto` into `crypto-mail`, taking `crypto` from
+1.9 MB to 0.82 MB gzipped ([`plans/crypto-wasm-split.md`](plans/crypto-wasm-split.md)).
 
 ---
 
@@ -716,7 +721,7 @@ Each file has **one address**, whichever app it is opened from (`appFor` in `pac
 - **Pass** opens KeePass vaults (`.kdbx`) at `pass.<domain>/v/:fid`; a vault on another server stays in Drive.
 - **Drive** opens everything else: photos, videos, audio and other files.
 
-Drive's lists, search and New menu link a document straight to Office (`?from=drive`, so its back button returns to the folder); the Office home opens it in place. A file opened in the other app (an older `drive.<domain>/file/…` link, say) is replaced by its address in the right one, keeping `?from=`. The back button goes to the app named in `from` (only `drive` or `office` are honoured), or else to Office's home or the file's Drive folder. Only Office may frame the OnlyOffice sandbox (its `frame-ancestors`, and Office's `frame-src`; `frontend/docker/40-kutup-hosts.sh`).
+Drive's lists, search and New menu link a document straight to Office (`?from=drive`, so its back button returns to the folder); the Office home opens it in place. A file opened in the other app (an older `drive.<domain>/file/…` link, say) is replaced by its address in the right one, keeping `?from=`. The back button goes to the app named in `from` (only `drive` or `office` are honoured), or else to Office's home or the file's Drive folder. Only Office may frame the OnlyOffice sandbox to edit (its `frame-ancestors`, and Office's `frame-src`; `frontend/docker/40-kutup-hosts.sh`); Drive frames it too, hidden and read-only with no session, to draw office files' previews at upload ([`plans/drive-office-previews.md`](plans/drive-office-previews.md)).
 
 Public links follow the same rule. A link to one document is `office.<domain>/s/<token>#key=…`; a folder's link is `drive.<domain>/s/<token>#key=…`, whose documents open at `office.<domain>/s/<token>/<fileId>#key=…` (the key goes along in the fragment, never through a server) with a way back to the folder. Office shows the document as it is now and read-only, without an account (`packages/editors/src/public/`): OnlyOffice in its viewer with no session or live-editing socket, notes rendered with their pictures (`GET /api/v1/drive/public-links/:token/files/:fileId/assets/:assetId`), code read-only, whiteboards in Excalidraw's view mode, PDFs in the browser's viewer. (A one-file link to a file renamed into a document type later still opens at Drive, listing the file with an "Open" action to Office.) Every public page (Drive, Office, Photos) says who shared it (`ownerAccount`) and that nobody checked what is in it: the pages are on the server's own address, so a link must not pass off what someone put in it (a sign-in form, a payment request) as the server's.
 

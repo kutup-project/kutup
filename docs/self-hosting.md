@@ -1412,6 +1412,94 @@ What differs from the nginx edge:
 log privacy above; the static gate checks the written configuration
 (`scripts/test-koru-config.py`).
 
+### Logging every request
+
+For a short test, `docker-compose.reqlog.yml` puts a pass-through proxy
+(`tools/reqlog`) between Koru and the backend and frontend. It writes every
+request with its headers and body as one JSON line to `reqlog/requests.jsonl`
+and changes nothing in what is forwarded: streaming, WebSockets (logged when
+they open) and the client address the backend reads (`X-Real-IP`, the first
+`X-Forwarded-For` hop) pass through as they were.
+
+- **The file holds what users send, in clear: sign-in tokens, cookies,
+  request bodies.** It is as sensitive as a password database. Keep the test
+  short, keep the directory root-only, and delete the file afterwards.
+- Up to `REQLOG_BODY_BYTES` of a body (16 MiB) is kept, the rest counted:
+  each body waits in memory until its request ends. Text bodies are
+  written as text, others as base64.
+- Writing stops when the file reaches `REQLOG_MAX_BYTES` (1 GiB); requests
+  are still forwarded.
+- Not logged: the SFU and the TURN relays (Koru sends them elsewhere), and
+  what passes inside a WebSocket.
+
+```sh
+docker build -t kutup-reqlog:<tag> tools/reqlog      # where the image is built
+mkdir -m 700 reqlog && chown 65532:65532 reqlog
+# .env: KUTUP_REQLOG_IMAGE=kutup-reqlog:<tag>, and docker-compose.reqlog.yml
+# added at the end of COMPOSE_FILE
+docker compose up -d --wait reqlog koru
+tail -f reqlog/requests.jsonl
+```
+
+To stop, take `docker-compose.reqlog.yml` out of `COMPOSE_FILE`, run
+`docker compose up -d --wait --remove-orphans koru`, and delete the file.
+
+By default the logger sees only what Koru forwards to a Kutup app. To log
+**every** request that reaches the edge, including unknown hosts and ones the
+WAF would block:
+
+- `KORU_LOG_ALL=1` adds a catch-all site: any host with no site of its own
+  (the bare IP, scanners, a `Host:` you forge) is forwarded through the
+  logger instead of answered 404, plain HTTP included. It gets no
+  certificate of its own, so HTTPS to it still needs a real name in the TLS
+  SNI.
+- `KORU_MODE=detect` makes the WAF log what it would block but forward it, so
+  those requests reach the logger with their bodies. **This lowers
+  protection: the WAF blocks nothing while it is set.** Put `KORU_MODE` back
+  to `block` when the test ends.
+
+Both are `.env` settings; `docker compose up -d --wait koru reqlog` applies
+them, and clearing them (and the reqlog overlay) restores normal routing and
+blocking.
+
+### Koru's admin interface
+
+Koru's own admin pages (live counters, events and what was blocked, the
+rules and exclusions, client certificates) run beside the proxy on port 9443
+when `KORU_ADMIN` turns them on. They are off by default.
+
+| `KORU_ADMIN` | How you reach it |
+|---|---|
+| `off` | Not at all (the default). |
+| `local` | Over an SSH tunnel: the port is published on the host's loopback only (`127.0.0.1:9443`), behind a self-signed certificate. `ssh -L 8099:127.0.0.1:9443 root@<server>`, then `https://localhost:8099` (accept the certificate once). |
+| `public` | At `https://<KORU_ADMIN_HOST>:9443`, with its own Let's Encrypt certificate (needs `KORU_TLS=acme`; the name must resolve to the server and must not be one of Kutup's own). Only a browser holding a client certificate from Kutup's admin authority gets a TLS connection at all; a password is asked after that. Set `KORU_ADMIN_BIND=0.0.0.0` so the port is published beyond loopback, and open 9443 in any firewall in front. |
+
+The first admin is made on the server; the password is typed twice and is
+at least 12 characters:
+
+```sh
+docker compose … exec koru koru admin user add <name> -c /etc/koru/koru.toml
+```
+
+For `public`, the authority is made in the admin volume
+(`/var/lib/koru-admin/ca`) at the first start. A certificate for one person,
+as a password-protected `.p12` to import into the browser or the operating
+system:
+
+```sh
+docker compose … exec koru koru ca issue /var/lib/koru-admin/ca <name> --generate --out /var/lib/koru-admin/<name>.p12
+docker compose … cp koru:/var/lib/koru-admin/<name>.p12 .    # then remove it from the volume
+```
+
+`--generate` prints the `.p12`'s password once. Certificates are revoked in
+the admin pages ("Client certificates") or with `koru ca revoke`.
+
+Changes made in the admin pages last until Koru restarts: `render.sh`
+writes `koru.toml` again from Kutup's settings at every start. Use the pages
+to watch and to try a rule; keep what should stay in Kutup's settings. The
+admin database (users, sessions, events) and the authority are kept in the
+`koru_admin` volume.
+
 ---
 
 ## Maps

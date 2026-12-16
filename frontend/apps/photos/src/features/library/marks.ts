@@ -5,10 +5,12 @@ import {
   sealPhotosLibrary,
   type AlbumSort,
   type PhotosLibraryMarks,
+  type SavedPlace,
 } from '@kutup/crypto/photosLibrary'
 import { useDriveIdentity, type DriveIdentity } from '@kutup/drive-core/identity'
 import { accountHead } from '@kutup/session/accountHead'
 import { randomRecordId, type ScopeRecords } from '@kutup/session/accountRecords'
+import { mergedPlaces, withoutPlace, withPlace } from '../places/savedPlaces'
 
 // Your own marks on photos (docs/plans/photos.md): favourites, archived and
 // hidden, in one account-private record, the account-records store's
@@ -19,6 +21,8 @@ import { randomRecordId, type ScopeRecords } from '@kutup/session/accountRecords
 // applied on top of it.
 
 export type MarkKind = 'favourites' | 'archived' | 'hidden'
+/** Your marks on albums, in the same record (docs/plans/photos-album-marks.md). */
+export type AlbumMarkKind = 'pinnedAlbums' | 'archivedAlbums' | 'hiddenAlbums'
 
 interface MarksState {
   /** The record's id; null before the first. */
@@ -37,7 +41,8 @@ interface MarksState {
 const EMPTY: PhotosLibraryMarks = { favourites: [], archived: [], hidden: [] }
 export const marksKey = ['photos-marks'] as const
 
-const KINDS: readonly MarkKind[] = ['favourites', 'archived', 'hidden']
+const KINDS: readonly (MarkKind | AlbumMarkKind)[] = ['favourites', 'archived', 'hidden', 'pinnedAlbums', 'archivedAlbums', 'hiddenAlbums']
+const ALBUM_KINDS: readonly AlbumMarkKind[] = ['pinnedAlbums', 'archivedAlbums', 'hiddenAlbums']
 
 function headOf(me: DriveIdentity) {
   return accountHead({ accountId: me.accountId, masterKeys: me.masterKeys, roots: me.roots, envelopeBinding: me.binding })
@@ -60,7 +65,11 @@ async function marksOf(copy: ScopeRecords, me: DriveIdentity): Promise<MarksStat
   const [first, ...rest] = opened
   let marks = first.marks
   for (const other of rest) {
-    for (const kind of KINDS) marks = withMark(marks, kind, other.marks[kind], true)
+    for (const kind of KINDS) {
+      const ids = other.marks[kind]
+      if (ids?.length) marks = withMark(marks, kind, ids, true)
+    }
+    if (other.marks.savedPlaces?.length) marks = { ...marks, savedPlaces: mergedPlaces(marks.savedPlaces, other.marks.savedPlaces) }
   }
   return { id: first.id, revision: first.revision, marks, others: rest.map((r) => r.id) }
 }
@@ -93,9 +102,11 @@ export async function changeMarks(
   if (state) queryClient.setQueryData<MarksState>(cacheKey, state)
 }
 
-/** Add or remove photos from one of the marks. */
-export function withMark(marks: PhotosLibraryMarks, kind: MarkKind, ids: readonly string[], on: boolean): PhotosLibraryMarks {
-  const set = new Set(marks[kind])
+/** Add or remove photos (or albums) from one of the marks. */
+export function withMark(marks: PhotosLibraryMarks, kind: MarkKind | AlbumMarkKind, ids: readonly string[], on: boolean): PhotosLibraryMarks {
+  // An album mark not in the record stays out of it when nothing is added.
+  if (!on && marks[kind] === undefined) return marks
+  const set = new Set(marks[kind] ?? [])
   for (const id of ids) {
     if (on) set.add(id)
     else set.delete(id)
@@ -103,14 +114,49 @@ export function withMark(marks: PhotosLibraryMarks, kind: MarkKind, ids: readonl
   return { ...marks, [kind]: [...set] }
 }
 
+/**
+ * Mark or unmark albums. An album is archived or hidden, not both: one
+ * takes it out of the other, as in Ente. With `known` (the albums this
+ * account has), marks of albums gone since are dropped in the same write.
+ */
+export function withAlbumMark(
+  marks: PhotosLibraryMarks,
+  kind: AlbumMarkKind,
+  ids: readonly string[],
+  on: boolean,
+  known?: ReadonlySet<string>,
+): PhotosLibraryMarks {
+  let next = withMark(marks, kind, ids, on)
+  if (on && kind === 'archivedAlbums') next = withMark(next, 'hiddenAlbums', ids, false)
+  if (on && kind === 'hiddenAlbums') next = withMark(next, 'archivedAlbums', ids, false)
+  if (known) {
+    for (const k of ALBUM_KINDS) {
+      const kept = (next[k] ?? []).filter((id) => known.has(id))
+      if (kept.length !== (next[k] ?? []).length) next = { ...next, [k]: kept }
+    }
+  }
+  return next
+}
+
 export interface Marks {
   favourites: ReadonlySet<string>
   archived: ReadonlySet<string>
   hidden: ReadonlySet<string>
+  pinnedAlbums: ReadonlySet<string>
+  archivedAlbums: ReadonlySet<string>
+  hiddenAlbums: ReadonlySet<string>
   loading: boolean
   error: boolean
   /** Mark or unmark photos; resolves once stored. */
   set: (kind: MarkKind, ids: readonly string[], on: boolean) => Promise<void>
+  /** Mark or unmark albums; `known` drops the marks of albums gone. Resolves once stored. */
+  setAlbum: (kind: AlbumMarkKind, ids: readonly string[], on: boolean, known?: ReadonlySet<string>) => Promise<void>
+  /** Places you named (docs/plans/photos-saved-places.md). */
+  savedPlaces: readonly SavedPlace[]
+  /** Save a place (a new id adds it, a known one replaces it); resolves once stored. */
+  savePlace: (place: SavedPlace) => Promise<void>
+  /** Delete a place; resolves once stored. */
+  removePlace: (id: string) => Promise<void>
   /** How the album list is sorted (docs/plans/photos-tags-album-details.md, slice 4). */
   albumSort: AlbumSort
   setAlbumSort: (sort: AlbumSort) => Promise<void>
@@ -131,6 +177,9 @@ export function useMarks(): Marks {
       favourites: new Set(data?.marks.favourites ?? []),
       archived: new Set(data?.marks.archived ?? []),
       hidden: new Set(data?.marks.hidden ?? []),
+      pinnedAlbums: new Set(data?.marks.pinnedAlbums ?? []),
+      archivedAlbums: new Set(data?.marks.archivedAlbums ?? []),
+      hiddenAlbums: new Set(data?.marks.hiddenAlbums ?? []),
     }),
     [data],
   )
@@ -142,6 +191,28 @@ export function useMarks(): Marks {
     },
     [me, queryClient],
   )
+  const setAlbum = useCallback(
+    (kind: AlbumMarkKind, ids: readonly string[], on: boolean, known?: ReadonlySet<string>) => {
+      if (!me) return Promise.reject(new Error('the library is not ready'))
+      return changeMarks(queryClient, me, (marks) => withAlbumMark(marks, kind, ids, on, known))
+    },
+    [me, queryClient],
+  )
+  const savePlace = useCallback(
+    (place: SavedPlace) => {
+      if (!me) return Promise.reject(new Error('the library is not ready'))
+      return changeMarks(queryClient, me, (marks) => withPlace(marks, place))
+    },
+    [me, queryClient],
+  )
+  const removePlace = useCallback(
+    (id: string) => {
+      if (!me) return Promise.reject(new Error('the library is not ready'))
+      return changeMarks(queryClient, me, (marks) => withoutPlace(marks, id))
+    },
+    [me, queryClient],
+  )
+  const savedPlaces = useMemo(() => data?.marks.savedPlaces ?? [], [data])
   const setAlbumSort = useCallback(
     (albumSort: AlbumSort) => {
       if (!me) return Promise.reject(new Error('the library is not ready'))
@@ -153,7 +224,7 @@ export function useMarks(): Marks {
   const loading = query.isPending
   const error = query.isError
   return useMemo(
-    () => ({ ...sets, loading, error, set, albumSort, setAlbumSort }),
-    [sets, loading, error, set, albumSort, setAlbumSort],
+    () => ({ ...sets, loading, error, set, setAlbum, savedPlaces, savePlace, removePlace, albumSort, setAlbumSort }),
+    [sets, loading, error, set, setAlbum, savedPlaces, savePlace, removePlace, albumSort, setAlbumSort],
   )
 }

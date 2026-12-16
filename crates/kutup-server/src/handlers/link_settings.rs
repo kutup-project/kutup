@@ -1,6 +1,6 @@
 //! A public link's settings, as Proton Drive's link settings dialog
-//! (docs/plans/drive-link-password.md): its password and its expiry, set by
-//! the link's owner; and the password's salt and cost a viewer derives with.
+//! (docs/plans/drive-link-password.md): its password, its expiry and whether
+//! its page offers downloads, set by the link's owner; and the password's salt and cost a viewer derives with.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -308,6 +308,53 @@ pub async fn set_expiry(
     .bind(&token)
     .bind(owner)
     .bind(req.expires_at)
+    .execute(&state.pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::not_found("not found"));
+    }
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// `PUT /api/v1/drive/public-links/{token}/downloads` body.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetLinkDownloadsRequest {
+    /// Whether the link's page offers downloads. Off only hides the page's
+    /// download actions: viewers still see, and so can save, what it shows.
+    allow_download: bool,
+}
+
+/// `PUT /api/v1/drive/public-links/{token}/downloads` — whether a link's page
+/// offers downloads (docs/plans/photos-link-downloads.md, Ente's
+/// `enableDownload`). Nothing refuses content on it.
+#[utoipa::path(
+    put,
+    path = "/api/v1/drive/public-links/{token}/downloads",
+    tag = "drive",
+    security(("BearerAuth" = [])),
+    params(("token" = String, Path, description = "The link's token")),
+    request_body = SetLinkDownloadsRequest,
+    responses(
+        (status = 204, description = "Changed"),
+        (status = 404, description = "No such link of this account"),
+    )
+)]
+pub async fn set_downloads(
+    State(state): State<AppState>,
+    user: AuthAccount,
+    Path(token): Path<String>,
+    Json(req): Json<SetLinkDownloadsRequest>,
+) -> AppResult<Response> {
+    let owner =
+        Uuid::parse_str(&user.account_id).map_err(|_| AppError::internal("invalid user id"))?;
+    let updated = sqlx::query(
+        "UPDATE drive_public_shares SET allow_download = $3
+          WHERE token = $1 AND owner_account_id = $2 AND owner_removed_at IS NULL",
+    )
+    .bind(&token)
+    .bind(owner)
+    .bind(req.allow_download)
     .execute(&state.pool)
     .await?;
     if updated.rows_affected() == 0 {

@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { useRequiredSession } from '@kutup/session/store'
+import { useAlbumMarkedPhotos } from '../albums/albums'
 import { useUploadPhotos } from '../upload/useUploadPhotos'
 import { useLibraryCatchUp } from './catchUp'
 import { useLibrary } from './library'
@@ -12,7 +13,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const library = useLibrary()
   const upload = useUploadPhotos(library.photos, library.preferences)
   const marks = useMarks()
+  const { inArchivedAlbums, inHiddenAlbums } = useAlbumMarkedPhotos(marks.archivedAlbums, marks.hiddenAlbums, library.index, library.photos)
   useLibraryCatchUp(library.photos, session.accountId, !library.loading)
-  const value = useMemo(() => ({ ...library, upload, marks }), [library, upload, marks])
+  const value = useMemo(
+    () => ({ ...library, upload, marks, inArchivedAlbums, inHiddenAlbums }),
+    [library, upload, marks, inArchivedAlbums, inHiddenAlbums],
+  )
   return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>
 }

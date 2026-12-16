@@ -174,12 +174,18 @@
   "archive": {
     "title": "Arşiv",
     "emptyTitle": "Arşivlenen bir şey yok",
-    "emptyDescription": "Arşivlenen fotoğraflar kitaplığınızda ve Depo'da kalır; zaman çizelgesinde ve Yerler'de görünmez."
+    "emptyDescription": "Arşivlenen fotoğraflar kitaplığınızda ve Depo'da kalır; zaman çizelgesinde ve Yerler'de görünmez.",
+    "albums": "Arşivlenen albümler",
+    "noPhotosTitle": "Arşivlenen fotoğraf yok",
+    "noPhotos": "Tek tek arşivlediğiniz fotoğraflar burada görünür."
   },
   "hidden": {
     "title": "Gizli",
     "emptyTitle": "Gizlenen bir şey yok",
-    "emptyDescription": "Gizlenen fotoğraflar yalnızca burada görünür: zaman çizelgesinde, Favoriler'de, Arşiv'de ya da Yerler'de görünmez. Depo'da kalırlar."
+    "emptyDescription": "Gizlenen fotoğraflar yalnızca burada görünür: zaman çizelgesinde, Favoriler'de, Arşiv'de ya da Yerler'de görünmez. Depo'da kalırlar.",
+    "albums": "Gizli albümler",
+    "noPhotosTitle": "Gizli fotoğraf yok",
+    "noPhotos": "Tek tek gizlediğiniz fotoğraflar burada görünür."
   },
   "edit": {
     "title": "Ayrıntıları düzenle",
@@ -218,9 +224,21 @@
     "loading": "Çöp açılıyor…",
     "title": "Çöp",
     "description": "Klasörlerinizin çöpüne taşınan fotoğraf ve videolar. Çöp Depo'nunkidir: geri yüklemek onları bulundukları yere koyar.",
+    "retention_one": "Buraya taşındıktan {{count}} gün sonra kalıcı olarak silinirler.",
+    "retention_other": "Buraya taşındıktan {{count}} gün sonra kalıcı olarak silinirler.",
+    "daysLeft_one": "{{count}} gün içinde kalıcı olarak silinecek",
+    "daysLeft_other": "{{count}} gün içinde kalıcı olarak silinecek",
+    "goingNow": "bir saat içinde kalıcı olarak silinecek",
+    "daysLeftShort_one": "{{count}} gün",
+    "daysLeftShort_other": "{{count}} gün",
+    "goingNowShort": "Bugün",
     "failed": "Çöp yüklenemedi",
     "restore": "Geri yükle",
     "deleteForever": "Kalıcı olarak sil",
+    "empty": "Çöpü boşalt",
+    "emptyConfirmTitle": "Çöp boşaltılsın mı?",
+    "emptyConfirmDescription_one": "Buradaki fotoğraf ya da video, sürümleri ve küçük resimleriyle kalıcı olarak silinir. Depo'nun çöpündeki diğer dosyalar orada kalır.",
+    "emptyConfirmDescription_other": "Buradaki {{count}} fotoğraf ve video, sürümleri ve küçük resimleriyle kalıcı olarak silinir. Depo'nun çöpündeki diğer dosyalar orada kalır.",
     "emptyTitle": "Çöpte fotoğraf yok",
     "emptyDescription": "Çöpteki diğer dosyalar ve bütün klasörler Depo'dadır.",
     "openDrive": "Depo'nun çöpünü aç",
@@ -296,6 +314,8 @@
     "deleteTitle": "{{name}} silinsin mi?",
     "deleteDescription": "Albüm gider. Fotoğrafları kitaplığınızda ve Depo'da kalır.",
     "share": "Albümü paylaş",
+    "download": "Albümü indir",
+    "map": "Haritada göster",
     "leave": "Albümden ayrıl",
     "leaveTitle": "{{name}} albümünden ayrılınsın mı?",
     "leaveDescription": "Artık görmezsiniz. Koyduğunuz fotoğraflar sizinle birlikte çıkar.",
@@ -324,7 +344,24 @@
     "retry": "Yeniden dene",
     "upload": "Yükle",
     "uploadedInto_one": "{{count}} fotoğraf {{name}} albümüne eklendi.",
-    "uploadedInto_other": "{{count}} fotoğraf {{name}} albümüne eklendi."
+    "uploadedInto_other": "{{count}} fotoğraf {{name}} albümüne eklendi.",
+    "allMarkedTitle": "Burada albüm yok",
+    "allMarked": "Arşivlediğiniz albümler Arşiv'de, gizledikleriniz Gizli'de.",
+    "pinned": "Sabitlendi",
+    "marks": {
+      "pin": "Sabitle",
+      "unpin": "Sabitlemeyi kaldır",
+      "archive": "Arşivle",
+      "unarchive": "Arşivden çıkar",
+      "hide": "Gizle",
+      "unhide": "Gizlemeyi kaldır",
+      "pinnedDone": "{{name}} Albümler'in en üstüne sabitlendi.",
+      "unpinned": "{{name}} artık sabitli değil.",
+      "archived": "{{name}} arşivlendi: fotoğrafları zaman çizelgesinde ve Yerler'de görünmez.",
+      "unarchived": "{{name}} yeniden Albümler'de.",
+      "hidden": "{{name}} gizlendi: Gizli'de bulabilirsiniz.",
+      "unhidden": "{{name}} yeniden Albümler'de."
+    }
   },
   "share": {
     "title": "{{name}} albümünü paylaş",
@@ -377,12 +414,37 @@
       "newerLink": "Bu bağlantı daha yeni bir Kutup gerektiriyor. Bu sunucunun çalıştırdığından daha yeni bir Kutup sürümüyle oluşturulmuş."
     }
   },
+  "savedPlaces": {
+    "title": "Kayıtlı yerler",
+    "newTitle": "Bu yeri kaydet",
+    "editTitle": "Yeri düzenle",
+    "private": "Kayıtlı yerlerinizi yalnızca siz görürsünüz: adları ve konumları şifreli kalır.",
+    "name": "Ad",
+    "radius": "Şu uzaklıktaki fotoğraflar",
+    "km_one": "{{count}} km",
+    "km_other": "{{count}} km",
+    "saveThis": "Bu yeri kaydet",
+    "saveHere": "Burayı yer olarak kaydet",
+    "saved": "{{name}} kaydedildi.",
+    "deleted": "{{name}} silindi.",
+    "failed": "Yer kaydedilemedi. Yeniden deneyin.",
+    "inPlaces": "{{names}} içinde",
+    "within_one": "{{count}} km içindeki fotoğraflar",
+    "within_other": "{{count}} km içindeki fotoğraflar",
+    "edit": "Düzenle",
+    "delete": "Sil",
+    "deleteTitle": "{{name}} silinsin mi?",
+    "deleteDescription": "Yer kayıtlı yerlerinizden kalkar. Fotoğraflar oldukları yerde kalır.",
+    "notFoundTitle": "Yer bulunamadı",
+    "notFound": "Başka bir cihazda silinmiş olabilir."
+  },
   "search": {
     "label": "Fotoğraflarda ara",
     "placeholder": "Ad, açıklama, kamera, tarih, albüm ile ara",
     "clear": "Aramayı temizle",
     "title": "“{{query}}”",
     "albums": "Bulunan albümler",
+    "places": "Bulunan yerler",
     "noneTitle": "Bir şey bulunamadı",
     "noneDescription": "Adında, açıklamasında, kamerasında ya da tarihinde bu sözcükler olan fotoğraf yok."
   },

@@ -25,6 +25,14 @@ pub const RECORD_ID_LEN: usize = 32;
 /// Enough for 100,000 marked photos.
 pub const MAX_PHOTOS_LIBRARY_PLAINTEXT_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_MARKED_PHOTOS: usize = 100_000;
+/// Pinned, archived and hidden albums together.
+pub const MAX_MARKED_ALBUMS: usize = 10_000;
+/// Saved places (docs/plans/photos-saved-places.md).
+pub const MAX_SAVED_PLACES: usize = 1_000;
+/// A saved place's name, in characters, after trimming.
+pub const MAX_PLACE_NAME_CHARS: usize = 100;
+/// A saved place's radii, in kilometres: Ente's location tags' values.
+pub const PLACE_RADII_KM: [u32; 9] = [1, 2, 10, 20, 40, 80, 200, 400, 1200];
 
 fn check_plaintext(plaintext: &[u8]) -> Result<()> {
     if plaintext.is_empty() || plaintext.len() > MAX_PHOTOS_LIBRARY_PLAINTEXT_BYTES {
@@ -105,8 +113,65 @@ pub enum AlbumSort {
     Oldest,
 }
 
+/// A place you named (docs/plans/photos-saved-places.md): photos taken
+/// within `radius_km` of its centre are in it. `lat` and `lon` are degrees
+/// with at most six decimals; the id stays the same through renames and
+/// moves.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedPlace {
+    pub id: String,
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    #[serde(rename = "radiusKm")]
+    pub radius_km: u32,
+    #[serde(flatten, default, skip_serializing_if = "Extra::is_empty")]
+    pub extra: Extra,
+}
+
+/// Degrees to six decimals (about 10 cm): the stored precision.
+fn six_decimals(degrees: f64) -> f64 {
+    (degrees * 1e6).round() / 1e6
+}
+
+impl SavedPlace {
+    fn canonicalize(&mut self) {
+        self.name = self.name.trim().to_string();
+        self.lat = six_decimals(self.lat);
+        self.lon = six_decimals(self.lon);
+    }
+
+    fn validate(&self) -> Result<()> {
+        let invalid = |why: &str| {
+            Err(CryptoError::InvalidInput(format!(
+                "Photos library place: {why}"
+            )))
+        };
+        parse_canonical_uuid(&self.id, "Photos library place")?;
+        let chars = self.name.chars().count();
+        if chars == 0 || chars > MAX_PLACE_NAME_CHARS || self.name.trim() != self.name {
+            return invalid("the name must be 1 to 100 characters, trimmed");
+        }
+        if self.name.chars().any(char::is_control) {
+            return invalid("the name holds a control character");
+        }
+        let in_range = |value: f64, limit: f64| {
+            value.is_finite() && (-limit..=limit).contains(&value) && six_decimals(value) == value
+        };
+        if !in_range(self.lat, 90.0) || !in_range(self.lon, 180.0) {
+            return invalid("the centre is not a point on Earth to six decimals");
+        }
+        if !PLACE_RADII_KM.contains(&self.radius_km) {
+            return invalid("the radius is not one of the offered radii");
+        }
+        format::check_extra("Photos library place", &self.extra)
+    }
+}
+
 /// What the record holds: `v` first (docs/plans/format-evolution.md), then
-/// file ids, each set sorted and without repeats, then the album list's sort
+/// file ids, each set sorted and without repeats, then album ids
+/// (docs/plans/photos-album-marks.md) the same way when any is marked, then
+/// saved places sorted by id when there are any, then the album list's sort
 /// when one was chosen, then any fields a newer writer added, kept and
 /// written back.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -117,6 +182,30 @@ pub struct PhotosLibraryV1 {
     pub favourites: Vec<String>,
     pub archived: Vec<String>,
     pub hidden: Vec<String>,
+    /// Albums (Drive collection ids) first in the album list.
+    #[serde(
+        rename = "pinnedAlbums",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub pinned_albums: Vec<String>,
+    /// Albums out of the album list, their photos out of the timeline.
+    #[serde(
+        rename = "archivedAlbums",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub archived_albums: Vec<String>,
+    /// Albums, and their photos, shown only in Hidden.
+    #[serde(
+        rename = "hiddenAlbums",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub hidden_albums: Vec<String>,
+    /// Places you named, by id (docs/plans/photos-saved-places.md).
+    #[serde(rename = "savedPlaces", default, skip_serializing_if = "Vec::is_empty")]
+    pub saved_places: Vec<SavedPlace>,
     #[serde(rename = "albumSort", default, skip_serializing_if = "Option::is_none")]
     pub album_sort: Option<AlbumSort>,
     #[serde(flatten, default, skip_serializing_if = "Extra::is_empty")]
@@ -131,6 +220,10 @@ impl Default for PhotosLibraryV1 {
             favourites: Vec::new(),
             archived: Vec::new(),
             hidden: Vec::new(),
+            pinned_albums: Vec::new(),
+            archived_albums: Vec::new(),
+            hidden_albums: Vec::new(),
+            saved_places: Vec::new(),
             album_sort: None,
             extra: Extra::new(),
         }
@@ -147,9 +240,36 @@ impl PhotosLibraryV1 {
                 "Photos library marks too many photos".into(),
             ));
         }
-        for set in [&self.favourites, &self.archived, &self.hidden] {
+        let albums =
+            self.pinned_albums.len() + self.archived_albums.len() + self.hidden_albums.len();
+        if albums > MAX_MARKED_ALBUMS {
+            return Err(CryptoError::InvalidInput(
+                "Photos library marks too many albums".into(),
+            ));
+        }
+        if self.saved_places.len() > MAX_SAVED_PLACES {
+            return Err(CryptoError::InvalidInput(
+                "Photos library has too many places".into(),
+            ));
+        }
+        for (i, place) in self.saved_places.iter().enumerate() {
+            place.validate()?;
+            if i > 0 && self.saved_places[i - 1].id >= place.id {
+                return Err(CryptoError::InvalidInput(
+                    "Photos library places must be sorted by id without repeats".into(),
+                ));
+            }
+        }
+        for (set, what) in [
+            (&self.favourites, "Photos library file"),
+            (&self.archived, "Photos library file"),
+            (&self.hidden, "Photos library file"),
+            (&self.pinned_albums, "Photos library album"),
+            (&self.archived_albums, "Photos library album"),
+            (&self.hidden_albums, "Photos library album"),
+        ] {
             for (i, id) in set.iter().enumerate() {
-                parse_canonical_uuid(id, "Photos library file")?;
+                parse_canonical_uuid(id, what)?;
                 if i > 0 && set[i - 1] >= *id {
                     return Err(CryptoError::InvalidInput(
                         "Photos library sets must be sorted without repeats".into(),
@@ -162,10 +282,26 @@ impl PhotosLibraryV1 {
 
     /// Sorted, deduplicated, checked: the canonical form of any input.
     pub fn canonicalize(mut self) -> Result<Self> {
-        for set in [&mut self.favourites, &mut self.archived, &mut self.hidden] {
+        for set in [
+            &mut self.favourites,
+            &mut self.archived,
+            &mut self.hidden,
+            &mut self.pinned_albums,
+            &mut self.archived_albums,
+            &mut self.hidden_albums,
+        ] {
             set.sort();
             set.dedup();
         }
+        for place in &mut self.saved_places {
+            place.canonicalize();
+        }
+        // One place per id: the last given wins (an edit replaces it).
+        let mut places = std::collections::BTreeMap::new();
+        for place in std::mem::take(&mut self.saved_places) {
+            places.insert(place.id.clone(), place);
+        }
+        self.saved_places = places.into_values().collect();
         self.validate()?;
         Ok(self)
     }
@@ -289,6 +425,86 @@ mod tests {
             br#"{"v":1,"favourites":[],"archived":[],"hidden":[],"albumSort":"size"}"#
         )
         .is_err());
+        // Album marks: sorted, deduplicated, written only when there are any,
+        // before the sort; an album id must be a uuid.
+        let marked = PhotosLibraryV1 {
+            pinned_albums: vec![B.into(), A.into()],
+            hidden_albums: vec![A.into(), A.into()],
+            album_sort: Some(AlbumSort::Name),
+            ..Default::default()
+        }
+        .canonicalize()
+        .unwrap();
+        let encoded = encode_library(&marked).unwrap();
+        assert_eq!(
+            std::str::from_utf8(&encoded).unwrap(),
+            format!(
+                r#"{{"v":1,"favourites":[],"archived":[],"hidden":[],"pinnedAlbums":["{A}","{B}"],"hiddenAlbums":["{A}"],"albumSort":"name"}}"#
+            )
+        );
+        assert_eq!(decode_library(&encoded).unwrap(), marked);
+        assert!(decode_library(
+            br#"{"v":1,"favourites":[],"archived":[],"hidden":[],"archivedAlbums":["x"]}"#
+        )
+        .is_err());
+        assert!(decode_library(
+            format!(r#"{{"v":1,"favourites":[],"archived":[],"hidden":[],"pinnedAlbums":["{B}","{A}"]}}"#)
+                .as_bytes()
+        )
+        .is_err());
+        // Saved places: by id, trimmed, six decimals, after the album marks.
+        let place = |id: &str, name: &str, lat: f64, lon: f64, radius_km: u32| SavedPlace {
+            id: id.into(),
+            name: name.into(),
+            lat,
+            lon,
+            radius_km,
+            extra: Extra::new(),
+        };
+        let placed = PhotosLibraryV1 {
+            hidden_albums: vec![A.into()],
+            saved_places: vec![
+                place(B, " Home ", 41.015_137_77, 28.979_530_1, 2),
+                place(A, "Old name", 1.0, 2.0, 40),
+                place(A, "Coast", -33.856_784, 151.215_297, 40),
+            ],
+            ..Default::default()
+        }
+        .canonicalize()
+        .unwrap();
+        let encoded = encode_library(&placed).unwrap();
+        assert_eq!(
+            std::str::from_utf8(&encoded).unwrap(),
+            format!(
+                r#"{{"v":1,"favourites":[],"archived":[],"hidden":[],"hiddenAlbums":["{A}"],"savedPlaces":[{{"id":"{A}","name":"Coast","lat":-33.856784,"lon":151.215297,"radiusKm":40}},{{"id":"{B}","name":"Home","lat":41.015138,"lon":28.97953,"radiusKm":2}}]}}"#
+            )
+        );
+        assert_eq!(decode_library(&encoded).unwrap(), placed);
+        for bad in [
+            place(A, "", 0.0, 0.0, 2),
+            place(A, &"x".repeat(101), 0.0, 0.0, 2),
+            place(A, "tab\there", 0.0, 0.0, 2),
+            place(A, "Pole", 90.5, 0.0, 2),
+            place(A, "Line", 0.0, -180.1, 2),
+            place(A, "Nan", f64::NAN, 0.0, 2),
+            place(A, "Radius", 0.0, 0.0, 3),
+            place("not-a-uuid", "Id", 0.0, 0.0, 2),
+        ] {
+            let library = PhotosLibraryV1 {
+                saved_places: vec![bad.clone()],
+                ..Default::default()
+            };
+            assert!(library.canonicalize().is_err(), "{bad:?}");
+        }
+        // A place a newer writer extended keeps its new field.
+        let newer = format!(
+            r#"{{"v":1,"favourites":[],"archived":[],"hidden":[],"savedPlaces":[{{"id":"{A}","name":"Home","lat":1.5,"lon":2.5,"radiusKm":10,"colour":"red"}}]}}"#
+        );
+        let kept = decode_library(newer.as_bytes()).unwrap();
+        assert_eq!(
+            encode_library(&kept.canonicalize().unwrap()).unwrap(),
+            newer.as_bytes()
+        );
         for newer in [
             &br#"{"v":2,"favourites":[],"archived":[],"hidden":[]}"#[..],
             br#"{"v":3,"min":2,"marks":{}}"#,

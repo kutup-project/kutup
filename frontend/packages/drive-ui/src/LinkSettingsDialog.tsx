@@ -40,10 +40,13 @@ function endOfDay(value: string): Date | null {
 export function LinkSettingsDialog({
   link,
   target,
+  downloads = false,
   onClose,
 }: {
   link: LinkSettingsLink | null
   target: LinkTarget | null
+  /** Offer the "downloads" switch (album links: docs/plans/photos-link-downloads.md). */
+  downloads?: boolean
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -60,12 +63,15 @@ export function LinkSettingsDialog({
   // The owner's copy did not open: the password can't be shown or changed.
   const [unreadable, setUnreadable] = useState(false)
   const [discarding, setDiscarding] = useState(false)
+  const initialDownloads = link?.allowDownload ?? true
+  const [downloadsOn, setDownloadsOn] = useState(true)
 
   const linkId = link?.id
   useEffect(() => {
     if (!link || !identity.data) return
     setExpiryOn(Boolean(link.expiresAt))
     setExpiry(link.expiresAt ? dateValue(new Date(link.expiresAt)) : '')
+    setDownloadsOn(link.allowDownload ?? true)
     setCurrent(null)
     setUnreadable(false)
     setDiscarding(false)
@@ -107,7 +113,8 @@ export function LinkSettingsDialog({
   const newExpiry = expiryShown && expiry ? expiry : ''
   const passwordChanged = current !== null && !unreadable && newPassword !== current
   const expiryChanged = newExpiry !== initialExpiry
-  const dirty = passwordChanged || expiryChanged
+  const downloadsChanged = downloads && downloadsOn !== initialDownloads
+  const dirty = passwordChanged || expiryChanged || downloadsChanged
   const tooLong = [...password].length > maxChars
   const expiryInvalid = expiryShown && (expiry === '' ? expiryRequired : expiry < min || (max !== undefined && expiry > max))
   const invalid = tooLong || expiryInvalid || passwordMissing
@@ -129,6 +136,7 @@ export function LinkSettingsDialog({
         target,
         password: passwordChanged ? newPassword : undefined,
         expiresAt: expiryChanged ? (newExpiry ? endOfDay(newExpiry) : null) : undefined,
+        allowDownload: downloadsChanged ? downloadsOn : undefined,
       },
       {
         onSuccess: () => {
@@ -189,6 +197,24 @@ export function LinkSettingsDialog({
               </p>
             ) : null}
           </section>
+
+          {downloads ? (
+            <section className="space-y-2">
+              <div className="flex items-start gap-3">
+                <Checkbox
+                  id="link-downloads-on"
+                  checked={downloadsOn}
+                  disabled={save.isPending}
+                  onCheckedChange={(value) => setDownloadsOn(value === true)}
+                  data-testid="link-downloads-toggle"
+                />
+                <div className="space-y-0.5">
+                  <Label htmlFor="link-downloads-on">{t('linkSettings.downloads')}</Label>
+                  <p className="text-xs text-muted-foreground">{t('linkSettings.downloadsHint')}</p>
+                </div>
+              </div>
+            </section>
+          ) : null}
 
           <section className="space-y-2">
             <div className="flex items-start gap-3">

@@ -3682,9 +3682,15 @@ account: its own where administrators set them, else the site's.
   "streamResponseMaxBytes": 5242880,
   "streamBlobFallbackMaxBytes": 1073741824,
   "publicLinkMaxExpiryDays": 0,
-  "publicLinkPasswordMaxChars": 50
+  "publicLinkPasswordMaxChars": 50,
+  "trashRetentionDays": 30
 }
 ```
+
+`trashRetentionDays` (the site setting `drive.trash_retention_days`) is how
+long an item stays in the trash before the hourly sweep deletes it for good;
+0 keeps the trash until its owner empties it. Clients show each item's days
+left from it and the item's `deletedAt`.
 
 ### POST /api/v1/drive/files
 
@@ -4426,6 +4432,17 @@ are refused with `409` for an older one.
 Sets (`{"expiresAt": "<RFC 3339>"}`) or clears (`{"expiresAt": null}`) when a
 link stops opening (the link's owner). `204`; `400 expiryInPast`,
 `expiryTooFar`, or `expiryRequired` (clearing it under a cap).
+
+### PUT /api/v1/drive/public-links/:token/downloads
+
+Whether the link's page offers downloads: `{"allowDownload": false}` hides
+them, `true` (the default for every link) offers them again (the link's
+owner; `204`, `404` for anyone else). Set from album links' settings in Photos
+(docs/plans/photos-link-downloads.md, Ente's `enableDownload`). It only hides
+the page's download actions: no route refuses content on it, since viewing
+needs the content. `GET …/:token` and the owner's
+`GET /api/v1/drive/collections/:id/access` (`publicLinks[]`) return
+`allowDownload`.
 
 ---
 

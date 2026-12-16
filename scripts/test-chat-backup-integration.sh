@@ -1,49 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-project="${KUTUP_BACKUP_PROJECT:-kutup-chat-backup-test}"
-port="${KUTUP_BACKUP_TEST_PORT:-39083}"
-db_port="${KUTUP_BACKUP_DB_PORT:-39084}"
-s3_port="${KUTUP_BACKUP_S3_PORT:-39085}"
-test_admin_username="backupadmin"
-test_admin_password="BackupIntegrationAdmin123!"
-# username:password (the password may hold colons).
-export ADMIN_ACCOUNT="$test_admin_username:$test_admin_password"
-# The live tests sign in many times a minute. This stack runs as production
-# (RATE_LIMITS_RELAXED is for APP_ENV=test only), so the limits it meets are raised
-# one by one.
-export RATE_LIMIT_LOGIN_PER_MIN=1000
-export RATE_LIMIT_PREFLIGHT_PER_MIN=1000
-export RATE_LIMIT_REGISTER_PER_HOUR=1000
-# Recovery grants and preflights, from several tests in an hour.
-export RATE_LIMIT_RECOVERY_PER_HOUR=500
-# The live tests register their own accounts.
-export REGISTRATION_MODE=on
-# The device tests register more than 20 devices on one account in a minute.
-export RATE_LIMIT_DEVICE_REGISTRATIONS_PER_MIN=1000
-# The admin API (120 a minute per address by default): the live tests set
-# limits, entitlements and settings from one address, and with sign-ins fast
-# (dryoc optimized in test builds) they make more than 120 such calls a minute.
-export RATE_LIMIT_ADMIN_PER_MIN=1000
-# Held names freed within seconds of their date, for the renames test.
-export NAME_SWEEP_SECONDS=2
-export POSTGRES_DB="kutup_backup_test"
-export POSTGRES_USER="kutup_backup_test"
-export POSTGRES_PASSWORD="BackupIntegrationDatabase123!"
-export JWT_SECRET="backup-integration-jwt-secret-at-least-32-bytes"
-export OPAQUE_SETUP_KEYS="1:0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dE="
-# A production server must know where its web apps live; this test only
-# talks to the API, so any domain will do.
-export KUTUP_BASE_DOMAIN="${KUTUP_BASE_DOMAIN:-backup.test}"
-
-compose() {
-  docker compose \
-    --project-name "$project" \
-    --file "$root_dir/docker-compose.yml" \
-    --file "$root_dir/tests/chat-backup/compose.yml" \
-    "$@"
-}
+# The stack, its settings and `compose`: shared with scripts/test-live.sh.
+# shellcheck source=scripts/lib/live-stack.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/live-stack.sh"
 
 cleanup() {
   local status=$?
@@ -58,20 +18,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-compose down --volumes --remove-orphans
-compose up --detach --build --wait \
-  postgres seaweedfs-master seaweedfs-volume seaweedfs-filer seaweedfs-s3 seaweedfs-init backend
-
-curl --fail --silent --show-error --retry 30 --retry-delay 1 \
-  --retry-connrefused --retry-all-errors \
-  "http://127.0.0.1:$port/api/health" >/dev/null
-# Deleted blobs normally wait two days before they leave the store
-# (docs/self-hosting.md, "Backups"); the purge checks below need them gone
-# within seconds.
-compose exec -T postgres psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
-  --quiet -v ON_ERROR_STOP=1 --command "INSERT INTO site_settings (key, value) VALUES
-    ('server.storage.deleted_blob_retention_seconds', '0'), ('server.storage.deleted_blob_sweep_seconds', '1')
-    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value" >/dev/null
+live_stack_up fresh
 
 KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
   KUTUP_LIVE_ADMIN="$test_admin_username:$test_admin_password" \
@@ -376,6 +323,29 @@ done
 for check in verify-cli verify-pass-sync verify-pass-ssh verify-mk-rotation; do
   KUTUP_SERVER="http://127.0.0.1:$port" "$root_dir/scripts/$check.sh"
 done
+
+# Live tests no gate ran before 2026-12-08: Drive blocks, commits, integrity,
+# listing, file shares, link passwords and expiry, share revocation, identity,
+# contacts, calendar invitations and security keys. After the purge checks
+# above, which expect no account's bytes left.
+for test in drive_blocks_live drive_commit_live drive_integrity_live drive_listing_live \
+  file_shares_live link_password_live share_revocation_live identity_live \
+  contacts_live calendar_invitations_live security_keys_live; do
+  # The Drive origin this server's links live on (a reported link must name it).
+  KUTUP_DRIVE_URL="https://drive.$KUTUP_BASE_DOMAIN" \
+    KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
+    KUTUP_LIVE_ADMIN="$test_admin_username:$test_admin_password" \
+    KUTUP_LIVE_DATABASE_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@127.0.0.1:$db_port/$POSTGRES_DB" \
+    cargo test -p kutup-server --test "$test" -- --nocapture --test-threads 1
+done
+# Every migration from nothing builds the v1 schema (fresh_pre_v1_migrations_live):
+# its own empty database beside the gate's, dropped after.
+compose exec -T postgres psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  -v ON_ERROR_STOP=1 -c 'DROP DATABASE IF EXISTS kutup_fresh_migrations' -c 'CREATE DATABASE kutup_fresh_migrations' >/dev/null
+KUTUP_TEST_DB="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@127.0.0.1:$db_port/kutup_fresh_migrations" \
+  cargo test -p kutup-server --test fresh_pre_v1_migrations_live -- --nocapture
+compose exec -T postgres psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  -v ON_ERROR_STOP=1 -c 'DROP DATABASE kutup_fresh_migrations' >/dev/null
 
 # A reset server (docs/plans/api-surface.md §5): another instance id makes
 # the CLI drop what its profile keeps for the server and ask for a new

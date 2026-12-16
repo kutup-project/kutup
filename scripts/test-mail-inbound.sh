@@ -58,12 +58,17 @@ export KUTUP_MAIL_DNS_DIR
 MAIL_STALWART_DOMAINS_TOKEN="$(openssl rand -hex 32)"
 export MAIL_STALWART_DOMAINS_TOKEN
 
+# shellcheck source=scripts/lib/images.sh
+. "$root_dir/scripts/lib/images.sh"
+mapfile -t image_files < <(kutup_image_files "$root_dir" mail)
+
 compose() {
   docker compose \
     --project-name "$project" \
     --file "$root_dir/docker-compose.yml" \
     --file "$root_dir/docker-compose.mail.yml" \
     --file "$root_dir/tests/mail/compose.yml" \
+    "${image_files[@]}" \
     "$@"
 }
 
@@ -97,7 +102,12 @@ gpg_batch --export "$dave" >"$wkd_dir/$wkd_hash"
 chmod -R a+rX "$KUTUP_MAIL_KEYS_DIR"
 
 compose down --volumes --remove-orphans
-compose build backend stalwart-setup
+# Prebuilt images are pulled; otherwise built from this tree.
+if kutup_prebuilt; then
+  compose pull backend stalwart-setup
+else
+  compose build backend stalwart-setup
+fi
 # Stalwart's setup mounts ./nginx/certs; made here, as the user, so Docker
 # doesn't create it as root (the browser gates write their certificates
 # there next).

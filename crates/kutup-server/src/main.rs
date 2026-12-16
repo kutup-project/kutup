@@ -2176,6 +2176,10 @@ fn build_router(state: AppState) -> Router {
             put(handlers::link_settings::set_expiry),
         )
         .route(
+            "/api/v1/drive/public-links/:token/downloads",
+            put(handlers::link_settings::set_downloads),
+        )
+        .route(
             "/api/v1/drive/public-links/:token/files",
             get(shares::list_public_share_files).route_layer(from_fn(middleware::no_store)),
         )

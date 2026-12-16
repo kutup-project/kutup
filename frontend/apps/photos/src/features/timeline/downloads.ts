@@ -3,12 +3,14 @@ import { driveStreamLimits } from '@kutup/files/stream/limits'
 import { contentPath, fileLocation, folderLocation } from '@kutup/drive-core/model'
 import { fetchDecryptedChunks } from '@kutup/files/download/fetchDecrypt'
 import { openDownloadSink } from '@kutup/files/download/streamDownload'
-import { downloadAsZip, type ZipFile } from '@kutup/files/zipDownload'
+import { downloadAsZip, FsaRequiredError, type ZipFile } from '@kutup/files/zipDownload'
 import { resolveApiBase } from '@kutup/session/apiBase'
 import { freshAccessToken } from '@kutup/session/client'
-import type { Photo } from '../library/library'
+import type { TFunction } from 'i18next'
+import { toast } from 'sonner'
+import { filesOf, type Photo } from '../library/library'
 
-export { FsaRequiredError } from '@kutup/files/zipDownload'
+export { FsaRequiredError }
 
 /**
  * Save one photo as it was uploaded: decrypted as it streams, straight to
@@ -72,6 +74,24 @@ export async function downloadPhotosZip(
   }
   if (entries.length === 0) return
   await downloadAsZip(entries, archive, await freshAccessToken(), (done, total) => onProgress(done, total))
+}
+
+/**
+ * Saves `photos` (live photos with their videos) as one ZIP named `archive`,
+ * its progress in a toast: the selection's download and an album's (Ente's
+ * "Download album"). A cancelled save picker is no failure.
+ */
+export async function saveZipWithProgress(photos: readonly Photo[], archive: string, t: TFunction): Promise<void> {
+  const files = photos.flatMap(filesOf)
+  const id = toast.loading(t('selection.zipping', { done: 0, count: files.length }))
+  try {
+    await downloadPhotosZip(files, archive, (done, total) => toast.loading(t('selection.zipping', { done, count: total }), { id }))
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    toast.error(error instanceof FsaRequiredError ? t('selection.tooLargeForBrowser') : t('selection.downloadFailed'))
+  } finally {
+    toast.dismiss(id)
+  }
 }
 
 /** One photo's content as it was uploaded, decrypted, in memory (to save a copy of it). */

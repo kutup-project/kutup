@@ -21,6 +21,7 @@ import { useRequiredSession } from '@kutup/session/store'
 import { kutupPublicSource } from '@kutup/drive-kutup/kutupPublic'
 import { kutupSessionSource } from '@kutup/drive-kutup/kutupSession'
 import { useUploadActions } from '@kutup/drive-kutup/uploads/useUploadActions'
+import { OfficePreviewer } from '@kutup/drive-kutup/thumbnails/officePreview'
 import { setThumbnailStoredListener } from '@kutup/drive-core/thumbnailQueue'
 
 /** Thumbnails stored in the background show up without a reload. */
@@ -79,6 +80,8 @@ function SignedIn() {
             <Route path="*" element={<DriveRoutes frame={<KutupFrame />} />} />
           </Routes>
           <DriveUploadPanel />
+          {/* Office files' previews, drawn by a hidden, read-only editor sandbox. */}
+          <OfficePreviewer />
         </CurrentFolderProvider>
       </DriveSourceProvider>
       </KutupSession>

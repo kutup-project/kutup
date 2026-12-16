@@ -163,6 +163,8 @@ pub struct AccessLink {
     /// `abuse`, `other`): it doesn't open, and stays until they lift it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blocked_reason: Option<String>,
+    /// Whether the link's page offers downloads (docs/plans/photos-link-downloads.md).
+    pub allow_download: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -266,11 +268,12 @@ pub async fn access(
         Option<String>,
         i32,
         Option<String>,
+        bool,
     );
     let links: Vec<LinkRow> = sqlx::query_as(
         "SELECT id, token, kutup_b64(owner_link_key_envelope), expires_at, created_at,
                 kutup_target_blocked(share_type, target_id), key_revision,
-                kutup_b64(owner_secret_envelope)
+                kutup_b64(owner_secret_envelope), allow_download
            FROM drive_public_shares
           WHERE target_id = $1 AND share_type = 'collection' AND owner_removed_at IS NULL
           ORDER BY created_at",
@@ -348,6 +351,7 @@ pub async fn access(
                     blocked_reason,
                     key_revision,
                     owner_secret_envelope,
+                    allow_download,
                 )| {
                     AccessLink {
                         id,
@@ -358,6 +362,7 @@ pub async fn access(
                         expires_at,
                         created_at,
                         blocked_reason,
+                        allow_download,
                     }
                 },
             )

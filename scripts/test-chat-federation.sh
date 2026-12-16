@@ -5,6 +5,8 @@ root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Historical filename retained for developer muscle memory; the suite now
 # exercises the shared v2 stack through both Drive and Chat.
 compose_file="$root_dir/docker-compose.chat-federation.yml"
+# shellcheck source=scripts/lib/images.sh
+. "$root_dir/scripts/lib/images.sh"
 project="${KUTUP_FEDERATION_PROJECT:-kutup-chat-federation-test}"
 port_a="${KUTUP_FED_A_PORT:-39081}"
 port_b="${KUTUP_FED_B_PORT:-39082}"
@@ -104,7 +106,12 @@ cleanup() {
 trap cleanup EXIT
 
 compose down --volumes --remove-orphans
-if [[ "${KUTUP_FEDERATION_SKIP_BUILD:-0}" != "1" ]]; then
+if kutup_prebuilt; then
+  # The images CI built for this commit (scripts/lib/images.sh): both
+  # servers run them, pulled instead of built.
+  export KUTUP_FEDERATION_IMAGE="$KUTUP_SERVER_IMAGE" KUTUP_FEDERATION_FRONTEND_IMAGE="$KUTUP_WEB_IMAGE"
+  compose pull backend-a frontend-a
+elif [[ "${KUTUP_FEDERATION_SKIP_BUILD:-0}" != "1" ]]; then
   # The browser exercises the generated Chat WASM as well as the TypeScript
   # coordinator. Reusing an older frontend image can otherwise produce a false
   # green API gate while omitting a newly advertised browser capability.

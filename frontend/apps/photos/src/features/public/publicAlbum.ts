@@ -68,6 +68,8 @@ interface ShareInfo {
   collectionKind?: string
   nameEnvelope?: string
   nameRevision?: number
+  /** Whether the page offers downloads (docs/plans/photos-link-downloads.md); absent: yes. */
+  allowDownload?: boolean
   /** The album's cover and photo order, sealed under its key of `keyEpoch`. */
   albumRecord?: { envelope: string; revision: number; keyEpoch: number }
 }
@@ -89,6 +91,8 @@ export interface PublicAlbum {
   /** Who shared it (`alice@example.org`). */
   owner: string
   photos: PublicPhoto[]
+  /** Its owner lets the page offer downloads (off hides the button; viewers still see the photos). */
+  allowDownload: boolean
 }
 
 /** The link's secret, from the fragment (`#v1.…`), which browsers never send. */
@@ -191,7 +195,7 @@ export async function loadPublicAlbum(token: string, password?: string): Promise
     }),
   )
   const shown = joinLivePhotos(photos.filter((p): p is PublicPhoto => Boolean(p)))
-  return { name, owner: share.ownerAccount, photos: inAlbumOrder(shown, (await publicRecord(share, albumKey))?.order) }
+  return { name, owner: share.ownerAccount, photos: inAlbumOrder(shown, (await publicRecord(share, albumKey))?.order), allowDownload: share.allowDownload !== false }
 }
 
 /**

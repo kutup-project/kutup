@@ -1,4 +1,4 @@
-import { ArrowDownUp, BookImage, Link2, Plus } from 'lucide-react'
+import { ArrowDownUp, BookImage, Link2, Pin, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -23,7 +23,7 @@ import type { Photo } from '../library/library'
 import { AcceptAlbumInviteDialog } from './AcceptAlbumInviteDialog'
 import { NameAlbumDialog } from './NameAlbumDialog'
 import { AlbumGone, useAlbumItems, useAlbums, useCreateAlbum, type Album } from './albums'
-import { ALBUM_FILTERS, coverOf, filterAlbums, sortAlbums, type AlbumFilter } from './order'
+import { ALBUM_FILTERS, coverOf, filterAlbums, listedAlbums, sortAlbums, type AlbumFilter } from './order'
 
 const SORTS: { sort: AlbumSort; label: string }[] = [
   { sort: 'updated', label: 'albums.sortUpdated' },
@@ -37,7 +37,8 @@ function Cover({ photo }: { photo: Photo }) {
   return url ? <img src={url} alt="" className="size-full object-cover transition-transform group-hover:scale-[1.03]" draggable={false} /> : null
 }
 
-function AlbumCard({ album }: { album: Album }) {
+/** An album's card: its cover, name, owner when shared with you, and count; a pin when pinned. */
+export function AlbumCard({ album, pinned = false }: { album: Album; pinned?: boolean }) {
   const { t } = useTranslation()
   const { index, photos } = useLibraryContext()
   const items = useAlbumItems(album, index, photos)
@@ -52,7 +53,10 @@ function AlbumCard({ album }: { album: Album }) {
       <div className="flex aspect-square items-center justify-center overflow-hidden rounded-lg bg-muted">
         {cover ? <Cover key={cover.id} photo={cover} /> : <BookImage className="size-10 text-muted-foreground/60" aria-hidden />}
       </div>
-      <p className="mt-2 truncate text-sm font-medium">{album.name}</p>
+      <p className="mt-2 flex items-center gap-1 text-sm font-medium">
+        {pinned ? <Pin className="size-3.5 shrink-0 text-muted-foreground" aria-label={t('albums.pinned')} data-testid="album-pinned" /> : null}
+        <span className="truncate">{album.name}</span>
+      </p>
       {album.ownerAccount ? <p className="truncate text-xs text-muted-foreground">{t('albums.sharedBy', { owner: album.ownerAccount })}</p> : null}
       {/* What it shows: a live photo is one, though it is two files. */}
       <p className="text-xs text-muted-foreground">
@@ -78,6 +82,7 @@ export function AlbumsPage() {
     () => new Set((sharedRows.data ?? []).filter((r) => !r.fileId && r.people + r.otherServers + r.links > 0).map((r) => r.collectionId)),
     [sharedRows.data],
   )
+  const listed = useMemo(() => listedAlbums(albums.data ?? [], marks.archivedAlbums, marks.hiddenAlbums), [albums.data, marks.archivedAlbums, marks.hiddenAlbums])
   if (albums.isPending) return <GridSkeleton label={t('albums.loading')} count={8} className="grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4" />
   return (
     <PageBody className="px-4 py-6 md:px-8 md:py-8">
@@ -114,8 +119,13 @@ export function AlbumsPage() {
           </>
         }
       />
-      {(albums.data ?? []).length === 0 ? (
-        <EmptyState title={t('albums.emptyTitle')} description={t('albums.emptyDescription')} />
+      {listed.length === 0 ? (
+        (albums.data ?? []).length > 0 ? (
+          // All of them archived or hidden: say where they are.
+          <EmptyState title={t('albums.allMarkedTitle')} description={t('albums.allMarked')} />
+        ) : (
+          <EmptyState title={t('albums.emptyTitle')} description={t('albums.emptyDescription')} />
+        )
       ) : (
         <>
         <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label={t('albums.filter.label')}>
@@ -138,16 +148,16 @@ export function AlbumsPage() {
               className={cn('rounded-full border px-3 py-1 text-sm', filter === id ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-accent')}
               data-testid={`albums-filter-${id}`}
             >
-              {t(`albums.filter.${id}`)} <span className="tabular-nums opacity-70">{filterAlbums(albums.data!, id, shared).length}</span>
+              {t(`albums.filter.${id}`)} <span className="tabular-nums opacity-70">{filterAlbums(listed, id, shared).length}</span>
             </button>
           ))}
         </div>
-        {filterAlbums(albums.data!, filter, shared).length === 0 ? (
+        {filterAlbums(listed, filter, shared).length === 0 ? (
           <EmptyState title={t('albums.filter.noneTitle')} description={t(`albums.filter.none.${filter}`)} />
         ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          {sortAlbums(filterAlbums(albums.data!, filter, shared), marks.albumSort, i18n.language).map((album) => (
-            <AlbumCard key={album.id} album={album} />
+          {sortAlbums(filterAlbums(listed, filter, shared), marks.albumSort, i18n.language, marks.pinnedAlbums).map((album) => (
+            <AlbumCard key={album.id} album={album} pinned={marks.pinnedAlbums.has(album.id)} />
           ))}
         </div>
         )}

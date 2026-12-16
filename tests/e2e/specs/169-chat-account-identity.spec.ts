@@ -33,6 +33,27 @@ async function backupFacts(page: Page): Promise<string> {
   return `state=${state || 'none'} cursor=${cursor ?? 'none'} pendingLines=${pending}`
 }
 
+/**
+ * Numbers only, as above: where a restored message is when its thread does
+ * not show it (docs/roadmap.md, spec 169). How many conversations with
+ * `peer` the list has, and in each, how many elements carry `text`, hidden
+ * ones included: two threads would mean the restore filed it apart, a match
+ * that isn't visible that it is there but hidden.
+ */
+async function whereIsIt(page: Page, peer: string, text: string): Promise<string> {
+  await openChats(page)
+  const rows = page.getByRole('region', { name: 'Conversations' }).getByRole('link', { name: new RegExp(`^${peer}`) })
+  const count = await rows.count()
+  const found: number[] = []
+  for (let i = 0; i < count; i++) {
+    await rows.nth(i).click()
+    await page.waitForTimeout(2_000)
+    found.push(await page.getByText(text).count())
+    await openChats(page)
+  }
+  return `threadsWithPeer=${count} matchesPerThread=${found.join(',') || 'none'}`
+}
+
 /** The thread's "safety number changed" lines for `name`. */
 function changedLines(page: Page, name: string) {
   return page.getByText(`Your safety number with ${name} changed.`)
@@ -153,8 +174,9 @@ test('links a device, resets the identity on removal, and starts over in a clear
       .waitFor({ timeout: 60_000 })
       .then(() => 1)
       .catch(() => 0)
+    const where = await whereIsIt(pageA3, bob.username, replyAfterReset)
     console.log(
-      `CHAT DIAGNOSTIC 169 restore protectedCursor=${protectedCursor} ${facts} messagesShown=${shown} arrivedWithin60sMore=${late}`,
+      `CHAT DIAGNOSTIC 169 restore protectedCursor=${protectedCursor} ${facts} messagesShown=${shown} arrivedWithin60sMore=${late} ${where}`,
     )
     throw error
   }

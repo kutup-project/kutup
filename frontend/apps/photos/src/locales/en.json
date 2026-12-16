@@ -174,12 +174,18 @@
   "archive": {
     "title": "Archive",
     "emptyTitle": "Nothing archived",
-    "emptyDescription": "Archived photos stay in your library and in Drive, out of the timeline and Places."
+    "emptyDescription": "Archived photos stay in your library and in Drive, out of the timeline and Places.",
+    "albums": "Archived albums",
+    "noPhotosTitle": "No archived photos",
+    "noPhotos": "Photos you archive one by one show here."
   },
   "hidden": {
     "title": "Hidden",
     "emptyTitle": "Nothing hidden",
-    "emptyDescription": "Hidden photos show only here: not in the timeline, Favourites, Archive or Places. They stay in Drive."
+    "emptyDescription": "Hidden photos show only here: not in the timeline, Favourites, Archive or Places. They stay in Drive.",
+    "albums": "Hidden albums",
+    "noPhotosTitle": "No hidden photos",
+    "noPhotos": "Photos you hide one by one show here."
   },
   "edit": {
     "title": "Edit details",
@@ -218,9 +224,21 @@
     "loading": "Opening the trash…",
     "title": "Trash",
     "description": "Photos and videos moved to the trash of your folders. The trash is Drive's: restoring puts them back where they were.",
+    "retention_one": "They are deleted forever {{count}} day after they were moved here.",
+    "retention_other": "They are deleted forever {{count}} days after they were moved here.",
+    "daysLeft_one": "deleted forever in {{count}} day",
+    "daysLeft_other": "deleted forever in {{count}} days",
+    "goingNow": "deleted forever within the hour",
+    "daysLeftShort_one": "{{count}} day",
+    "daysLeftShort_other": "{{count}} days",
+    "goingNowShort": "Today",
     "failed": "The trash could not be loaded",
     "restore": "Restore",
     "deleteForever": "Delete forever",
+    "empty": "Empty trash",
+    "emptyConfirmTitle": "Empty the trash?",
+    "emptyConfirmDescription_one": "The photo or video here is deleted forever with its versions and thumbnails. Other files in Drive's trash stay there.",
+    "emptyConfirmDescription_other": "The {{count}} photos and videos here are deleted forever with their versions and thumbnails. Other files in Drive's trash stay there.",
     "emptyTitle": "No photos in the trash",
     "emptyDescription": "Other files and whole folders in the trash are in Drive.",
     "openDrive": "Open Drive's trash",
@@ -296,6 +314,8 @@
     "deleteTitle": "Delete {{name}}?",
     "deleteDescription": "The album goes. Its photos stay in your library and in Drive.",
     "share": "Share album",
+    "download": "Download album",
+    "map": "Show on map",
     "leave": "Leave album",
     "leaveTitle": "Leave {{name}}?",
     "leaveDescription": "You will no longer see it. The photos you put in leave with you.",
@@ -324,7 +344,24 @@
     "retry": "Try again",
     "upload": "Upload",
     "uploadedInto_one": "{{count}} photo added to {{name}}.",
-    "uploadedInto_other": "{{count}} photos added to {{name}}."
+    "uploadedInto_other": "{{count}} photos added to {{name}}.",
+    "allMarkedTitle": "No albums here",
+    "allMarked": "Your archived albums are in Archive, and your hidden ones in Hidden.",
+    "pinned": "Pinned",
+    "marks": {
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "archive": "Archive",
+      "unarchive": "Unarchive",
+      "hide": "Hide",
+      "unhide": "Unhide",
+      "pinnedDone": "{{name}} pinned to the top of Albums.",
+      "unpinned": "{{name}} unpinned.",
+      "archived": "{{name}} archived: its photos are out of the timeline and Places.",
+      "unarchived": "{{name}} is back in Albums.",
+      "hidden": "{{name}} hidden: find it in Hidden.",
+      "unhidden": "{{name}} is back in Albums."
+    }
   },
   "share": {
     "title": "Share {{name}}",
@@ -377,12 +414,37 @@
       "newerLink": "This link needs a newer Kutup. It was made by a newer version of Kutup than this server runs."
     }
   },
+  "savedPlaces": {
+    "title": "Saved places",
+    "newTitle": "Save this place",
+    "editTitle": "Edit the place",
+    "private": "Only you see your saved places: their names and where they are stay encrypted.",
+    "name": "Name",
+    "radius": "Photos within",
+    "km_one": "{{count}} km",
+    "km_other": "{{count}} km",
+    "saveThis": "Save this place",
+    "saveHere": "Save a place here",
+    "saved": "{{name}} saved.",
+    "deleted": "{{name}} deleted.",
+    "failed": "The place could not be saved. Try again.",
+    "inPlaces": "In {{names}}",
+    "within_one": "Photos within {{count}} km",
+    "within_other": "Photos within {{count}} km",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteDescription": "The place goes from your saved places. Its photos stay where they are.",
+    "notFoundTitle": "Place not found",
+    "notFound": "It may have been deleted on another device."
+  },
   "search": {
     "label": "Search photos",
     "placeholder": "Search by name, caption, camera, date, album",
     "clear": "Clear the search",
     "title": "“{{query}}”",
     "albums": "Albums found",
+    "places": "Places found",
     "noneTitle": "Nothing found",
     "noneDescription": "No photo here has those words in its name, caption, camera or date."
   },

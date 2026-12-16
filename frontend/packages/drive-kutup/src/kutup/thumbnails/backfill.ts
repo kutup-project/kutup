@@ -3,6 +3,7 @@ import { currentContent, readFile } from '@kutup/editors/content'
 import { thumbnailsOfFile, thumbnailSourceFor } from '@kutup/editors/thumbnails/make'
 import { enqueueThumbnail, thumbnailInHand } from '@kutup/drive-core/thumbnailQueue'
 import { storeThumbnails } from '@kutup/drive-core/thumbnails'
+import { wantsOfficePreview, officeThumbnails } from './officePreview'
 
 /** Backfill only what is cheap to draw. */
 const BACKFILL_MAX_IMAGE_BYTES = 20 * 1024 * 1024
@@ -12,7 +13,8 @@ const tried = new Set<string>()
 
 /**
  * Older files and stale thumbnails get redrawn in the background while they
- * are on screen — by someone who may write to the file (readers of shared
+ * are on screen (office files too, by a hidden editor sandbox:
+ * docs/plans/drive-office-previews.md) — by someone who may write to the file (readers of shared
  * folders do not: it would charge their quota for the owner's files), never
  * on a data-saving connection, one at a time (docs/plans/drive-thumbnails.md).
  */
@@ -24,7 +26,8 @@ export function backfill(folder: Folder, file: DriveFile, accountId: string): vo
   // folder rotated past gets its picture when an editor re-keys it.
   if (file.keyEpoch !== folder.keyEpoch) return
   if (!(folder.canManage || file.uploaderAccountId === accountId)) return
-  const source = thumbnailSourceFor(file.name, file.mimeType)
+  const office = wantsOfficePreview(file.name, file.size)
+  const source = office ? 'office' : thumbnailSourceFor(file.name, file.mimeType)
   if (!source || ((source === 'image' || source === 'pdf') && file.size > BACKFILL_MAX_IMAGE_BYTES)) return
   // A video has to be downloaded whole to draw a frame: only small ones.
   if (source === 'video' && file.size > BACKFILL_MAX_VIDEO_BYTES) return
@@ -38,10 +41,14 @@ export function backfill(folder: Folder, file: DriveFile, accountId: string): vo
   // Bound to the content it is drawn from: the revision the metadata commits to.
   const revisionId = file.content?.revisionId
   if (!revisionId) return
+  const keyGeneration = file.keyGeneration
   enqueueThumbnail(file.id, async () => {
     const content = await currentContent(folder, file)
     const blob = await readFile(folder, file)
-    const made = await thumbnailsOfFile(new File([blob], name, { type: file.mimeType }))
+    // An office file: drawn by OnlyOffice in a hidden sandbox (docs/plans/drive-office-previews.md).
+    const made = office
+      ? await officeThumbnails({ fileId: file.id, name, bytes: new Uint8Array(await blob.arrayBuffer()), fileKey, keyGeneration })
+      : await thumbnailsOfFile(new File([blob], name, { type: file.mimeType }))
     return storeThumbnails(
       { fileId: file.id, fileKey, keyGeneration: file.keyGeneration, revisionId },
       made,

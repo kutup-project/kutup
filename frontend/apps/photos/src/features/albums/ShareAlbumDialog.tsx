@@ -317,6 +317,7 @@ export function ShareAlbumDialog({ album, open, onClose }: { album: Album; open:
         </section>
         <LinkSettingsDialog
           link={settings}
+          downloads
           target={album.folder.key ? { kind: 'collection', id: album.folder.id, key: album.folder.key, epoch: album.folder.keyEpoch } : null}
           onClose={() => setSettings(null)}
         />
