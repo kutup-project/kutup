@@ -1,13 +1,14 @@
-import { lazy, Suspense } from 'react'
+import { Suspense, type ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoadingPanel } from '@kutup/ui/components/states'
 
-// The file page and its editors load when a file is opened, not with the
-// app's home: Drive and Office route here.
-const FileEditorPage = lazy(() => import('./FileEditorPage').then((m) => ({ default: m.FileEditorPage })))
-
-/** `/file/:cid/:fid`, and `/shared/file/:fid` (`shared`): one file, full screen. */
-export function FileRoute({ shared = false }: { shared?: boolean }) {
+/**
+ * `/file/:cid/:fid`, and `/shared/file/:fid` (`shared`): one file, full screen.
+ * `page` is the app's file page — `FileEditorPage` under the app's
+ * `DocumentStoreProvider` — loaded lazily, so neither the page and its editors
+ * nor the store load with the app's home.
+ */
+export function FileRoute({ shared = false, page: Page }: { shared?: boolean; page: ComponentType<{ shared: boolean }> }) {
   const { t } = useTranslation()
   return (
     <Suspense
@@ -17,7 +18,7 @@ export function FileRoute({ shared = false }: { shared?: boolean }) {
         </div>
       }
     >
-      <FileEditorPage shared={shared} />
+      <Page shared={shared} />
     </Suspense>
   )
 }

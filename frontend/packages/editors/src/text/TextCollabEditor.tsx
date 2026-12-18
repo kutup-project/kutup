@@ -45,12 +45,10 @@ import { useKutupItems, type KutupItem } from './links/useKutupItems'
 import { imageTypeOf } from './noteImages'
 import { currentHeading, headingsOf } from './outline/headings'
 import { SnapshotTrigger } from '@kutup/collab/snapshot'
-import { QuotaExceededError } from '@kutup/session/errors'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { useRequiredSession } from '@kutup/session/store'
 import { deterministicSeed, openCollabSession } from '@kutup/collab/session'
-import { stateCommitter, type MetadataTarget } from '@kutup/drive-core/metadataCommit'
 import { SenderCheck } from '@kutup/collab/senders'
 import { accountAuthorityVerdict } from '@kutup/drive-core/identityPins'
 import { accountNameOfKey } from '@kutup/drive-core/accountName'
@@ -68,6 +66,8 @@ import EditorShortcutsDialog from '../EditorShortcutsDialog'
 import CursorColorPicker from '../CursorColorPicker'
 import { useCursorColor } from '../useCursorColor'
 import { noteThumbnailScheduler } from '../thumbnails/noteScheduler'
+import type { OpenDocument } from '../store'
+import { useDocumentStore } from '../storeContext'
 import MarkdownPreview from './markdown/MarkdownPreview'
 import ModeToggle from './markdown/ModeToggle'
 import StatusBar from './markdown/StatusBar'
@@ -76,6 +76,9 @@ import { useMarkdownMode, nextMode, prevMode } from './markdown/useMarkdownMode'
 
 interface Props {
   fileId: string
+  /** The note as the document store opened it: saved states, versions,
+   *  pictures and thumbnails go through the store for it. */
+  doc: OpenDocument
   filename: string
   /** The file's current key (32 bytes): collaboration frames and saved
    *  states are sealed under it. MUST be referentially stable across
@@ -97,17 +100,6 @@ interface Props {
   fileKeyAt?: (generation: number) => Promise<Uint8Array>
   /** A file on another server: its calls go through this server (see `localBase`). */
   base?: string
-  /**
-   * The file's current content revision (its metadata's `content`): thumbnails
-   * are sealed bound to it (docs/plans/drive-block-format.md §2). Null: none drawn.
-   */
-  contentRevisionId?: string | null
-  /**
-   * The file as each saved state commits its next metadata on top of it,
-   * naming the state (drive-core `stateCommitter`). Needed to save; MUST be
-   * referentially stable, like `fileKey`.
-   */
-  metadataTarget?: MetadataTarget
 }
 
 /** The first content of a note no one has edited yet (see deterministicSeed). */
@@ -165,10 +157,10 @@ export default function TextCollabEditor({
   readOnly = false,
   fileKeyAt,
   base,
-  contentRevisionId = null,
-  metadataTarget,
+  doc,
 }: Props) {
   const { t, i18n } = useTranslation()
+  const store = useDocumentStore()
   const ref = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<'connecting' | 'ready' | 'error'>('connecting')
   const [trigger, setTrigger] = useState<SnapshotTrigger | null>(null)
@@ -192,15 +184,15 @@ export default function TextCollabEditor({
   const livePreviewCompartment = useMemo(() => new Compartment(), [])
   const livePreviewRef = useRef<Omit<LivePreviewConfig, 'readOnly' | 'labels'> | null>(null)
   const livePreviewExtension = useRef<Extension | null>(null)
-  // The note's own images: stored with the note, on its server (through this
-  // one's relay for a note on another server).
-  const imageTarget = useMemo(
-    () => ({ fileId, fileKey, generation: keyGeneration, keyAt: fileKeyAt, base }),
-    // fileKeyAt's identity may churn; the key and generation decide.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fileId, fileKey, keyGeneration, base],
+  // The note's own images: stored with the note, through the store.
+  const imageAssets = useMemo(
+    () => ({
+      put: (assetId: string, bytes: Uint8Array) => store.assets.put(doc, assetId, bytes),
+      get: (assetId: string) => store.assets.get(doc, assetId),
+    }),
+    [store, doc],
   )
-  const images = useMemo(() => noteImageResolver(imageTarget), [imageTarget])
+  const images = useMemo(() => noteImageResolver(imageAssets), [imageAssets])
   useEffect(() => () => images.dispose(), [images])
   const resolveAsset = useMemo(() => (assetId: string) => images.resolve(assetId), [images])
 
@@ -409,12 +401,8 @@ export default function TextCollabEditor({
     void (async () => {
       // Only editors save; each saved version also redraws the thumbnail
       // (throttled; see noteThumbnailScheduler).
-      // Thumbnails are stored with the file's own server: not from here for a
-      // file on another one.
-      const thumbnails =
-        readOnly || base || !contentRevisionId
-          ? null
-          : noteThumbnailScheduler({ fileId, fileKey, keyGeneration, revisionId: contentRevisionId }, filename)
+      // The store decides where (and whether) thumbnails are kept.
+      const thumbnails = readOnly ? null : noteThumbnailScheduler(store, doc, filename)
       let ytext: Y.Text | null = null
       // The file's language (its own chunk) loads while the session opens.
       const ext = filename.split('.').pop()?.toLowerCase() ?? ''
@@ -427,8 +415,8 @@ export default function TextCollabEditor({
         keyGeneration,
         fileKeyAt,
         readOnly,
-        // Each saved state commits with the file's next metadata naming it.
-        commitState: metadataTarget ? stateCommitter(metadataTarget) : undefined,
+        // Saved states (and the seed claim) go through the store.
+        states: store.states(doc),
         username,
         cursorColor,
         seed: initialContent
@@ -455,7 +443,7 @@ export default function TextCollabEditor({
         // 413); other autosave failures are only logged, not to spam users
         // on flaky networks.
         onSaveError: (err) => {
-          if (err instanceof QuotaExceededError) toast.error(t('editor.quotaSave'))
+          if (store.isQuotaExceeded(err)) toast.error(t('editor.quotaSave'))
           else console.warn('snapshot save failed', err)
         },
         onStatus: setStatus,
@@ -509,14 +497,14 @@ export default function TextCollabEditor({
           let failure: string | null = null
           for (const picture of pictures) {
             try {
-              parts.push(imageMarkdown(picture.name, await storeNoteImage(imageTarget, picture)))
+              parts.push(imageMarkdown(picture.name, await storeNoteImage(imageAssets, picture)))
             } catch (e) {
               failure =
                 e instanceof NoteImageTooLargeError
                   ? t('editor.image.tooLarge', { limit: formatBytes(MAX_NOTE_IMAGE_BYTES, i18n.language) })
                   : e instanceof NoteImageTypeError
                     ? t('editor.image.unsupported')
-                    : e instanceof QuotaExceededError
+                    : store.isQuotaExceeded(e)
                       ? t('editor.quotaSave')
                       : t('editor.image.failed')
             }
@@ -859,11 +847,11 @@ export default function TextCollabEditor({
         save: readOnly || !trigger ? null : () => {
           trigger.forceSave(undefined, false)
             .then(() => { setJustSaved(true); setTimeout(() => setJustSaved(false), 1200) })
-            .catch((e: unknown) => toast.error(e instanceof QuotaExceededError ? t('editor.quotaSave') : t('common.tryAgain')))
+            .catch((e: unknown) => toast.error(store.isQuotaExceeded(e) ? t('editor.quotaSave') : t('common.tryAgain')))
         },
         saveVersion: readOnly || !trigger ? null : () => setNamingVersion(true),
       }),
-    [t, isMarkdown, readOnly, setMdMode, trigger, sourceMode],
+    [t, isMarkdown, readOnly, setMdMode, trigger, sourceMode, store],
   )
   // The switcher: every file and folder you can see, files first.
   const switcherItems = useMemo<PaletteItem[]>(
@@ -935,7 +923,7 @@ export default function TextCollabEditor({
                 setJustSaved(true)
                 setTimeout(() => setJustSaved(false), 1200)
               } catch (e) {
-                toast.error(e instanceof QuotaExceededError ? t('editor.quotaSave') : t('common.tryAgain'))
+                toast.error(store.isQuotaExceeded(e) ? t('editor.quotaSave') : t('common.tryAgain'))
               } finally {
                 setSavingPlain(false)
               }
@@ -1086,8 +1074,7 @@ export default function TextCollabEditor({
             </header>
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
               <VersionHistoryPanel
-                base={base}
-                fileId={fileId}
+                doc={doc}
                 onRestore={(vid) => setPendingRestoreVersionId(vid)}
                 readOnly={readOnly}
               />
@@ -1140,7 +1127,7 @@ export default function TextCollabEditor({
             await trigger.forceSave(name, true)
             setNamingVersion(false)
           } catch (e) {
-            toast.error(e instanceof QuotaExceededError ? t('editor.quotaSave') : t('common.tryAgain'))
+            toast.error(store.isQuotaExceeded(e) ? t('editor.quotaSave') : t('common.tryAgain'))
           } finally {
             setSavingVersion(false)
           }

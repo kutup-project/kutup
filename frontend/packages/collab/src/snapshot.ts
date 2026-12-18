@@ -5,61 +5,29 @@
 //   2. >= 200 updates have accumulated since the last snapshot (hard ceiling).
 //   3. forceSave() is called (explicit "Save version" button).
 //
-// On snapshot:
-//   1. Encode current Yjs state via Y.encodeStateAsUpdateV2.
-//   2. Call encryptSnapshot() (provided by caller: the Drive block format,
-//      bound to a new revision, whose id becomes the version's).
-//   3. POST it to /api/v1/drive/files/:fileId/versions (one request: stored, charged
-//      by its measured size, recorded, update log truncated to the seq),
-//      with the file's next metadata naming it as the saved state
-//      (`commitState`; docs/plans/drive-block-format.md §2).
-//   A named version of unchanged content labels the latest version instead.
+// On snapshot: the current Yjs state (Y.encodeStateAsUpdateV2), with the log
+// position it covers taken at the same moment, goes to `states.saveState`
+// (Kutup's: sealed, stored in one request with the file's next metadata
+// naming it, the log trimmed to that position; `kutupStates`).
+// A named version of unchanged content labels the latest version instead.
 //
 // See docs/superpowers/specs/2026-05-04-collab-edit-design.md §9.
 
 import * as Y from 'yjs'
-import { createVersion, listVersions, patchVersion } from './api'
-import { QuotaExceededError } from '@kutup/session/errors'
+import type { CollabStates, StatePosition } from './states'
 
 const IDLE_MS = 30_000
 const HARD_CEILING = 200
 
-export interface SnapshotEncryptResult {
-  /** Complete typed encrypted blob to persist. */
-  ciphertext: Uint8Array
-  /** The revision it is sealed for: the version's id once stored. */
-  revisionId: string
-  /** What the revision is, sealed (`sealDriveFile`'s): stored with the version. */
-  revisionContentEnvelope: string
-  /** Carried into the version-record API call. */
-  storageHints: { docKeyId: number; sizeBytes: number }
-}
-
-/** The file's next metadata, sealed, naming a state; see `SnapshotOpts.commitState`. */
-export type StateCommit = <T>(
-  revisionId: string,
-  store: (metadata: { metadataEnvelope: string; metadataRevision: number }) => Promise<T>,
-) => Promise<T>
-
 export interface SnapshotOpts {
-  /** Where the file's calls go (see `localBase`); here by default. */
-  base?: string
-  fileId: string
   ydoc: Y.Doc
-  /** Encrypt and frame the encoded state as a complete persistent blob. */
-  encryptSnapshot: (bytes: Uint8Array) => Promise<SnapshotEncryptResult>
-  /**
-   * Commits the state with the file's next metadata, naming it as the saved
-   * state (drive-core `stateCommitter`): seals that metadata and hands it to
-   * `store`, sealing again on top of someone else's when theirs landed first.
-   * Every block-format state needs it (the server refuses one without).
-   */
-  commitState?: StateCommit
-  /** Latest known per-device sequence number at snapshot time — drives log truncation server-side. */
-  getSeq: () => number
+  /** Where states are stored (`saveState`, and `newestVersionId` / `labelVersion` to name one). */
+  states: Pick<CollabStates, 'saveState' | 'newestVersionId' | 'labelVersion' | 'isQuotaExceeded'>
+  /** Where the document is in the relay's log now: what a state encoded now covers. */
+  getPosition: () => StatePosition
   /** Optional: invoked when a snapshot fails. The caller decides whether
-   *  to surface a toast. QuotaExceededError additionally disarms the
-   *  trigger (see disarmed flag). */
+   *  to surface a toast. A full storage (`states.isQuotaExceeded`)
+   *  additionally disarms the trigger (see disarmed flag). */
   onError?: (err: unknown) => void
   /** After a version is recorded: its id, and whether someone asked for it
    *  (Save / Save version) rather than autosave. Drive redraws the
@@ -71,7 +39,7 @@ export class SnapshotTrigger {
   private updatesSince = 0
   private idleTimer: ReturnType<typeof setTimeout> | null = null
   private inflight = false
-  // Set once a 413 fires. Subsequent updates won't schedule autosave;
+  // Set once the storage is full (a 413 in Kutup). Subsequent updates won't schedule autosave;
   // only destroy() (page reload / navigation) clears it. Prevents the
   // "toast every IDLE_MS" UX a quota-exceeded user would otherwise hit.
   private disarmed = false
@@ -115,46 +83,33 @@ export class SnapshotTrigger {
       // Naming unchanged content names the version that already holds it
       // (a pointer, as CryptPad's snapshots are) rather than storing a copy.
       if (this.updatesSince === 0 && label) {
-        const latest = this.latestVersionId ?? (await listVersions(this.opts.fileId, this.opts.base))[0]?.id
+        const latest = this.latestVersionId ?? (await this.opts.states.newestVersionId())
         if (latest) {
-          await patchVersion(this.opts.fileId, latest, { label, keepForever }, this.opts.base)
+          await this.opts.states.labelVersion(latest, { label, keepForever })
           this.opts.onSnapshot?.(latest, explicit)
           return
         }
       }
+      // The state and the position it covers, read together: frames
+      // applied after this are not in it.
+      const position = this.opts.getPosition()
       const stateUpdate = Y.encodeStateAsUpdateV2(this.opts.ydoc)
-      const { ciphertext, revisionId, revisionContentEnvelope, storageHints } = await this.opts.encryptSnapshot(stateUpdate)
-
-      // One request: the server stores it, charges its measured size,
-      // records the row and truncates the update log. createVersion turns a
-      // 413 into QuotaExceededError so the catch below can disarm autosave.
-      const store = (metadata?: { metadataEnvelope: string; metadataRevision: number }) =>
-        createVersion(this.opts.fileId, ciphertext, {
-          kind: 'yjs',
-          seqAtSnapshot: this.opts.getSeq(),
-          docKeyId: storageHints.docKeyId,
-          label: label ?? null,
-          keepForever,
-          revisionId,
-          revisionContentEnvelope,
-          metadata,
-        }, this.opts.base)
-      // With the file's next metadata naming this state as the saved one.
-      const recorded = this.opts.commitState ? await this.opts.commitState(revisionId, store) : await store()
+      const recorded = await this.opts.states.saveState(stateUpdate, { label, keepForever, position })
       this.latestVersionId = recorded.id
 
       this.updatesSince = 0
       this.opts.onSnapshot?.(recorded.id, explicit)
     } catch (err) {
-      if (err instanceof QuotaExceededError) {
+      const full = this.opts.states.isQuotaExceeded(err)
+      if (full) {
         this.disarmed = true
       }
       this.opts.onError?.(err)
-      // Don't re-throw on QuotaExceededError — the caller has been notified
+      // Don't re-throw on a full storage — the caller has been notified
       // via onError and we don't want to fire an unhandled rejection from
       // the unawaited setTimeout in onUpdate. Other errors propagate so
       // explicit forceSave callers can react.
-      if (!(err instanceof QuotaExceededError)) {
+      if (!full) {
         throw err
       }
     } finally {

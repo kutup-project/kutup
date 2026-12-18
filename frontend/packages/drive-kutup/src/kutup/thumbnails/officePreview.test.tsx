@@ -22,6 +22,9 @@ vi.mock('@kutup/editors/office/OfficeEditor', () => ({
   }),
 }))
 
+// Kutup's OnlyOffice origin, which the hidden editor is given.
+vi.mock('@kutup/session/apps', () => ({ getAppDirectory: () => ({ editor: 'https://editor.example' }) }))
+
 const { OFFICE_PREVIEW_MAX_BYTES, OFFICE_PREVIEW_TIMEOUT_MS, OfficePreviewer, officePreviewPdf, officeTypeOf, wantsOfficePreview } = await import('./officePreview')
 
 const input = { fileId: 'f1', name: 'plan.docx', bytes: new Uint8Array([1, 2]), fileKey: new Uint8Array(32), keyGeneration: 1 }
@@ -54,6 +57,7 @@ describe('the hidden previewer', () => {
     const view = render(<OfficePreviewer />)
     const result = officePreviewPdf(input)
     await waitFor(() => expect(thumbnailPdf).toHaveBeenCalledTimes(1))
+    expect(editorProps[0]?.officeOrigin).toBe('https://editor.example')
     await expect(result).resolves.toBe(pdf)
     expect(editorProps[0]).toMatchObject({ readOnly: true, live: false, filename: 'plan.docx', initialBytes: input.bytes })
     // The frame is gone once the PDF is back.

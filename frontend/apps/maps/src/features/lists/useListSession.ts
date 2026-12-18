@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type * as Y from 'yjs'
 import { getCursorColor } from '@kutup/collab/identity'
+import { kutupStates } from '@kutup/collab/kutupStates'
 import { deterministicSeed, openCollabSession, type CollabSession } from '@kutup/collab/session'
 import { stateCommitterOf } from '@kutup/drive-core/metadataCommit'
 import { SenderCheck } from '@kutup/collab/senders'
@@ -128,8 +129,15 @@ export function useListSession(file: DriveFile | null, readOnly: boolean, folder
           keyGeneration: file.keyGeneration,
           fileKeyAt: (generation) => fileKeyAt(file, generation),
           readOnly,
-          // Each saved state commits with the list's next metadata naming it.
-          commitState: stateCommitterOf(file),
+          // The list's saved states; each commits with its next metadata naming it.
+          states: kutupStates({
+            fileId: file.id,
+            base: location.kind === 'local' ? undefined : collabBase(location, file.id),
+            fileKey,
+            keyGeneration: file.keyGeneration,
+            fileKeyAt: (generation) => fileKeyAt(file, generation),
+            commitState: stateCommitterOf(file),
+          }),
           username: identity.current.username,
           cursorColor: identity.current.color,
           seed: {

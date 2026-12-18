@@ -12,6 +12,9 @@
   "dependencies": {
     "@kutup/crypto": "workspace:*",
     "@kutup/drive-core": "workspace:*",
+    "@kutup/drive-kutup": "workspace:*",
+    "@kutup/drive-screens": "workspace:*",
+    "@kutup/drive-source": "workspace:*",
     "@kutup/drive-ui": "workspace:*",
     "@kutup/editors": "workspace:*",
     "@kutup/files": "workspace:*",

@@ -32,6 +32,7 @@ import { backfill } from './kutup/thumbnails/backfill'
 import { useKutupAuthorName, useKutupSetVersionRetention, useKutupVersionHistory, useKutupVersionRetention } from './kutup/versions'
 import { useKutupFileDetails, useKutupFolderCreator, useKutupSharingSummary } from './kutup/details'
 import { KutupSignatureBanner } from './kutup/SignatureBanner'
+import { KutupFileHeaderBanner } from './kutup/sharing/FileHeaderBanner'
 import { useKutupPublicLink } from './kutup/sharing/publicLink'
 import { KutupAcceptInviteDialog, KutupShareDialog } from './kutup/sharing/slots'
 import { canShareFile, useLeaveRemoteFileShare, useSharedFiles, type SharedFile } from '@kutup/drive-core/fileShares'
@@ -122,6 +123,7 @@ export const kutupDriveSource: DriveSource = {
   useFolderCreator: useKutupFolderCreator,
   useSharingSummary: useKutupSharingSummary,
   DetailsBanner: KutupSignatureBanner,
+  FileHeaderBanner: KutupFileHeaderBanner,
   useSearchIndex: useDriveIndex,
   useSharedLookup: useKutupSharedLookup,
   useSharedByMe,

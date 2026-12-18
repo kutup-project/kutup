@@ -441,10 +441,10 @@ they are: none of them reaches Kutup's crypto.
 | `snapshots.saveSnapshot` / `saveFileVersion` (`sealDriveFile`, `commitNextMetadata`, `createVersion`), `stateCommitter` + `encryptSnapshot` in `session.ts`, `claimSeed` | office, whiteboard, text session, Maps, Pass | `DocumentStore.saveFile` / `saveState` / `claimSeed`; for `openCollabSession`, `CollabStates` |
 | `collab/api` `listVersions`, `patchVersion`, `deleteVersion` | history panel, `VersionRow`, the page | `DocumentStore.versions` / `labelVersion` / `deleteVersion` |
 | `storeThumbnails` + `enqueueThumbnail` (`sealThumbnailV1`) | the page, note scheduler | `DocumentStore.storeThumbnails` |
-| `whiteboardAssets` `uploadAsset` / `fetchAsset`; `noteImages` (`kutup:asset/<id>`) | whiteboard, notes | `DocumentStore.assets` and `DocumentStore.noteImages` |
+| `whiteboardAssets` `uploadAsset` / `fetchAsset`; `noteImages` (`kutup:asset/<id>`) | whiteboard, notes | `DocumentStore.assets` (notes' pictures are built on it) |
 | `useFolders`, `useFolderFiles`, `useSharedFiles`, `useRenameFile`, `openPlayback`, `downloadFile`, `isNameTaken`, `FileShareDialog` + `shareRole`, `appFor` redirects | the page | `DriveSource` (all exist since PR 1–3a) |
 | `IdentityBanner`, `VerifyPersonButton`, `folderOwnerClaim`, `personOf` | the page's header | a `FileHeaderBanner` slot on `DriveSource`, beside `DetailsBanner` (Kutup's as today; null elsewhere) |
-| `useRequiredSession` (username, colour, accountId), `useCursorColor` (`PATCH /account`) | all editors | `SessionSource` (+ `name`, `useCursorColor`) |
+| `useRequiredSession` (username, colour, accountId), `useCursorColor` (`PATCH /account`) | all editors | presence identity, with `CollabCrypto` (3e) |
 | `encryptCollabFrame` / `openCollabFrame(AtGeneration)`, `SenderCheck` + `accountAuthorityVerdict` + `accountNameOfKey`, `currentDevice` / `replaceRefusedDevice` / `stillListed` / `deviceRefused`, `collabSocketUrl` (device tickets), `randomSenderSeqPrefix`, `localBase` | office, whiteboard, `openCollabSession` (text, Maps) | `CollabCrypto` (3e) |
 | `api.get('/auth/settings')` in `useLiveEditingBlocked` | the page | `CollabCrypto.reachable` (3e) |
 | `getAppDirectory().editor` (OnlyOffice's origin) | `OfficeEditor` | `DocumentStore.officeOrigin` |
@@ -456,53 +456,47 @@ given once at the top with `DocumentStoreProvider`. As with the screens, the
 store receives back the objects it made and narrows them.
 
 ```ts
-/** A file opened for editing: what the store needs to load and save it (Kutup: keys, generation, metadata target, relay base). */
-export interface OpenDocument { readonly fileId: string; readonly readOnly: boolean }
+/** A file opened for editing: what the store needs to load and save it (Kutup: keys, generation, metadata target, relay base). Opaque to the editors. */
+export interface OpenDocument {
+  readonly fileId: string
+  readonly readOnly: boolean
+  /** Earlier versions can be deleted from the history (Kutup: files on this server). */
+  readonly mayDeleteVersions: boolean
+}
 
 /** What a file holds and where it came from: the version and log position a whole-file session starts at. */
-export interface DocumentContent { bytes: Uint8Array; base: SessionBase | null }
+export interface DocumentContent { bytes: Uint8Array; base: SessionBase }
 
 export interface DocumentStore {
-  /** Prepares a file for editing (Kutup: its keys, a re-key if it is due). */
-  open(folder: FolderView, file: FileView): Promise<OpenDocument | 'undecryptable' | 'waitingForOwner'>
+  /** Prepares a file for editing or viewing (Kutup: its keys; a file its folder rotated past is re-keyed first and comes back as `rekeyed`). */
+  open(folder: FolderView, file: FileView, opts: { editor: boolean; readOnly: boolean }): Promise<OpenDocument | 'undecryptable' | 'waitingForOwner' | { rekeyed: FileView }>
 
   /** Its current content: the newest version, or the original. */
   loadCurrent(doc: OpenDocument): Promise<DocumentContent>
   /** A version's content (null: the original). */
   loadAt(doc: OpenDocument, versionId: string | null): Promise<DocumentContent>
-  /** A note's newest saved Yjs state and the log position it covers; null when never saved. */
-  loadState(doc: OpenDocument): Promise<{ state: Uint8Array; seq: number } | null>
-  /** Whether this tab seeds a never-saved note (the first to ask). */
-  claimSeed(doc: OpenDocument): Promise<boolean>
+  /** The file as stored, before any saved state: what a never-edited note starts from. */
+  loadFile(doc: OpenDocument): Promise<Uint8Array>
+  /** A note's saved states, for its collaboration session (`CollabStates`, below). */
+  states(doc: OpenDocument): CollabStates
 
-  /** A whole file as a new version. `basedOn`: refused with `VersionConflictError` if the file moved on. */
-  saveFile(doc: OpenDocument, bytes: Uint8Array, opts: FileVersionOptions): Promise<VersionRow>
-  /** A note's Yjs state as a new version at `position` (the log up to it can go). */
-  saveState(doc: OpenDocument, state: Uint8Array, opts: StateVersionOptions): Promise<VersionRow>
+  /** A whole file as a new version. `basedOn`: refused with the store's conflict error if the file moved on. */
+  saveFile(doc: OpenDocument, bytes: Uint8Array, opts: FileVersionOptions): Promise<{ id: string; seqAtSnapshot: number }>
 
-  versions(doc: OpenDocument): Promise<VersionRow[]>
-  labelVersion(doc: OpenDocument, versionId: string, patch: { label?: string | null; keepForever?: boolean }): Promise<VersionRow>
+  versions(doc: OpenDocument): Promise<DocumentVersion[]>
+  labelVersion(doc: OpenDocument, versionId: string, patch: { label?: string; keepForever?: boolean }): Promise<DocumentVersion>
   deleteVersion(doc: OpenDocument, versionId: string): Promise<void>
 
-  /** Stores the thumbnails drawn from a saved version (Kutup: sealed; queued per file). */
-  storeThumbnails(doc: OpenDocument, made: MadeThumbnails, versionId: string): Promise<void>
+  /** Stores the thumbnails drawn from a saved version; `draw` runs when the store gets to it (Kutup: queued per file, sealed). */
+  storeThumbnails(doc: OpenDocument, versionId: string, draw: () => Promise<MadeThumbnails | null>): void
 
-  /** A whiteboard's pictures, by Excalidraw's file id. */
+  /** A file's own pictures, by id: a whiteboard's (Excalidraw's file id) and a note's (`kutup:asset/<id>` in its Markdown). */
   assets: {
     put(doc: OpenDocument, assetId: string, bytes: Uint8Array): Promise<void>
     get(doc: OpenDocument, assetId: string): Promise<Uint8Array>
   }
-  /**
-   * A note's pictures. `store` returns what goes in the Markdown (Kutup:
-   * `kutup:asset/<id>`); `resolve` turns such a source into a URL to show,
-   * or null for one it does not own (an ordinary link stays as it is).
-   */
-  noteImages: {
-    store(doc: OpenDocument, picture: File): Promise<string>
-    resolve(doc: OpenDocument, src: string): Promise<string | null>
-  }
 
-  /** After a save: refresh what shows the file (Kutup: drive-core's `filesKey`). */
+  /** After a save: refresh what shows the file (Kutup: the folder's listing). */
   saved(doc: OpenDocument): void
   /** Over quota (Kutup: `QuotaExceededError`): autosave stops and says so. */
   isQuotaExceeded(error: unknown): boolean
@@ -516,8 +510,8 @@ shared the folder is the source's concern, so the header's banner is a
 `DriveSource` slot beside `DetailsBanner`:
 
 ```ts
-/** Above the file in the file page's header (Kutup: the owner's identity warning and Verify); null for none. */
-FileHeaderBanner: ComponentType<{ folder: FolderView; file: FileView }> | null
+/** Someone else's file, in the file page's header: `title` beside its name (Kutup: Verify), `below` under the header (Kutup: the identity warnings). Null for none. */
+FileHeaderBanner: ComponentType<{ folder: FolderView; file: FileView; place: 'title' | 'below' }> | null
 ```
 
 - **The page.** `FileEditorPage` gets its folder and file from
@@ -538,9 +532,10 @@ FileHeaderBanner: ComponentType<{ folder: FolderView; file: FileView }> | null
   moved, not rewritten. Drive and Office pass it next to Kutup's
   `DriveSource` (from `@kutup/drive-kutup`, below). The home app never imports that entry point, so none of it
   is in its bundle (as libsodium left it in 3a).
-- **`SessionSource`** gains `name` (what peers see; Kutup: `username`) and
-  `useCursorColor(): [string, (color: string) => void]` (Kutup: today's
-  `useCursorColor`, the account's colour synced across tabs).
+- **Presence** (the name and colour peers see) stays on Kutup's session in
+  3d and moves with `CollabCrypto` in 3e: the account's colour can be unset,
+  and Office and the whiteboard use it as it is, so it moves with the code
+  that reads it.
 
 #### Notes and place lists: `CollabStates`
 
@@ -568,6 +563,8 @@ export interface CollabStates {
   labelVersion(versionId: string, patch: { label: string; keepForever: boolean }): Promise<void>
   /** True only for the first tab to ask, on a file never saved. */
   claimSeed(): Promise<boolean>
+  /** Whether a failed save means the storage is full (autosave stops and says so). */
+  isQuotaExceeded(error: unknown): boolean
 }
 ```
 
@@ -575,9 +572,8 @@ export interface CollabStates {
 `createVersion` and `commitState`. Kutup's implementation,
 `@kutup/collab/kutupStates`, is today's code from `session.ts` and
 `snapshot.ts`, moved, bound to a file (its keys, base and `stateCommitter`).
-Maps builds it for a place list; the editors build one from the store
-(`DocumentStore.loadState` / `saveState` / `claimSeed` / `loadAt` /
-`versions` / `labelVersion` for the open document).
+Maps builds it for a place list; the editors get theirs from the store
+(`DocumentStore.states(doc)`).
 
 Tests: the page against a fake store and sources (opens each kind, saves,
 restores, a conflict, over quota, read-only); Kutup's store against today's
@@ -586,6 +582,35 @@ images); `kutupStates.saveState` sends the same `createVersion` and
 `commitState` requests as today's `SnapshotTrigger`, byte for byte; the seed
 race test runs against `kutupStates.claimSeed`. Office specs 04 and 19 and the
 Drive suite pass unchanged before merging.
+
+#### Changed while building 3d
+
+- `DocumentStore.states(doc)` hands the note's `CollabStates` over whole, in
+  place of separate `loadState` / `saveState` / `claimSeed`; `loadFile` is
+  the seed of a never-edited note (the file as stored).
+- `noteImages` is not on the store: a note's pictures are built on
+  `assets` (`text/noteImages`), and `kutup:asset/<id>` stays the editors'
+  Markdown, whatever stores the bytes.
+- `storeThumbnails` takes the drawing lazily, so Kutup's queue draws when it
+  gets to the file (as the page did).
+- `OpenDocument.mayDeleteVersions` replaces the history's `!base` check.
+- Live editing still seals with Kutup's keys until 3e: the page reads them
+  from Kutup's document with `kutupCollab(doc)` (`@kutup/editors/kutupStore`),
+  the one seam 3e removes. `useLiveEditingBlocked` and `useCursorColor` stay
+  for 3e too.
+- `OfficeEditor` takes `officeOrigin` as a prop (the page passes the store's;
+  the public page passes the editor app's).
+- `FileRoute` takes the app's file page (`page`), which the app loads lazily
+  with its store, so the store is not in the app's first load (as the page
+  was not).
+- Office mounts Kutup's `DriveSource` and `SessionSource` for the page, and
+  loads `@kutup/drive-screens`' and `@kutup/drive-kutup`'s strings (its share
+  dialogs). Office's not-found page was a copy of drive-screens': it uses
+  that one, and its two strings go.
+- `SnapshotTrigger` reads the log position when it encodes the state (it read
+  it after sealing, which could claim frames the state did not hold).
+- A file opened in the wrong app goes to `DriveSource.fileAddress`, keeping
+  `from` only where that address carries one.
 
 ### Before 3d: Kutup's sources in `@kutup/drive-kutup`
 

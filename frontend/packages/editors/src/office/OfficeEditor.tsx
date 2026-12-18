@@ -21,11 +21,10 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { collabSocketUrl } from '@kutup/collab/socketUrl'
-import { appUrl, getAppDirectory } from '@kutup/session/apps'
 import { LoadingPanel } from '@kutup/ui/components/states'
 import { useSession } from '@kutup/session/store'
 import { CollabTransport, type BaseMsg, type HelloMsg, type PositionMsg } from '@kutup/collab/transport'
-import type { LogPosition } from '../snapshots'
+import type { LogPosition, SessionBase } from '../store'
 import { KIND } from '@kutup/collab/envelope'
 import { toast } from 'sonner'
 import { SenderCheck } from '@kutup/collab/senders'
@@ -53,6 +52,13 @@ export interface OfficeEditorHandle {
 interface Props {
   fileId: string
   filename: string
+  /**
+   * OnlyOffice's origin (Kutup: `editor.<domain>`), which holds no session,
+   * keys or API: the bridge there sees only the document this page hands it.
+   * Every message to it names that origin, and only messages from it (and
+   * from this iframe) are read.
+   */
+  officeOrigin: string
   /** The file key collaboration frames are sealed under, and its generation. */
   fileKey: Uint8Array
   keyGeneration: number
@@ -81,22 +87,10 @@ interface Props {
 const VIEWER = { deviceId: 1, tab: '0', accountId: '00000000-0000-0000-0000-000000000000', account: '' }
 
 /** Where an office editing session started (docs/onlyoffice.md). */
-export interface SessionBase {
-  versionId: string | null
-  seq: number
-}
+export type { SessionBase }
 
 export type DocType = 'docx' | 'xlsx' | 'pptx' | 'pdf'
 
-/**
- * OnlyOffice runs on its own origin (editor.<domain>), which holds no
- * session, keys or API: the bridge there sees only the document this page
- * hands it. Every message to it names that origin, and only messages from
- * it (and from this iframe) are read.
- */
-function officeOrigin(): string {
-  return getAppDirectory().editor
-}
 
 /** How long the bridge may take to say it is ready before we give up. */
 const BRIDGE_TIMEOUT_MS = 30_000
@@ -161,6 +155,7 @@ function OfficeEditorBase(
   {
     fileId,
     filename,
+    officeOrigin,
     initialBytes,
     fileKey,
     keyGeneration,
@@ -174,6 +169,10 @@ function OfficeEditorBase(
   }: Props,
   ref: Ref<OfficeEditorHandle>,
 ) {
+  // The origin every message to the bridge names, and the only one read
+  // from: a ref, so the handlers bound once see it.
+  const officeOriginRef = useRef(officeOrigin)
+  officeOriginRef.current = officeOrigin
   // Stable ref so the postMessage handler doesn't need to re-bind when
   // the parent's callback identity churns.
   const onSaveShortcutRef = useRef(onSaveShortcut)
@@ -253,7 +252,7 @@ function OfficeEditorBase(
         pendingSavesRef.current.set(requestId, { resolve, reject })
         iframe.contentWindow.postMessage(
           { type: 'save-request', requestId } satisfies ToBridge,
-          officeOrigin(),
+          officeOriginRef.current,
         )
       }),
     thumbnailPdf: () =>
@@ -265,7 +264,7 @@ function OfficeEditorBase(
         }
         const requestId = nextSaveIdRef.current++
         pendingThumbnailsRef.current.set(requestId, { resolve, reject })
-        target.postMessage({ type: 'thumbnail-request', requestId } satisfies ToBridge, officeOrigin())
+        target.postMessage({ type: 'thumbnail-request', requestId } satisfies ToBridge, officeOriginRef.current)
       }),
     logPosition: () => ({ seq: lastSeenSeqRef.current, docKeyId: docKeyIdRef.current }),
   }), [docType])
@@ -280,7 +279,7 @@ function OfficeEditorBase(
     function send(msg: ToBridge) {
       const iframe = iframeRef.current
       if (!iframe || !iframe.contentWindow) return
-      iframe.contentWindow.postMessage(msg, officeOrigin())
+      iframe.contentWindow.postMessage(msg, officeOriginRef.current)
     }
 
     async function sendLocalOp(payload: string) {
@@ -335,7 +334,7 @@ function OfficeEditorBase(
     }
 
     function onMessage(e: MessageEvent<FromBridge>) {
-      if (e.origin !== officeOrigin()) return
+      if (e.origin !== officeOriginRef.current) return
       const iframe = iframeRef.current
       if (!iframe || e.source !== iframe.contentWindow) return
       const msg = e.data
@@ -442,13 +441,13 @@ function OfficeEditorBase(
     if (!userId) return
     iframe.contentWindow.postMessage(
       { type: 'oo-color-update', accountId: userId, color: color ?? null } satisfies ToBridge,
-      officeOrigin(),
+      officeOriginRef.current,
     )
   }, [userId, color])
 
   // Drive's theme toggled: OnlyOffice switches with it.
   useEffect(() => {
-    iframeRef.current?.contentWindow?.postMessage({ type: 'oo-theme', theme } satisfies ToBridge, officeOrigin())
+    iframeRef.current?.contentWindow?.postMessage({ type: 'oo-theme', theme } satisfies ToBridge, officeOriginRef.current)
   }, [theme])
 
   // ---- WebSocket transport ----
@@ -502,7 +501,7 @@ function OfficeEditorBase(
         peersRef.current = message
         const iframe = iframeRef.current
         if (!iframe || !iframe.contentWindow) return
-        iframe.contentWindow.postMessage(message, officeOrigin())
+        iframe.contentWindow.postMessage(message, officeOriginRef.current)
       }
 
       // Tell the bridge which deviceId is "self" so it can filter that
@@ -512,7 +511,7 @@ function OfficeEditorBase(
       if (iframeForSelf && iframeForSelf.contentWindow && did && userId) {
         iframeForSelf.contentWindow.postMessage(
           { type: 'oo-self', deviceId: did, tab: getOrCreateTabId(), accountId: userId, account: device.account } satisfies ToBridge,
-          officeOrigin(),
+          officeOriginRef.current,
         )
       }
 
@@ -577,7 +576,7 @@ function OfficeEditorBase(
                     type: 'oo-remote-op',
                     payload: new TextDecoder().decode(payload),
                   } satisfies ToBridge,
-                  officeOrigin(),
+                  officeOriginRef.current,
                 )
               }
             } else if (f.kind === KIND.OO_CURSOR) {
@@ -590,7 +589,7 @@ function OfficeEditorBase(
                     sender: peerKey(f.sender, f.deviceId),
                     payload: new TextDecoder().decode(payload),
                   } satisfies ToBridge,
-                  officeOrigin(),
+                  officeOriginRef.current,
                 )
               }
             }
@@ -659,15 +658,17 @@ function OfficeEditorBase(
       <iframe
         ref={iframeRef}
         title={filename}
-        src={appUrl(
-          'editor',
-          `/onlyoffice/inner.html?${new URLSearchParams({
-            type: docType ?? '',
-            fileId,
-            // The bridge answers only this origin (see inner.html).
-            parent: window.location.origin,
-          }).toString()}`,
-        )}
+        src={
+          new URL(
+            `/onlyoffice/inner.html?${new URLSearchParams({
+              type: docType ?? '',
+              fileId,
+              // The bridge answers only this origin (see inner.html).
+              parent: window.location.origin,
+            }).toString()}`,
+            officeOrigin,
+          ).href
+        }
         // Its own origin already; the sandbox takes away top navigation.
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
         allow="clipboard-read; clipboard-write"
