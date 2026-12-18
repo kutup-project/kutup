@@ -35,10 +35,10 @@ clients refuse it.
   one colour, as setting a colour on a repeating event in Proton does.
 - A colour is `#` and six lowercase hex digits; the app offers Calendar's
   palette (`CALENDAR_COLORS`). Unknown fields kept (format-evolution).
-- At most 2,000 events per calendar; the plaintext is padded to 256-byte
-  buckets, at most 64 KiB. An entry whose event is gone is dropped when the
-  record is next written.
-- Purpose `CalendarEventColours = 37`, scope number 10, a per-account limit
+- At most 2,000 events per calendar (a write past it drops the oldest-named); the plaintext is padded to 256-byte
+  buckets, at most 64 KiB. Entries of deleted events stay until the record
+  is dropped with its calendar (not pruned per event in this change).
+- Purpose `CalendarEventColours = 38`, scope number 10, a per-account limit
   of records like the other scopes (`photos.records.library`'s pattern):
   `calendar.records.event_colours`.
 
