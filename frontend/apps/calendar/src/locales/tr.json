@@ -791,5 +791,11 @@
       "delete": "Yerel arama verilerini sil",
       "deleted": "Yerel arama verileri silindi."
     }
+  },
+  "eventColour": {
+    "label": "Renk",
+    "calendars": "Takvimin rengi",
+    "pick": "Renk {{colour}}",
+    "failed": "Renk kaydedilemedi. Yeniden deneyin."
   }
 }

@@ -10,7 +10,7 @@ import { getCryptoWasm } from './rustWasm'
 // hashes plain ids into record ids under the account's object-id key.
 
 /** The scopes whose records are JSON plaintexts. */
-export type JsonRecordScope = 'contactGroups' | 'calendarSettings'
+export type JsonRecordScope = 'contactGroups' | 'calendarSettings' | 'calendarEventColours'
 
 /** A contact group (`ContactGroupV1`). Spread an opened one to keep a newer client's fields. */
 export interface ContactGroupRecord {
@@ -29,6 +29,14 @@ export interface CalendarSettingsRecord {
   display: boolean
   /** The owner's roster of key recipients (keyed 8-character tags, concatenated; docs/plans/calendar-e3.md, "Roster"). */
   roster?: string
+  [field: string]: unknown
+}
+
+/** The account's own colours for one calendar's events (`CalendarEventColoursV1`; docs/plans/calendar-event-colours.md). */
+export interface CalendarEventColoursRecord {
+  v?: number
+  /** An event's UID to `#rrggbb` (lowercase). */
+  colours: Record<string, string>
   [field: string]: unknown
 }
 

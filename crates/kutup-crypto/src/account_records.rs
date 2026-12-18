@@ -58,6 +58,7 @@ pub enum RecordScope {
     ContactGroups,
     CalendarSettings,
     JoinedMeetings,
+    CalendarEventColours,
 }
 
 /// One registry row.
@@ -73,7 +74,7 @@ pub struct ScopeInfo {
 
 impl RecordScope {
     /// Every scope, in number order.
-    pub const ALL: [RecordScope; 9] = [
+    pub const ALL: [RecordScope; 10] = [
         RecordScope::PassSecrets,
         RecordScope::Pins,
         RecordScope::ChatGroups,
@@ -83,6 +84,7 @@ impl RecordScope {
         RecordScope::ContactGroups,
         RecordScope::CalendarSettings,
         RecordScope::JoinedMeetings,
+        RecordScope::CalendarEventColours,
     ];
 
     pub const fn info(self) -> ScopeInfo {
@@ -145,6 +147,14 @@ impl RecordScope {
                 name: "joinedMeetings",
                 purpose: AccountRecordPurpose::JoinedMeeting,
                 id: IdForm::Random,
+            },
+            // Keyed by `hashed_object` of the calendar id, as `calendarSettings`
+            // (docs/plans/calendar-event-colours.md).
+            RecordScope::CalendarEventColours => ScopeInfo {
+                number: 10,
+                name: "calendarEventColours",
+                purpose: AccountRecordPurpose::CalendarEventColours,
+                id: IdForm::Hashed,
             },
         }
     }
@@ -594,7 +604,7 @@ mod tests {
             let policy = scope.info().purpose.policy();
             assert!(policy.mutable || scope.info().id == IdForm::Random);
         }
-        assert_eq!(numbers, vec![1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        assert_eq!(numbers, vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     }
 
     #[test]

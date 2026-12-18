@@ -279,11 +279,15 @@ pub enum AccountRecordPurpose {
     /// The account's Photos library (`photos_library`), an account-records
     /// scope; its object is the record's random id (32 bytes).
     PhotosLibrary = 34,
-    // Organizations: 36–37 (37 spare); 38–39 spare. The third session
+    // Organizations: 36–37 (37 spare); 39 spare. The third session
     // holds 40 and up (docs/plans/w7-schema.md §11).
     /// An organization key's seed, an owner's or admin's own copy
     /// (docs/plans/organizations.md §3); its object is the key's id.
     OrganizationPrivateKey = 36,
+    /// The account's own colours for one calendar's events
+    /// (docs/plans/calendar-event-colours.md), the `calendarEventColours`
+    /// scope; its object is `hashed_object` of the calendar id.
+    CalendarEventColours = 38,
 }
 
 /// The object of a record whose id the server must not see (a group id, the
@@ -511,6 +515,13 @@ impl AccountRecordPurpose {
                 max_len: crate::calendar_settings::MAX_PLAIN_LEN + 1,
                 chained: false,
             },
+            Self::CalendarEventColours => PurposePolicy {
+                object: ObjectPolicy::Required(32),
+                length: Length::Bucket(256),
+                mutable: true,
+                max_len: bucketed(crate::calendar_event_colours::MAX_PLAIN_LEN),
+                chained: false,
+            },
             // The revision (u64, big-endian) and the chain's 32-byte digest.
             Self::LocalChainPin => PurposePolicy {
                 object: ObjectPolicy::Required(32),
@@ -523,7 +534,7 @@ impl AccountRecordPurpose {
     }
 
     /// Every purpose, for tests and vectors.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::PasswordMasterKey,
         Self::RecoveryMasterKey,
         Self::MasterKeyKeyring,
@@ -553,6 +564,7 @@ impl AccountRecordPurpose {
         Self::ContactGroup,
         Self::PhotosLibrary,
         Self::OrganizationPrivateKey,
+        Self::CalendarEventColours,
     ];
 }
 
@@ -590,6 +602,7 @@ impl TryFrom<u16> for AccountRecordPurpose {
             32 => Ok(Self::ContactGroup),
             34 => Ok(Self::PhotosLibrary),
             36 => Ok(Self::OrganizationPrivateKey),
+            38 => Ok(Self::CalendarEventColours),
             // Code point 0 is reserved (crypto-agility.md): corrupt, not newer.
             0 => Err(CryptoError::InvalidInput("reserved code point 0".into())),
             _ => Err(CryptoError::NewerThanMe(format!(

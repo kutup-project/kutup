@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { defaultCalendarOf } from './newEventDefaults'
-import { AlignLeft, Bell, CalendarDays, Copy, MapPin, Pencil, Trash2, UserRound, Video, X } from 'lucide-react'
+import { AlignLeft, Bell, CalendarDays, Copy, MapPin, Palette, Pencil, Trash2, UserRound, Video, X } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -21,6 +21,7 @@ import { Choice } from './Choice'
 import { openEditor } from './editorState'
 import { requestDelete, useDeleteRequest } from './deleteState'
 import { EventChip } from './EventChip'
+import { EventColourChoice } from './eventColours'
 import { draftOf, fieldsOf, formOf, remindersOf, type Draft } from './eventDraft'
 import { formatLongDate, formatTime } from './format'
 import { localAt } from './gridInteraction'
@@ -206,6 +207,11 @@ function EventPeek({ placed, calendars }: { placed: Placed; calendars: Calendar[
         <Row icon={<CalendarDays className="size-4" />} label={t('events.calendar')} testId="event-popover-calendar">
           {calendar?.name ?? ''}
         </Row>
+        {calendar ? (
+          <Row icon={<Palette className="size-4" />} label={t('eventColour.label')} testId="event-popover-colour">
+            <EventColourChoice event={event} calendar={calendar} />
+          </Row>
+        ) : null}
         {reminders.length ? (
           <Row icon={<Bell className="size-4" />} label={t('reminders.field')} testId="event-popover-reminders">
             <ul>

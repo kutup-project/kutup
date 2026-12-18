@@ -34,6 +34,7 @@ import { OlderThanSeenError, revisionGuard } from '@kutup/crypto/revisionGuard'
 import { useMailAccount, type MailAccount } from '@kutup/mail-core/api'
 import { addressKeys } from '@kutup/mail-core/keys'
 import { openScopeRecord, scopeRecordId, sealScopeRecord, type CalendarSettingsRecord } from '@kutup/crypto/scopeRecords'
+import { forgetEventColours } from './eventColours'
 import { accountHead, HeadBlockedError } from '@kutup/session/accountHead'
 import api from '@kutup/session/client'
 import { ownAccount } from '@kutup/session/devices'
@@ -633,6 +634,8 @@ export async function forgetCalendarSettings(session: Session, calendarId: strin
   const id = await settingsId(session, calendarId)
   if (deleted) await revisionGuard(session).accept(GUARD_SCOPE, calendarId, DELETED)
   await removeSettings(session, id)
+  // The member's own event colours go with it (docs/plans/calendar-event-colours.md).
+  await forgetEventColours(session, calendarId)
 }
 
 /** Removes a calendar's settings record, if there is one. */
@@ -740,6 +743,7 @@ export async function deleteCalendar(session: Session, calendar: Calendar): Prom
   await api.delete(`/calendar/calendars/${calendar.id}`)
   await revisionGuard(session).accept(GUARD_SCOPE, calendar.id, DELETED)
   await removeSettings(session, calendar.settingsId)
+  await forgetEventColours(session, calendar.id)
 }
 
 /** The instant a time names, as the server converts it (the same time zone database). */

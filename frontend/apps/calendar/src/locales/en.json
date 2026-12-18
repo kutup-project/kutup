@@ -791,5 +791,11 @@
       "delete": "Delete local search data",
       "deleted": "Local search data deleted."
     }
+  },
+  "eventColour": {
+    "label": "Colour",
+    "calendars": "Calendar's colour",
+    "pick": "Colour {{colour}}",
+    "failed": "The colour could not be saved. Try again."
   }
 }

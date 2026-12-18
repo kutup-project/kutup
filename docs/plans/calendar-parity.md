@@ -94,7 +94,7 @@ against; not counted). "Planned" names the phase or plan that covers a gap;
 | Start and end time zones apart | `rows/DateTimeRow.tsx` "Show time zones" | ✅ | "Different end time zone" in the editor (shown when they differ): the end written in its own zone, the order checked as instants (`features/eventDraft.ts`) |
 | Repeat | `inputs/FrequencyInput.tsx`, `CustomFrequencyModal.tsx`, `rows/RepeatEveryRow.tsx`, `RepeatOnRow.tsx`, `EndsRow.tsx` | ✅ | `recurrence/RepeatField.tsx`: Proton's choices and custom (every N, weekdays, monthly by day or nth weekday, ends after or on) |
 | Participants | `rows/RowParticipants.tsx`, `inputs/ParticipantsInput.tsx` | ✅ | E4c: `features/invitations/ParticipantsRow.tsx` |
-| Colour per event | `inputs/EventColorSelect.tsx` "Custom event colors" | ❌ | events take their calendar's colour; not planned |
+| Colour per event | `inputs/EventColorSelect.tsx` "Custom event colors" | ✅ | your own colour per event, from its popover, encrypted in your records; others keep theirs ([`calendar-event-colours.md`](calendar-event-colours.md)) |
 | Links in the description and location clickable | `cal/hooks/useUrlifyString.tsx` | ✅ | `features/linkText.ts`: http, https and mailto only, written as text (never HTML), `rel="noopener noreferrer"` |
 
 ## Recurrence
