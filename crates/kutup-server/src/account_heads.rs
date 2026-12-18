@@ -332,6 +332,7 @@ pub enum Scope {
     ContactGroups,
     CalendarSettings,
     JoinedMeetings,
+    CalendarEventColours,
 }
 
 impl Scope {
@@ -348,6 +349,7 @@ impl Scope {
             "contactGroups" => Scope::ContactGroups,
             "calendarSettings" => Scope::CalendarSettings,
             "joinedMeetings" => Scope::JoinedMeetings,
+            "calendarEventColours" => Scope::CalendarEventColours,
             _ => return None,
         })
     }
@@ -355,7 +357,7 @@ impl Scope {
 
 impl Scope {
     /// Every scope, in the order the basis covers them.
-    pub const ALL: [Scope; 11] = [
+    pub const ALL: [Scope; 12] = [
         Scope::Contacts,
         Scope::MailNames,
         Scope::Pins,
@@ -367,6 +369,7 @@ impl Scope {
         Scope::ContactGroups,
         Scope::CalendarSettings,
         Scope::JoinedMeetings,
+        Scope::CalendarEventColours,
     ];
 
     /// The account-records scope this head scope is, if it is one.
@@ -387,6 +390,7 @@ impl Scope {
             Scope::ContactGroups => "contactGroups",
             Scope::CalendarSettings => "calendarSettings",
             Scope::JoinedMeetings => "joinedMeetings",
+            Scope::CalendarEventColours => "calendarEventColours",
         }
     }
 }

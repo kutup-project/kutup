@@ -22,6 +22,7 @@ import { EventChip } from './EventChip'
 import { formatDayNumber, formatLongDate, formatTitle, formatWeekday } from './format'
 import { newEventStart } from './gridInteraction'
 import { openMoved, openNew } from './moves'
+import { colourOf, useEventColours } from './eventColours'
 import { covers, placeAll, type Placed } from './placement'
 import { openPopover, usePopover } from './popoverState'
 import { holdTouches, pressActive } from './press'
@@ -63,11 +64,14 @@ export function CalendarPage() {
   useAutoAdd(calendars.data?.calendars)
   const events = useEvents(calendars.data?.calendars, range.data?.start ?? '', range.data?.end ?? '')
   const colors = useMemo(() => new Map((calendars.data?.calendars ?? []).map((c: Calendar) => [c.id, c.color])), [calendars.data])
+  // Your own colours for events, in your encrypted records (docs/plans/calendar-event-colours.md).
+  const eventColours = useEventColours(calendars.data?.calendars)
   const placed = useQuery({
-    queryKey: ['calendar', 'placed', prefs.zone, events.dataUpdatedAt],
+    queryKey: ['calendar', 'placed', prefs.zone, events.dataUpdatedAt, eventColours.dataUpdatedAt],
     enabled: !!events.data && !!range.data,
     // Repeating events drawn occurrence by occurrence in the shown days.
-    queryFn: () => placeAll(events.data!.events, (event) => colors.get(event.calendarId) ?? '#8080ff', prefs.zone, range.data!.start, range.data!.end),
+    queryFn: () =>
+      placeAll(events.data!.events, (event) => colourOf(event, eventColours.data, colors.get(event.calendarId) ?? '#8080ff'), prefs.zone, range.data!.start, range.data!.end),
   })
 
   const newEvents = useNewEventDefaults()

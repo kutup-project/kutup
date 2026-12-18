@@ -55,6 +55,7 @@ pub mod blocks;
 pub mod calendar;
 #[cfg(feature = "calendar-format")]
 pub mod calendar_event;
+pub mod calendar_event_colours;
 #[cfg(feature = "calendar-format")]
 pub mod calendar_ics;
 #[cfg(feature = "calendar")]

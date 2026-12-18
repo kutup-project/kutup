@@ -1802,6 +1802,17 @@ pub const ACCOUNT_RECORDS_CALENDAR_SETTINGS: NumericSetting = NumericSetting {
     unit: SettingUnit::Count,
     per_account: true,
 };
+/// One record per calendar whose events the account gave colours of its own
+/// (docs/plans/calendar-event-colours.md).
+pub const ACCOUNT_RECORDS_CALENDAR_EVENT_COLOURS: NumericSetting = NumericSetting {
+    key: "calendar.records.event_colours",
+    field: "accountRecordsCalendarEventColours",
+    default: 500,
+    min: 1,
+    max: 10_000,
+    unit: SettingUnit::Count,
+    per_account: true,
+};
 /// The meetings an account's list keeps; a device adding one past it
 /// removes the oldest in the same batch.
 pub const ACCOUNT_RECORDS_JOINED_MEETINGS: NumericSetting = NumericSetting {
@@ -1844,7 +1855,7 @@ pub const ACCOUNT_RECORDS_TOMBSTONE_DAYS: NumericSetting = NumericSetting {
     unit: SettingUnit::Days,
     per_account: false,
 };
-pub const ACCOUNT_RECORDS_SETTINGS: [NumericSetting; 11] = [
+pub const ACCOUNT_RECORDS_SETTINGS: [NumericSetting; 12] = [
     ACCOUNT_RECORDS_PASS_SECRETS,
     ACCOUNT_RECORDS_CHAT_GROUPS,
     ACCOUNT_RECORDS_CHAT_CONTACTS,
@@ -1852,6 +1863,7 @@ pub const ACCOUNT_RECORDS_SETTINGS: [NumericSetting; 11] = [
     ACCOUNT_RECORDS_CHAT_ATTACHMENTS,
     ACCOUNT_RECORDS_CONTACT_GROUPS,
     ACCOUNT_RECORDS_CALENDAR_SETTINGS,
+    ACCOUNT_RECORDS_CALENDAR_EVENT_COLOURS,
     ACCOUNT_RECORDS_JOINED_MEETINGS,
     ACCOUNT_RECORDS_BATCH_ITEMS,
     ACCOUNT_RECORDS_PAGE,

@@ -346,3 +346,11 @@ entry is due stays each list's own rule (a group entry's random delay, a
 block's immediate write on the web): those are what a server could learn
 from timing, not loop plumbing. The web calls it from its account-lists
 timer and its receive pass.
+
+## Scope 10: `calendarEventColours` (2026-12-18)
+
+The account's own colours for one calendar's events, one record per
+calendar, ids hashed from the calendar id as `calendarSettings`' are (purpose
+38 `CalendarEventColours`, padded to 256-byte buckets, up to 64 KiB). The
+count is `accountRecordsCalendarEventColours` (500). Design:
+[`calendar-event-colours.md`](calendar-event-colours.md).

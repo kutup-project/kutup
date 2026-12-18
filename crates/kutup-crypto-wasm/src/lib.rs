@@ -782,7 +782,8 @@ fn generic_account_purpose(value: u16) -> Result<AccountRecordPurpose, JsValue> 
         | AccountRecordPurpose::ChatStoreKey
         // Records-scope plaintexts: `sealScopeRecord`, `openScopeRecord`.
         | AccountRecordPurpose::ContactGroup
-        | AccountRecordPurpose::CalendarSettings => Err(js_error(
+        | AccountRecordPurpose::CalendarSettings
+        | AccountRecordPurpose::CalendarEventColours => Err(js_error(
             "this account-record purpose has its own typed export",
         )),
         purpose => Ok(purpose),
@@ -2707,7 +2708,11 @@ fn revision_arg(revision: f64) -> Result<u64, JsValue> {
 fn json_scope(scope: &str) -> Result<kutup_crypto::account_records::RecordScope, JsValue> {
     use kutup_crypto::account_records::RecordScope;
     match RecordScope::by_name(scope) {
-        Some(scope @ (RecordScope::ContactGroups | RecordScope::CalendarSettings)) => Ok(scope),
+        Some(
+            scope @ (RecordScope::ContactGroups
+            | RecordScope::CalendarSettings
+            | RecordScope::CalendarEventColours),
+        ) => Ok(scope),
         _ => Err(js_error("not a records scope with a JSON plaintext")),
     }
 }
@@ -2722,6 +2727,9 @@ fn scope_plaintext(
     match scope {
         RecordScope::ContactGroups => {
             kutup_crypto::contact_group::ContactGroupV1::decode(json)?.encode()
+        }
+        RecordScope::CalendarEventColours => {
+            kutup_crypto::calendar_event_colours::CalendarEventColoursV1::decode(json)?.encode()
         }
         _ => kutup_crypto::calendar_settings::CalendarSettingsV1::decode(json)?.encode(),
     }
