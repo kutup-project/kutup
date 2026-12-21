@@ -61,7 +61,7 @@ New module `crates/kutup-crypto/src/calendar_booking.rs`, after
   for free.)
 - **The owner's copy of the secret**: a `CalendarBookingSecretEnvelopeV1`
   from the owner to itself, bound to the page (the calendar link
-  envelope's shape with its own magic `KUTPCB1` and HPKE label, so neither
+  envelope's shape with its own magic `KUTPBK1` and HPKE label, so neither
   passes for the other), so Calendar can show the link again.
 - **A request**: X-Wing HPKE (base mode, the one suite, `hpke_xwing.rs`) to
   the owner's account key from the page's content; info and associated

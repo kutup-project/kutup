@@ -119,7 +119,7 @@ impl BookingRulesV1 {
         self.zone()?;
         if self.slot_minutes < MIN_SLOT_MINUTES
             || self.slot_minutes > MAX_SLOT_MINUTES
-            || self.slot_minutes % 5 != 0
+            || !self.slot_minutes.is_multiple_of(5)
         {
             return Err(invalid("a slot is 5 minutes to 8 hours, in steps of 5"));
         }

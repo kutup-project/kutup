@@ -33,7 +33,7 @@ const CALENDAR_LINK_HPKE_INFO: &[u8] = crate::labels::CALENDAR_LINK_SECRET_HPKE_
 /// envelope's version, opened only with the owner's account key; its own
 /// magic and label, so it never passes for a calendar link's.
 #[cfg(feature = "calendar")]
-const CALENDAR_BOOKING_MAGIC: &[u8; 8] = b"KUTPCB1\0";
+const CALENDAR_BOOKING_MAGIC: &[u8; 8] = b"KUTPBK1\0";
 #[cfg(feature = "calendar")]
 const CALENDAR_BOOKING_HPKE_INFO: &[u8] = crate::labels::CALENDAR_BOOKING_SECRET_HPKE_V1;
 /// The AAD: magic, suite, reserved, object id, number, both incarnations and
