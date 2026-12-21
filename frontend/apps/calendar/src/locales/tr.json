@@ -868,6 +868,45 @@
       "bookingRanges": "Bir sayfada en fazla {{max}} saat aralığı olabilir.",
       "notOwnCalendar": "Randevular yalnızca kendi takvimlerinize eklenebilir.",
       "bookingRules": "Bu saatler kullanılamıyor. Saatleri ve saat dilimini kontrol edin."
+    },
+    "public": {
+      "opening": "Randevu sayfası açılıyor…",
+      "loading": "Boş zamanlar yükleniyor…",
+      "private": "Uçtan uca şifreli: kimin randevu aldığını yalnızca sayfanın sahibi görür.",
+      "gone": {
+        "title": "Bu randevu sayfası kullanılamıyor",
+        "body": "Bağlantı eksik olabilir ya da sayfa silinmiş olabilir. Bağlantıyı sahibinden yeniden isteyin."
+      },
+      "unreadable": "Randevu sayfası yüklenemedi. Daha sonra yeniden deneyin.",
+      "paused": "Bu sayfa şu anda randevu almıyor.",
+      "times": "Boş zamanlar",
+      "zone": "Saatler sizin saat diliminizde ({{zone}}).",
+      "previous": "Önceki hafta",
+      "next": "Sonraki hafta",
+      "none": "Bu hafta boş zaman yok.",
+      "chosen": "{{day}}, {{from}}–{{to}}",
+      "name": "Adınız",
+      "email": "E-postanız",
+      "note": "Not (isteğe bağlı)",
+      "back": "Geri",
+      "request": "Bu zamanı iste",
+      "requested": {
+        "title": "İstendi",
+        "body": "{{day}} saat {{time}} sizin için ayrıldı. Onaylandığında {{email}} adresine davet gelecek."
+      },
+      "refused": {
+        "slotTaken": "Bu zamanı az önce başkası aldı. Lütfen başka bir zaman seçin.",
+        "slotNotOffered": "Bu zaman artık sunulmuyor. Lütfen başka bir zaman seçin.",
+        "bookingPaused": "Bu sayfa şu anda randevu almıyor.",
+        "bookingDayLimit": "Bu sayfa bugün daha fazla randevu alamıyor. Lütfen yarın yeniden deneyin.",
+        "openBookingsLimit": "Bu sayfa şu anda daha fazla randevu alamıyor. Lütfen daha sonra yeniden deneyin.",
+        "rateLimited": "Çok fazla deneme. Lütfen biraz bekleyip yeniden deneyin.",
+        "failed": "Randevu gönderilemedi. Lütfen yeniden deneyin."
+      }
+    },
+    "completer": {
+      "made": "Randevu takviminize eklendi; {{email}} davet edildi.",
+      "unsent": "Bir randevu takviminize eklendi, ancak {{email}} adresine davet gönderilemedi. Yeniden davet etmek için etkinliği açın."
     }
   }
 }

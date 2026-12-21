@@ -7,6 +7,7 @@ import { TooltipProvider } from '@kutup/ui/components/tooltip'
 import { Boot } from './app/Boot'
 import { CalendarShell } from './app/CalendarShell'
 import { CalendarPage } from './features/CalendarPage'
+import { BookingPublicPage } from './features/booking/BookingPublicPage'
 import { PublicCalendarPage } from './features/public/PublicCalendarPage'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -41,6 +42,8 @@ export function App() {
           {/* A calendar link (docs/plans/calendar-e3.md §3): no account, no
               session, nothing asked of the account app. */}
           <Route path="/l/:linkId" element={<PublicCalendarPage />} />
+          {/* A booking page (docs/plans/calendar-booking-pages.md): no account either. */}
+          <Route path="/book/:pageId" element={<BookingPublicPage />} />
           <Route path="*" element={<SignedIn />} />
         </Routes>
         <Toaster />

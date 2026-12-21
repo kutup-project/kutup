@@ -868,6 +868,45 @@
       "bookingRanges": "A page can have at most {{max}} spans of hours.",
       "notOwnCalendar": "Bookings can go only to your own calendars.",
       "bookingRules": "These hours can't be used. Check the times and the time zone."
+    },
+    "public": {
+      "opening": "Opening the booking page…",
+      "loading": "Loading free times…",
+      "private": "End-to-end encrypted: only the page's owner sees who books.",
+      "gone": {
+        "title": "This booking page isn't available",
+        "body": "The link may be incomplete, or the page was deleted. Ask its owner for the link again."
+      },
+      "unreadable": "The booking page could not be loaded. Try again later.",
+      "paused": "This page isn't taking bookings right now.",
+      "times": "Free times",
+      "zone": "Times are in your time zone ({{zone}}).",
+      "previous": "Previous week",
+      "next": "Next week",
+      "none": "No free times this week.",
+      "chosen": "{{day}}, {{from}}–{{to}}",
+      "name": "Your name",
+      "email": "Your email",
+      "note": "A note (optional)",
+      "back": "Back",
+      "request": "Request this time",
+      "requested": {
+        "title": "Requested",
+        "body": "{{day}} at {{time}} is held for you. You'll get an invitation at {{email}} once it's confirmed."
+      },
+      "refused": {
+        "slotTaken": "Someone just took that time. Please choose another.",
+        "slotNotOffered": "That time is no longer offered. Please choose another.",
+        "bookingPaused": "This page isn't taking bookings right now.",
+        "bookingDayLimit": "This page can't take more bookings today. Please try again tomorrow.",
+        "openBookingsLimit": "This page can't take more bookings right now. Please try again later.",
+        "rateLimited": "Too many tries. Please wait a little and try again.",
+        "failed": "The booking could not be sent. Please try again."
+      }
+    },
+    "completer": {
+      "made": "Booking added to your calendar; {{email}} is invited.",
+      "unsent": "A booking was added to your calendar, but the invitation to {{email}} could not be sent. Open the event to invite them again."
     }
   }
 }

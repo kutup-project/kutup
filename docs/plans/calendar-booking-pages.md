@@ -137,24 +137,34 @@ in the live gate.
 
 ## 5. The owner's Kutup completes a booking
 
-While Calendar is open (at start, every minute, on focus), for each page
-with requests:
+As built (`calendar-core/bookings.ts` `completeBookings`, run by
+`features/booking/useBookingCompleter.ts` in Calendar's shell): while
+Calendar is open, at start, every minute and when the tab comes back, one
+pass at a time:
 
-1. Open the request (account key), check it names the slot it was posted
-   for.
-2. Make an ordinary event on the page's calendar, signed by the owner: the
-   page's title, description and location, the slot's times, the visitor
-   as an attendee (status needs-action), the owner as organizer.
-3. Send the visitor the invitation through Mail's existing outside
-   invitations (`invitationMail.ts`, the `.ics` `REQUEST`), from the
-   owner's default address.
-4. Delete the request. The event now holds the time (the page's calendar
-   is always a conflict calendar).
+1. `GET /calendar/booking-requests`; each request opened with the account
+   key, and refused unless it names the slot it was posted for (start and
+   end).
+2. An ordinary event on the page's calendar, signed by the owner, through
+   the same path as an event with participants (`saveInvitedEvent`): the
+   page's title and location, its description plus the visitor's note, the
+   slot's times, the visitor as attendee, the owner's address as organizer.
+   The `.ics` `REQUEST` goes to the visitor through Mail, as to any
+   participant (Kutup addresses inside Kutup, others by Mail's outside
+   sending).
+3. The request deleted; the event now holds the time.
 
-A request whose event was made but whose mail failed keeps the event and
-shows the failure on it, as any invitation send does. Until the request is
-done the visitor's page says "Requested; you'll get an invitation by email
-once it's confirmed."
+The event's id is the request's id and its UID `booking-<request id>@<domain>`,
+so a pass that made the event but could not delete the request finds the
+UID taken (`uidTaken`) next time and only deletes it: a booking never
+becomes two events. A request that does not open, or whose page or
+calendar is gone, is dropped. A visitor who gave one of the owner's own
+addresses gets the event without an invitation. If the invitation fails to
+send, the event is kept and Calendar says so ("open the event to invite
+them again"); the request is not kept for it.
+
+The visitor's page says "Requested; you'll get an invitation at <email>
+once it's confirmed" until then.
 
 ## 6. What the server learns
 
@@ -164,6 +174,12 @@ title, description or location, nor who booked (name and email are sealed
 to the owner). Proton's server learns the visitor's email and the event.
 
 ## 7. Slices
+
+All three built on `feat/calendar-booking-pages` (2026-12-21). The weekly
+hours are edited as spans per weekday (several a day) rather than drawn on
+a week grid as Proton's; the rules are the same, so a grid editor can come
+later without a format change.
+
 
 1. **Crypto, schema, server**: `calendar_booking.rs` + vectors + WASM, the
    migration, both APIs, slot computation, limits, live tests.

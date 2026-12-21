@@ -2,14 +2,18 @@ import {
   bookingPageUrlSecret,
   createBookingPage,
   openBookingPage,
+  openBookingRequest,
   resealBookingPage,
+  utcToLocal,
   type BookingPageText,
+  type BookingRequest,
   type BookingRules,
+  type EventFields,
 } from '@kutup/crypto/calendar'
 import api from '@kutup/session/client'
 import type { Session } from '@kutup/session/store'
 import { isAxiosError } from 'axios'
-import { calendarAccount } from './api'
+import { calendarAccount, EventRefusedError } from './api'
 
 // Booking pages, the owner's side (docs/plans/calendar-booking-pages.md):
 // each page's text sealed under its link's secret, the owner's own copy of
@@ -125,4 +129,118 @@ export async function changeBookingPage(
 
 export async function deleteBookingPage(pageId: string): Promise<void> {
   await api.delete(`/calendar/booking-pages/${encodeURIComponent(pageId)}`)
+}
+
+// ----- completing bookings (docs/plans/calendar-booking-pages.md §5) -----
+
+/** A request waiting for this account's Kutup, as the server lists it. */
+export interface BookingRequestRow {
+  id: string
+  pageId: string
+  start: number
+  end: number
+  sealed: string
+  createdAt: string
+}
+
+/** What one pass did with a request. */
+export type BookingOutcome =
+  | { kind: 'made'; requestId: string; pageId: string; email: string; unsent: boolean }
+  | { kind: 'already'; requestId: string }
+  | { kind: 'dropped'; requestId: string; why: 'unreadable' | 'noPage' | 'noCalendar' }
+  | { kind: 'later'; requestId: string }
+
+/** How one booking becomes an event: `saveInvitedEvent`, given here so the pass can be tested. */
+export type MakeBookedEvent = (args: {
+  calendarId: string
+  fields: EventFields
+  attendees: { email: string; name: string | null }[]
+  newId: string
+}) => Promise<{ unsent: boolean }>
+
+/** An event field's UTC time from Unix seconds (`…Z`, whole seconds). */
+function utcOf(seconds: number): string {
+  return new Date(seconds * 1000).toISOString().replace('.000Z', 'Z')
+}
+
+/**
+ * One pass over the account's open requests: each opened with the account
+ * key (and checked to name the slot it was posted for), made into an event
+ * on its page's calendar with the visitor as attendee (the invitation goes
+ * through Mail), then deleted, so its slot is held by the event. The
+ * event's id and UID come from the request's, so a pass that made the
+ * event but did not delete the request finds it taken (`uidTaken`) next
+ * time and only deletes. A request that does not open, or whose page or
+ * calendar is gone, is dropped; one that failed for another reason waits
+ * for the next pass.
+ */
+export async function completeBookings(
+  session: Session,
+  serverDomain: string,
+  ownCalendarIds: ReadonlySet<string>,
+  make: MakeBookedEvent,
+): Promise<BookingOutcome[]> {
+  const { data: requests } = await api.get<BookingRequestRow[]>('/calendar/booking-requests')
+  if (!requests.length) return []
+  const pages = new Map((await loadBookingPages(session)).map((page) => [page.id, page]))
+  const owner = await calendarAccount(session)
+  const out: BookingOutcome[] = []
+  const drop = async (request: BookingRequestRow, why: 'unreadable' | 'noPage' | 'noCalendar') => {
+    await api.delete(`/calendar/booking-requests/${encodeURIComponent(request.id)}`)
+    out.push({ kind: 'dropped', requestId: request.id, why })
+  }
+  for (const request of requests) {
+    const page = pages.get(request.pageId)
+    if (!page) {
+      await drop(request, 'noPage')
+      continue
+    }
+    if (!ownCalendarIds.has(page.calendarId)) {
+      await drop(request, 'noCalendar')
+      continue
+    }
+    let asked: BookingRequest
+    try {
+      asked = await openBookingRequest(owner, request.pageId, request.start, request.sealed)
+    } catch {
+      await drop(request, 'unreadable')
+      continue
+    }
+    if (asked.end !== request.end) {
+      await drop(request, 'unreadable')
+      continue
+    }
+    const description = [page.text.description, asked.note ? `${asked.name}: ${asked.note}` : ''].filter(Boolean).join('\n\n')
+    const fields: EventFields = {
+      uid: `booking-${request.id}@${serverDomain}`,
+      dtstamp: utcOf(Math.floor(Date.now() / 1000)),
+      created: null,
+      // In the page's zone, as the owner set its hours (the invitation
+      // names the zone).
+      start: { zoned: { local: await utcToLocal(utcOf(request.start), page.rules.timeZone), tzid: page.rules.timeZone } },
+      end: { zoned: { local: await utcToLocal(utcOf(request.end), page.rules.timeZone), tzid: page.rules.timeZone } },
+      recurrenceId: null,
+      rrule: null,
+      organizer: null,
+      summary: page.text.title,
+      description: description || null,
+      location: page.text.location || null,
+      status: 'confirmed',
+      transp: 'opaque',
+      comment: null,
+    }
+    try {
+      const made = await make({ calendarId: page.calendarId, fields, attendees: [{ email: asked.email, name: asked.name }], newId: request.id })
+      out.push({ kind: 'made', requestId: request.id, pageId: page.id, email: asked.email, unsent: made.unsent })
+    } catch (error) {
+      if (error instanceof EventRefusedError && (error.code === 'uidTaken' || error.code === 'eventIdTaken')) {
+        out.push({ kind: 'already', requestId: request.id })
+      } else {
+        out.push({ kind: 'later', requestId: request.id })
+        continue
+      }
+    }
+    await api.delete(`/calendar/booking-requests/${encodeURIComponent(request.id)}`)
+  }
+  return out
 }

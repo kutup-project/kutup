@@ -259,8 +259,18 @@ export async function saveInvitedEvent(args: {
       ? { update: { id: existing.id, baseRevision: existing.revision, event: sealed.event, ...(reminders !== undefined ? { reminders } : {}), ...(invitation ? { invitation } : {}) } }
       : { create: { id: args.newId ?? crypto.randomUUID(), event: sealed.event, ...(reminders ? { reminders } : {}), ...(invitation ? { invitation } : {}) } },
   )
-  const messages = plannedMessages(account, fields, attendees, before, lng)
-  const failures = await sendMessages(account, pinned, messages)
+  // The event is stored: whatever goes wrong now is an invitation not
+  // sent, said as one (listed on the save, "Send again"), never a throw
+  // that would read as the save itself failing.
+  let messages: InvitationMessage[] = []
+  let failures: SendFailure[]
+  try {
+    messages = plannedMessages(account, fields, attendees, before, lng)
+    failures = await sendMessages(account, pinned, messages)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    failures = attendees.map((a) => ({ address: a.email, reason }))
+  }
   return { id: stored?.id ?? existing?.id ?? '', failures, messages }
 }
 

@@ -44,6 +44,7 @@ import { CalendarShortcuts } from '../features/shortcuts'
 import { useMeetingLink } from '../features/meetings/meetingLink'
 import { ShareCalendarDialog } from '../features/sharing/ShareCalendarDialog'
 import { BookingPagesNav } from '../features/booking/BookingPagesNav'
+import { useBookingCompleter } from '../features/booking/useBookingCompleter'
 import { SharedWithYou } from '../features/sharing/SharedWithYou'
 import { DueRotationDialog } from '../features/sharing/DueRotationDialog'
 import { useKeyUpkeep } from '../features/sharing/useDueRotations'
@@ -136,6 +137,7 @@ export function CalendarShell() {
   usePush()
   useEventLink()
   useDateFavicon()
+  useBookingCompleter()
   const upkeep = useKeyUpkeep()
   const [reviewing, setReviewing] = useState<Calendar | null>(null)
   const session = useRequiredSession()
