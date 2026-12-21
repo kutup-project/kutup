@@ -5,6 +5,15 @@
 // E2E_CSP_STRICT=1 a test that saw any fails; otherwise they are attached
 // to the test's report and the test goes on. Specs import from here, not
 // from '@playwright/test'.
+//
+// A second addition: when a test fails, the state of each page still open
+// is printed as one line of counts (`E2E PAGE STATE`, numbers and hosts
+// only, so it is safe in sanitized CI logs): open dialogs and menus,
+// elements hidden from assistive technology, whether the body takes clicks,
+// how many item buttons and busy markers there are. Failures that only
+// happen on CI runners (docs/research/25-ci-browser-flakes.md) can then be
+// told apart: a layer left open or hiding the page, a list not drawn, or
+// data still loading.
 import { test as base, type Browser, type BrowserContext } from '@playwright/test'
 
 export * from '@playwright/test'
@@ -42,8 +51,11 @@ const LISTENER = `(() => {
 /** What the current test has seen; the worker runs one test at a time. */
 let current: CspViolation[] = []
 const watched = new WeakSet<BrowserContext>()
+/** The contexts made during the current test, for the failure snapshot. */
+let contexts: BrowserContext[] = []
 
 async function watch(context: BrowserContext): Promise<void> {
+  if (!contexts.includes(context)) contexts.push(context)
   if (watched.has(context)) return
   watched.add(context)
   await context.exposeBinding(BINDING, (_source, record: CspViolation) => {
@@ -52,7 +64,42 @@ async function watch(context: BrowserContext): Promise<void> {
   await context.addInitScript({ content: LISTENER })
 }
 
-export const test = base.extend<{ cspViolations: CspViolation[] }, { cspWatch: void }>({
+// Runs in the page: counts only, never names or text.
+const PAGE_STATE = () => {
+  const count = (selector: string) => document.querySelectorAll(selector).length
+  return {
+    dialogs: count('[role="dialog"],[role="alertdialog"]'),
+    menus: count('[role="menu"],[role="listbox"]'),
+    ariaHidden: count('[aria-hidden="true"]'),
+    radixHidden: count('[data-aria-hidden]'),
+    inert: count('[inert]'),
+    bodyPointer: document.body?.style.pointerEvents || '-',
+    itemButtons: count('button[aria-label^="Actions for"]'),
+    busy: count('[aria-busy="true"],[data-loading="true"],.animate-pulse,.animate-spin'),
+    alerts: count('[role="alert"]'),
+    hiddenDoc: document.visibilityState,
+  }
+}
+
+/** One line per open page of a failed test (see the header). */
+async function printPageState(where: string): Promise<void> {
+  for (const context of contexts) {
+    for (const page of context.pages()) {
+      if (page.isClosed()) continue
+      let host = '-'
+      try {
+        host = new URL(page.url()).host || '-'
+      } catch {
+        // about:blank and the like
+      }
+      const state = await page.evaluate(PAGE_STATE).catch(() => null)
+      const fields = state ? Object.entries(state).map(([k, v]) => `${k}=${v}`).join(' ') : 'unreadable'
+      console.log(`E2E PAGE STATE at=${where} host=${host} ${fields}`)
+    }
+  }
+}
+
+export const test = base.extend<{ cspViolations: CspViolation[]; failureState: void }, { cspWatch: void }>({
   // The default context too, however Playwright makes it.
   context: async ({ context }, use) => {
     await watch(context)
@@ -87,6 +134,20 @@ export const test = base.extend<{ cspViolations: CspViolation[] }, { cspWatch: v
         const list = seen.map((v) => `${v.disposition} ${v.directive} ${v.blocked} on ${v.page}`).join('\n')
         throw new Error(`Content-Security-Policy violations (E2E_CSP_STRICT=1):\n${list}`)
       }
+    },
+    { auto: true },
+  ],
+  // Set up after `context` (it depends on it), so torn down before it: the
+  // pages are still open when a failure is described.
+  failureState: [
+    async ({ context }, use, testInfo) => {
+      contexts = [context]
+      await use()
+      if (testInfo.status !== testInfo.expectedStatus) {
+        const where = `${testInfo.file.split('/').pop()}:${testInfo.line}`
+        await printPageState(where).catch(() => {})
+      }
+      contexts = []
     },
     { auto: true },
   ],

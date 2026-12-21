@@ -1,0 +1,79 @@
+# 25. Browser specs that fail only on CI runners (December 2026)
+
+Status: **investigation open**. The first step, a page-state line on every
+failed test, is in place; causes and fixes follow from what it shows.
+
+## What fails
+
+Master's browser jobs (`Drive, Office and Chat browser specs`, `Mail browser
+specs`, `Clean-browser Chat backup recovery`) failed on about half the master
+runs from 2026-12-01 to 2026-12-18, each time on one or two tests, and
+passed on a re-run of the failed jobs. Taken from the CI logs' `SENSITIVE E2E
+CHECKPOINT … failure=` lines (25 master runs, both attempts):
+
+| Spec : test line | Failures | Runs |
+|---|---|---|
+| `50-drive-unique-names.spec.ts:185` (rename onto a taken name) | 4 | 47074858802, 47826928218, 48305903694, 49787456040 (attempt 2) |
+| `207-pass-new-vault-folder-keyfile.spec.ts:19` | 2 | 50287693064 (both attempts) |
+| `121-photos-marks.spec.ts` (28, 113) | 2 | 49787456040, 50287693064 |
+| `49-resumable-uploads.spec.ts:173` | 1 | 50287693064 |
+| `190-stream-worker-stopped.spec.ts:12` (sign-in, `apps.ts:240`) | 1 | 50341040589 |
+| `236-calendar-favicon-print`, `169-chat-account-identity`, `120-chat-attachment-waits`, `165-chat-group-link`, `38-chat-group-device-replaced` | 1 each | |
+
+Each job runs one Playwright worker (`workers: 1`) next to the whole stack on
+a standard 4-core `ubuntu-24.04` runner. Locally (agentic01) the failing
+tests pass: spec 50's test 20 of 20 times, and 12 of 12 with Chromium's CPU
+throttled 8× and three workers at once.
+
+## Spec 50: what its diagnostic says
+
+`renameItem` (`tests/e2e/fixtures/drive.ts`) prints a `DRIVE DIAGNOSTIC` line
+when it fails. In both runs that printed one:
+
+```
+at=…:209 writes=folder:200 listingsAfter=folders:200,files:200,files:200 newShown=0 oldShown=0 unopened=0
+at=…:206 writes=file:200   listingsAfter=folders:200,files:200,files:200 newShown=0 oldShown=0 unopened=0
+```
+
+The rename was accepted and the lists were fetched again, the dialog had
+closed (`failure=drive.ts:98`, the step after `toBeHidden`), yet for 30
+seconds no item button was found under either name, nor any unopened item.
+So not one row was found by role, which points at the page rather than the
+data:
+
+- **a layer left hiding the page**: Radix's dialog and menu mark everything
+  outside them `aria-hidden` and set `pointer-events: none` on the body; a
+  dialog opened from a menu item (Rename is one) that leaves those behind
+  hides every row from role queries; or
+- **the list not drawn**: the Explorer draws only the rows its window
+  virtualizer places on screen (`@kutup/ui/lib/shownRange`); a wrong scroll
+  margin or row height would draw none.
+
+Opening a folder or a file row is local crypto only (no request that could
+fail on a busy runner), so a row failing to open does not explain it, and it
+would show as an unopened item.
+
+Spec 207 fails right after a Select closes and a dialog opens over another
+dialog, the same kind of layering.
+
+## Step 1: describe the page when a test fails
+
+`tests/e2e/fixtures/test.ts` (every spec's `test`) now prints, for each page
+still open when a test fails, one line of counts, safe for the sanitized
+logs (hosts and numbers, no names or text):
+
+```
+E2E PAGE STATE at=<spec>:<line> host=<host> dialogs=1 menus=0 ariaHidden=28 radixHidden=5 inert=0 bodyPointer=none itemButtons=1 busy=0 alerts=0 hiddenDoc=visible
+```
+
+(That line is from a test made to fail with Drive's rename dialog open.) The
+next failure on a runner tells the two causes apart: `radixHidden>0` or
+`bodyPointer=none` with no dialog open is a layer left behind;
+`itemButtons=0` with nothing hidden is a list not drawn.
+
+## Next
+
+Read the first `E2E PAGE STATE` lines from master and fix the cause they
+show, in the app if it is the app (a stuck layer would hit people on slow
+phones too), with a spec that forces the timing. Playwright retries stay at
+zero.

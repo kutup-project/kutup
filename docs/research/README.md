@@ -31,6 +31,7 @@ history implementation. It is retained as design and debugging history;
 | [`22-signup-500-investigation.md`](./22-signup-500-investigation.md) | Open: an intermittent 500 on `POST /api/v1/auth/register` in master CI. Evidence, what is ruled out and why, the diagnostics that should name it next time. |
 | [`23-group-gateway-weekly-hour.md`](./23-group-gateway-weekly-hour.md) | Groups failed for the hour before each weekly gateway key change (Wednesday 23:00–24:00 UTC): the client refused a config near its end even when the home had nothing newer. Cause, fix (client uses it to its end; home serves the next one two minutes early), tests. |
 | [`24-mail-test-zone-serials.md`](./24-mail-test-zone-serials.md) | The mail gate's CoreDNS kept a zone's first version when a test wrote it twice in one second (same SOA serial), so `custom_domains` timed out waiting for the DKIM key. Every zone writer now takes a serial above its last. |
+| [`25-ci-browser-flakes.md`](./25-ci-browser-flakes.md) | Browser specs failing only on CI runners (about half the master runs in December 2026, one or two tests each, a different one most times; spec 50's rename four times). Every failed test now prints an `E2E PAGE STATE` line of counts to tell a layer left hiding the page from a list not drawn. Investigation open. |
 
 ### Other forward-looking notes
 
