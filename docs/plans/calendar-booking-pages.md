@@ -59,10 +59,10 @@ New module `crates/kutup-crypto/src/calendar_booking.rs`, after
   lacking the secret, cannot put its own key in its place. (Proton signs
   the calendar key's fingerprint instead; Kutup's link gives the binding
   for free.)
-- **The owner's copy of the secret**: a `CalendarLinkSecretEnvelopeV1` from
-  the owner to itself, bound to `booking:<page id>`
-  (`seal_owner_link_secret`'s envelope, its id domain kept apart from
-  calendar links'), so Calendar can show the link again.
+- **The owner's copy of the secret**: a `CalendarBookingSecretEnvelopeV1`
+  from the owner to itself, bound to the page (the calendar link
+  envelope's shape with its own magic `KUTPCB1` and HPKE label, so neither
+  passes for the other), so Calendar can show the link again.
 - **A request**: X-Wing HPKE (base mode, the one suite, `hpke_xwing.rs`) to
   the owner's account key from the page's content; info and associated
   data `kutup/calendar/booking-request/v1` ‖ page id ‖ slot start (Unix
@@ -76,44 +76,64 @@ checked in Rust and WASM.
 
 ## 4. Server
 
-Two tables (migration `…_calendar_booking_pages`):
+As built in slice 1 (`crates/kutup-server/src/calendar_booking.rs`,
+migration `20261221000000_calendar_booking_pages`; API in
+[`../api.md`](../api.md) "Booking pages").
 
-- `calendar_booking_pages`: id, account, calendar (cascade), access proof
-  hash, sealed content, the owner's secret envelope, **readable**: slot
-  length (minutes), ranges (JSON: weekly `{day, from, to}` in the page's
-  time zone, or one-off `{start, end}` in UTC), time zone, minimum notice
-  (minutes), how far ahead (days), conflict calendars (the page's own
-  always counts), paused, created, updated.
-- `calendar_booking_requests`: id, page (cascade), slot start and end,
-  sealed request, created. **Unique (page, slot start)**: a slot is held
-  once.
+**Rules** are `kutup_crypto::calendar_booking_slots::BookingRulesV1`,
+readable to the server as event times are: the page's IANA zone,
+`slotMinutes` (5 to 480, steps of 5), `noticeMinutes`, `horizonDays`,
+`weekly: [{ day, from, to }]` (ISO weekday, minutes after midnight,
+wall-clock in the zone) and `oneOff: [{ start, end }]` (Unix seconds). The
+same Rust cuts slots for the server and, through WASM, the browser's
+preview; DST follows jiff's compatible disambiguation, and a full-day busy
+block takes the page's local day.
 
-Owner API (signed in, the calendar's owner only):
-`POST/GET /calendar/booking-pages`, `GET/PUT/DELETE
-/calendar/booking-pages/{id}`, `GET /calendar/booking-pages/{id}/requests`,
-`DELETE /calendar/booking-pages/{id}/requests/{request}` (done or declined).
+Two tables:
 
-Public API (no account, the access proof in `X-Kutup-Booking-Proof`):
+- `calendar_booking_pages`: id (the client's UUID, its keys bound to it),
+  account, calendar (cascade), access proof hash, sealed content, the
+  owner's secret envelope, rules (JSON), conflict calendars, paused,
+  created, updated.
+- `calendar_booking_requests`: id, page (cascade), the owner's account,
+  slot start and end, sealed request, created. **Unique (page, slot
+  start)**; the owner's account on the row lets a slot held on one page
+  take it on all the owner's pages.
 
-- `GET /calendar/booking/{id}`: sealed content, slot length, time zone,
-  whether paused.
-- `GET /calendar/booking/{id}/slots?from&to`: **free slots** only: the
-  ranges cut into slots, minus the minimum notice, minus **busy times** of
-  the conflict calendars (`calendar_busy::blocks`, recurrences expanded,
-  as busy links answer them), minus slots held by requests on **any** of
-  the owner's pages. Nothing else of an event leaves.
-- `POST /calendar/booking/{id}/requests` { start, sealed }: the slot must
-  be one the page offers and still free, checked under a per-account
-  advisory lock with the insert (two visitors racing get one 201 and one
-  `409 slotTaken`).
+**Conflict calendars are the owner's own calendars only** (and the page's
+own always counts): busy times from a calendar someone else shared would
+tell strangers about that person's time.
 
-Limits, all site settings (editable per account where they are per
-account): `calendar.booking.pages` (pages per account, 20),
-`calendar.booking.requests_per_day` (requests a page takes a day, 50),
-`calendar.booking.requests_per_address` (per caller address an hour, 10),
-`calendar.booking.horizon_days` (the furthest a page may offer, 90),
-`calendar.booking.slots_per_page` (200, as Proton). New error codes go in
-`docs/api.md`'s table.
+Owner API (signed in): `POST/GET /calendar/booking-pages`, `PUT/DELETE
+/calendar/booking-pages/{id}`, `GET /calendar/booking-requests` (every
+page's, for the completer), `DELETE /calendar/booking-requests/{id}`.
+
+Public API (no account; the access proof in `X-Kutup-Booking-Proof`, a
+missing or wrong one the same `404` as no page; public sharing's site and
+account switches apply, as for calendar links):
+
+- `GET /calendar/booking/{id}`: sealed content, slot length, zone,
+  horizon, whether paused.
+- `GET /calendar/booking/{id}/slots?from&to` (up to 42 days): offered,
+  minus busy times (`calendar_busy::blocks`, recurrences expanded), minus
+  slots held on any of the owner's pages. Nothing else of an event leaves.
+- `POST /calendar/booking/{id}/requests` { start, sealed }: the slot must be
+  offered and free, checked and inserted under a per-owner advisory lock
+  (two visitors racing get one `201` and one `409 slotTaken`).
+
+Limits, all site settings, per account: `calendar.booking.pages` (20),
+`calendar.booking.requests_per_day` (per page, 50),
+`calendar.booking.horizon_days` (90), `calendar.booking.ranges` (200),
+`calendar.booking.open_requests` (200 waiting for the owner's Kutup); rate
+limits `calendar.rate.booking_fetches` (30 a minute per address) and
+`calendar.rate.booking_requests` (10 an hour per address). Error codes:
+`bookingRules`, `bookingHorizon`, `bookingRanges`, `notOwnCalendar`,
+`bookingPagesLimit`, `slotNotOffered`, `slotTaken`, `bookingPaused`,
+`bookingDayLimit`, `openBookingsLimit`.
+
+Tests: `crates/kutup-crypto` unit tests and `calendar-booking-v1.json`
+vectors (Rust and WASM); `crates/kutup-server/tests/calendar_booking_live.rs`
+in the live gate.
 
 ## 5. The owner's Kutup completes a booking
 

@@ -259,6 +259,29 @@ impl BookingRulesV1 {
         Ok(out)
     }
 
+    /// A full-day busy block, its dates as UTC midnights (`[start, end)`;
+    /// an empty one is its start's day), as those days in the page's zone.
+    pub fn local_days(&self, start_utc: i64, end_utc: i64) -> Result<(i64, i64)> {
+        let zone = self.zone()?;
+        let date =
+            |seconds: i64| -> Result<Date> { Ok(at(seconds)?.to_zoned(TimeZone::UTC).date()) };
+        let first = date(start_utc)?;
+        let mut last = date(end_utc)?;
+        if last <= first {
+            last = first
+                .tomorrow()
+                .map_err(|_| invalid("a date is out of range"))?;
+        }
+        let midnight = |day: Date| -> Result<i64> {
+            Ok(day
+                .to_zoned(zone.clone())
+                .map_err(|_| invalid("a date is out of range"))?
+                .timestamp()
+                .as_second())
+        };
+        Ok((midnight(first)?, midnight(last)?))
+    }
+
     /// The end of the slot starting at `start`, if the page offers it at
     /// `now`.
     pub fn offers(&self, start: i64, now: i64) -> Result<Option<i64>> {
@@ -403,6 +426,31 @@ mod tests {
         // 09:00 CET (08:00 UTC) on the 22nd, 09:00 CEST (07:00 UTC) on the 29th.
         assert_eq!(starts[0] % (24 * HOUR), 8 * HOUR);
         assert_eq!(starts[1] % (24 * HOUR), 7 * HOUR);
+    }
+
+    #[test]
+    fn a_full_day_block_takes_the_pages_local_day() {
+        let page = rules(
+            vec![WeeklyRange {
+                day: 1,
+                from: 0,
+                to: 24 * 60,
+            }],
+            vec![],
+        );
+        // 2026-12-21 as a date (UTC midnight) is Istanbul's whole Monday.
+        let utc_midnight = MONDAY + 3 * HOUR;
+        assert_eq!(
+            page.local_days(utc_midnight, utc_midnight + 24 * HOUR)
+                .unwrap(),
+            (MONDAY, MONDAY + 24 * HOUR)
+        );
+        assert_eq!(
+            page.local_days(utc_midnight, utc_midnight).unwrap(),
+            (MONDAY, MONDAY + 24 * HOUR)
+        );
+        let slots = page.offered(MONDAY, MONDAY + 24 * HOUR, MONDAY).unwrap();
+        assert!(free(&slots, &[(MONDAY, MONDAY + 24 * HOUR)]).is_empty());
     }
 
     #[test]
