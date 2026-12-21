@@ -1103,3 +1103,49 @@ pub fn open_booking_request(
         .map_err(crypto_error)?;
     to_js(&request)
 }
+
+/// A page's rules (`BookingRulesV1`), checked as the server checks them;
+/// answers them as they will be stored.
+#[wasm_bindgen(js_name = bookingRulesCheck)]
+pub fn booking_rules_check(rules: JsValue) -> Result<JsValue, JsValue> {
+    let value: serde_json::Value = from_js(rules, "booking rules")?;
+    let bytes = serde_json::to_vec(&value).map_err(|_| js_error("booking rules are an object"))?;
+    let rules = kutup_crypto::calendar_booking_slots::BookingRulesV1::decode(&bytes)
+        .map_err(crypto_error)?;
+    to_js(&rules)
+}
+
+/// The slots `rules` offer in `[from, to)` at `now` (Unix seconds), as the
+/// server cuts them before busy times are taken out: `[{ start, end }]`.
+#[wasm_bindgen(js_name = bookingOfferedSlots)]
+pub fn booking_offered_slots(
+    rules: JsValue,
+    from: f64,
+    to: f64,
+    now: f64,
+) -> Result<JsValue, JsValue> {
+    let value: serde_json::Value = from_js(rules, "booking rules")?;
+    let bytes = serde_json::to_vec(&value).map_err(|_| js_error("booking rules are an object"))?;
+    let rules = kutup_crypto::calendar_booking_slots::BookingRulesV1::decode(&bytes)
+        .map_err(crypto_error)?;
+    let whole = |value: f64| -> Result<i64, JsValue> {
+        if !value.is_finite() || value.fract() != 0.0 || value.abs() > 1e15 {
+            return Err(js_error("a time is whole seconds"));
+        }
+        Ok(value as i64)
+    };
+    #[derive(Serialize)]
+    struct Slot {
+        start: i64,
+        end: i64,
+    }
+    let slots = rules
+        .offered(whole(from)?, whole(to)?, whole(now)?)
+        .map_err(crypto_error)?;
+    to_js(
+        &slots
+            .into_iter()
+            .map(|(start, end)| Slot { start, end })
+            .collect::<Vec<_>>(),
+    )
+}
