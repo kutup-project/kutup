@@ -95,6 +95,18 @@ pub const CALENDAR_LINK_SECRET_HPKE_V1: &[u8] = b"kutup/calendar/link-secret-hpk
 /// `kutup-crypto/src/calendar_link.rs`: HKDF family for a keyed link's
 /// access proof, which its page shows the server (the server keeps its hash)
 pub const CALENDAR_LINK_ACCESS_V1: &[u8] = b"kutup/calendar/link-access/v1\0";
+/// `kutup-crypto/src/calendar_booking.rs`: HKDF family for the key, under a
+/// booking page's secret, that seals the page's content
+pub const CALENDAR_BOOKING_PAGE_V1: &[u8] = b"kutup/calendar/booking-page/v1\0";
+/// `kutup-crypto/src/calendar_booking.rs`: HKDF family for a booking page's
+/// access proof, which its visitors show the server (the server keeps its hash)
+pub const CALENDAR_BOOKING_ACCESS_V1: &[u8] = b"kutup/calendar/booking-access/v1\0";
+/// `kutup-crypto/src/calendar_booking.rs`: HPKE info prefix for a visitor's
+/// booking request, sealed to the page owner's account key
+pub const CALENDAR_BOOKING_REQUEST_HPKE_V1: &[u8] = b"kutup/calendar/booking-request-hpke/v1\0";
+/// `kutup-crypto/src/named_share.rs` (`CALENDAR_BOOKING_HPKE_INFO`): a
+/// booking page's secret, sealed to its owner's own account key
+pub const CALENDAR_BOOKING_SECRET_HPKE_V1: &[u8] = b"kutup/calendar/booking-secret-hpke/v1\0";
 /// `kutup-crypto/src/calendar_invitation.rs`: HKDF family for the key, under
 /// an event's shared session key, that names each attendee's answer row
 /// (docs/plans/calendar-e4.md §3, Q-5)
@@ -563,7 +575,7 @@ pub const FEDERATION_REQUEST_REPLAY_HASH_V1: &[u8] = b"kutup/federation/request-
 pub const FEDERATION_SIGNATURE_TAG: &str = "kutup-federation-v2";
 
 /// Every label, for the registry's own checks.
-pub const ALL: [&[u8]; 173] = [
+pub const ALL: [&[u8]; 177] = [
     SERVER_DATA_MAIL_AUTO_REPLY_SENDER_V1,
     ORG_ACCESS_REQUEST_V1,
     ORG_KEY_CERTIFICATE_V1,
@@ -676,6 +688,10 @@ pub const ALL: [&[u8]; 173] = [
     CALENDAR_LINK_PASSPHRASE_V1,
     CALENDAR_LINK_SECRET_HPKE_V1,
     CALENDAR_LINK_ACCESS_V1,
+    CALENDAR_BOOKING_PAGE_V1,
+    CALENDAR_BOOKING_ACCESS_V1,
+    CALENDAR_BOOKING_REQUEST_HPKE_V1,
+    CALENDAR_BOOKING_SECRET_HPKE_V1,
     DRIVE_PROFILE_KEY_HPKE_V1,
     DRIVE_TOP_LEVEL_NAMES_V1,
     FAKE_ACCOUNT_V1,

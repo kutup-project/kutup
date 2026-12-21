@@ -28,6 +28,14 @@ const CALENDAR_HPKE_INFO: &[u8] = crate::labels::CALENDAR_SHARE_HPKE_V1;
 const CALENDAR_LINK_MAGIC: &[u8; 8] = b"KUTPCL1\0";
 #[cfg(feature = "calendar")]
 const CALENDAR_LINK_HPKE_INFO: &[u8] = crate::labels::CALENDAR_LINK_SECRET_HPKE_V1;
+/// A booking page's secret, from its owner to itself
+/// (docs/plans/calendar-booking-pages.md §3): bound to the page and the
+/// envelope's version, opened only with the owner's account key; its own
+/// magic and label, so it never passes for a calendar link's.
+#[cfg(feature = "calendar")]
+const CALENDAR_BOOKING_MAGIC: &[u8; 8] = b"KUTPCB1\0";
+#[cfg(feature = "calendar")]
+const CALENDAR_BOOKING_HPKE_INFO: &[u8] = crate::labels::CALENDAR_BOOKING_SECRET_HPKE_V1;
 /// The AAD: magic, suite, reserved, object id, number, both incarnations and
 /// both account ids.
 const AAD_LEN: usize = 8 + 2 + 2 + 16 + 4 + 32 + 32 + 2 * ACCOUNT_ID_LEN;
@@ -417,6 +425,19 @@ share_envelope!(
     "link",
     "calendar-link-secret",
     "calendar link secret",
+    true
+);
+
+#[cfg(feature = "calendar")]
+share_envelope!(
+    CalendarBookingSecretEnvelopeV1,
+    page_id,
+    version,
+    CALENDAR_BOOKING_MAGIC,
+    CALENDAR_BOOKING_HPKE_INFO,
+    "page",
+    "calendar-booking-secret",
+    "calendar booking secret",
     true
 );
 

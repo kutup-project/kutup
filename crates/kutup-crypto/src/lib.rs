@@ -53,6 +53,8 @@ pub mod asset;
 pub mod blocks;
 #[cfg(feature = "calendar")]
 pub mod calendar;
+#[cfg(feature = "calendar")]
+pub mod calendar_booking;
 #[cfg(feature = "calendar-format")]
 pub mod calendar_event;
 pub mod calendar_event_colours;
