@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { defaultForm, formOf, minutesOf, rulesOf, textOf } from './availability'
 
 // Istanbul is UTC+3 all year: a fixed conversion is enough here.
-const toUtc = async (local: string) => new Date(`${local}+03:00`).toISOString()
-const toLocal = async (utc: string) => new Date(Date.parse(utc) + 3 * 3600_000).toISOString().slice(0, 19)
+const toUtc = (local: string) => Promise.resolve(new Date(`${local}+03:00`).toISOString())
+const toLocal = (utc: string) => Promise.resolve(new Date(Date.parse(utc) + 3 * 3600_000).toISOString().slice(0, 19))
 
 describe('booking availability form', () => {
   it('reads and writes wall-clock times', () => {
