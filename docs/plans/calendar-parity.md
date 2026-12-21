@@ -230,7 +230,7 @@ All planned in E4 (`calendar-e4.md`, slices E4a–E4e) unless said.
 
 | Feature | Proton | Kutup | Notes / where |
 |---|---|---|---|
-| Booking pages: weekly and one-off ranges, a public page where others pick a slot, the booking added to the calendar | `cal/containers/bookings/` (`BookingSidebar.tsx`, `BookingsPageManagement.tsx`, `DisplayRecurringRanges.tsx`), `cal/containers/calendar/sidebar/Bookings.tsx` | ❌ | not planned |
+| Booking pages: weekly and one-off ranges, a public page where others pick a slot, the booking added to the calendar | `cal/containers/bookings/` (`BookingSidebar.tsx`, `BookingsPageManagement.tsx`, `DisplayRecurringRanges.tsx`), `cal/containers/calendar/sidebar/Bookings.tsx` | 🔨 | [`calendar-booking-pages.md`](calendar-booking-pages.md), approved 2026-12-21 |
 
 ## Other apps and platforms
 
@@ -273,7 +273,7 @@ What people hit first, then what blocks moving from Proton or Google:
 11. **Busy-only members**, a busy default for new calendars, members on
     other servers (after E5).
 12. **Holiday calendars** (after E5, D-4).
-13. **Booking pages** (Proton's newest; its own plan when taken up).
+13. **Booking pages**: [`calendar-booking-pages.md`](calendar-booking-pages.md) (approved 2026-12-21, building).
 14. **Calendar beside Mail and Drive** (a side panel in the other apps).
 
 ## Out of scope / decided not to do
