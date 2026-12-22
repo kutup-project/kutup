@@ -25,11 +25,12 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::audit_log::{self, Actor, AdminAction};
 use crate::error::{AppError, AppResult};
 use crate::handlers::calendar::coded;
 use crate::handlers::mail_keys::{MailKeyLookup, PublicMailKey, SignedKeyList};
 use crate::handlers::trusted_uuid;
-use crate::middleware::AuthAccount;
+use crate::middleware::{AdminAccount, AuthAccount};
 use crate::site_settings::{MAIL_ALIASES_PER_ACCOUNT, MAIL_ALIAS_CONTACTS};
 use crate::AppState;
 
@@ -343,6 +344,7 @@ fn b64(value: &str, field: &str) -> AppResult<Vec<u8>> {
     responses(
         (status = 201, body = AliasView),
         (status = 400, description = "Bad prefix (aliasPrefix), a suffix not offered or expired (aliasSuffix), or bad keys"),
+        (status = 403, description = "An administrator stopped the account's aliases (aliasStopped)"),
         (status = 409, description = "The address was ever used (aliasTaken)"),
         (status = 422, description = "The account has all its aliases (aliasLimit)"),
         (status = 429, description = "Too many made in an hour (rateLimited)"),
@@ -436,6 +438,17 @@ pub async fn create(
         .bind(owner)
         .execute(&mut *tx)
         .await?;
+    let stopped: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM mail_alias_stops WHERE account_id = $1)")
+            .bind(owner)
+            .fetch_one(&mut *tx)
+            .await?;
+    if stopped {
+        return Err(coded(
+            AppError::forbidden("an administrator stopped this account's aliases"),
+            "aliasStopped",
+        ));
+    }
     if used(&mut *tx, owner).await? >= most {
         return Err(AppError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -956,6 +969,234 @@ pub async fn block_contact(
     .bind(req.blocked)
     .execute(&state.pool)
     .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ----- moderation (docs/plans/mail-aliases.md §7) -----
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TraceAlias {
+    /// A reported alias, as in the mail it sent.
+    pub address: String,
+}
+
+/// Whose a reported alias is. Never what it is for: its owner's note can't
+/// be read here.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct TracedAlias {
+    pub id: Uuid,
+    pub address: String,
+    pub account_id: Uuid,
+    pub username: String,
+    /// `active`, or the account's other state.
+    pub account_state: String,
+    pub enabled: bool,
+    pub deleted: bool,
+    pub stopped: bool,
+    pub received: i64,
+    pub sent: i64,
+    #[serde(with = "time::serde::rfc3339")]
+    #[schema(value_type = String, format = DateTime)]
+    pub created_at: OffsetDateTime,
+}
+
+/// `POST /api/v1/admin/mail/aliases/trace` — the account a reported alias
+/// belongs to, a deleted one's too while its account exists. A POST, so the
+/// address stays out of request logs. Each is written to the admin log, or
+/// not answered.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/mail/aliases/trace",
+    tag = "admin",
+    security(("BearerAuth" = [])),
+    request_body = TraceAlias,
+    responses((status = 200, body = TracedAlias), (status = 404, description = "No such alias, or its account is gone"))
+)]
+pub async fn trace(
+    State(state): State<AppState>,
+    admin: AdminAccount,
+    Json(req): Json<TraceAlias>,
+) -> AppResult<Json<TracedAlias>> {
+    let found: Option<TracedAlias> =
+        match crate::mail::typed_address(&req.address) {
+            None => None,
+            Some(address) => sqlx::query_as(
+                "SELECT a.id, a.address, u.id AS account_id, COALESCE(u.username, '') AS username,
+                        u.state AS account_state, l.enabled AND l.trashed_at IS NULL AS enabled,
+                        l.deleted_at IS NOT NULL AS deleted, l.stopped_at IS NOT NULL AS stopped,
+                        l.received, l.sent, l.created_at
+                   FROM mail_addresses a
+                   JOIN mail_aliases l ON l.address_id = a.id
+                   JOIN accounts u ON u.id = l.account_id
+                  WHERE a.state = 'alias' AND a.folded = kutup_address_folded($1)",
+            )
+            .bind(address)
+            .fetch_optional(&state.pool)
+            .await?,
+        };
+    audit_log::append(
+        &state.pool,
+        Actor::Admin(trusted_uuid(&admin.account_id)?),
+        AdminAction::MailAliasTrace,
+        found.as_ref().map(|alias| alias.account_id),
+        &serde_json::json!({ "aliasId": found.as_ref().map(|alias| alias.id), "found": found.is_some() }),
+    )
+    .await?;
+    // Its owner is told an administrator looked, as with any view of an
+    // account.
+    if let Some(alias) = &found {
+        crate::security_events::record_folded(
+            &state.pool,
+            alias.account_id,
+            crate::security_events::Kind::AdminAccess,
+        )
+        .await?;
+    }
+    found
+        .map(Json)
+        .ok_or_else(|| AppError::not_found("no such alias"))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StopAliases {
+    pub stopped: bool,
+}
+
+/// `PUT /api/v1/admin/mail/aliases/{id}` — stops one alias (it neither
+/// receives nor sends, and its owner can't turn it on), or lets it go on.
+#[utoipa::path(
+    put,
+    path = "/api/v1/admin/mail/aliases/{id}",
+    tag = "admin",
+    security(("BearerAuth" = [])),
+    params(("id" = Uuid, Path)),
+    request_body = StopAliases,
+    responses((status = 204), (status = 404))
+)]
+pub async fn stop_one(
+    State(state): State<AppState>,
+    admin: AdminAccount,
+    Path(id): Path<Uuid>,
+    Json(req): Json<StopAliases>,
+) -> AppResult<StatusCode> {
+    let owner: Option<Uuid> = sqlx::query_scalar(
+        "UPDATE mail_aliases SET stopped_at = CASE WHEN $2 THEN COALESCE(stopped_at, now()) END
+          WHERE address_id = $1 RETURNING account_id",
+    )
+    .bind(id)
+    .bind(req.stopped)
+    .fetch_optional(&state.pool)
+    .await?;
+    let owner = owner.ok_or_else(|| AppError::not_found("no such alias"))?;
+    crate::handlers::admin::audit(
+        &state.pool,
+        &admin.account_id,
+        AdminAction::MailAliasStop,
+        Some(owner),
+        serde_json::json!({ "aliasId": id, "all": false, "stopped": req.stopped }),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// An account's aliases as an administrator sees them: how many, how much;
+/// never which.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountAliases {
+    pub aliases: i64,
+    pub received: i64,
+    pub sent: i64,
+    /// All of them stopped, and no new ones.
+    pub stopped: bool,
+}
+
+/// `GET /api/v1/admin/accounts/{id}/mail-aliases`
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/accounts/{id}/mail-aliases",
+    tag = "admin",
+    security(("BearerAuth" = [])),
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = AccountAliases))
+)]
+pub async fn account_aliases(
+    State(state): State<AppState>,
+    admin: AdminAccount,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<AccountAliases>> {
+    let counts = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE deleted_at IS NULL) AS aliases,
+                COALESCE(sum(received), 0)::bigint AS received,
+                COALESCE(sum(sent), 0)::bigint AS sent,
+                EXISTS (SELECT 1 FROM mail_alias_stops WHERE account_id = $1) AS stopped
+           FROM mail_aliases WHERE account_id = $1",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    crate::handlers::admin::viewed(&state, &admin, id, "mailAliases").await?;
+    Ok(Json(counts))
+}
+
+/// `PUT /api/v1/admin/accounts/{id}/mail-aliases` — stops all of an account's
+/// aliases and its making new ones, or lets them go on.
+#[utoipa::path(
+    put,
+    path = "/api/v1/admin/accounts/{id}/mail-aliases",
+    tag = "admin",
+    security(("BearerAuth" = [])),
+    params(("id" = Uuid, Path)),
+    request_body = StopAliases,
+    responses((status = 204), (status = 404))
+)]
+pub async fn stop_all(
+    State(state): State<AppState>,
+    admin: AdminAccount,
+    Path(id): Path<Uuid>,
+    Json(req): Json<StopAliases>,
+) -> AppResult<StatusCode> {
+    let mut tx = state.pool.begin().await?;
+    // Under the lock aliases are made under, so none slips in between.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('mail_aliases:' || $1::text, 0))")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1)")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if !exists {
+        return Err(AppError::not_found("not found"));
+    }
+    sqlx::query(if req.stopped {
+        "INSERT INTO mail_alias_stops (account_id) VALUES ($1) ON CONFLICT DO NOTHING"
+    } else {
+        "DELETE FROM mail_alias_stops WHERE account_id = $1"
+    })
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE mail_aliases SET stopped_at = CASE WHEN $2 THEN COALESCE(stopped_at, now()) END
+          WHERE account_id = $1",
+    )
+    .bind(id)
+    .bind(req.stopped)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    crate::handlers::admin::audit(
+        &state.pool,
+        &admin.account_id,
+        AdminAction::MailAliasStop,
+        Some(id),
+        serde_json::json!({ "aliasId": null, "all": true, "stopped": req.stopped }),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 

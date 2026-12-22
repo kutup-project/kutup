@@ -30,6 +30,12 @@ CREATE TABLE mail_aliases (
 );
 CREATE INDEX mail_aliases_account ON mail_aliases (account_id, created_at DESC);
 
+-- Accounts an administrator stopped the aliases of: they make no new ones.
+CREATE TABLE mail_alias_stops (
+    account_id uuid PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+    stopped_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- Who wrote to an alias, or was written to from it.
 CREATE TABLE mail_alias_contacts (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

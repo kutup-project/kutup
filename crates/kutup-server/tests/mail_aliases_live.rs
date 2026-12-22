@@ -635,3 +635,125 @@ fn mail_from_an_alias_names_nobody_else() {
     );
     purge_accounts(&c, &base, &[&ada, &bob]);
 }
+
+#[test]
+fn an_administrator_traces_a_reported_alias_and_stops_it() {
+    let (Ok(base), Ok(admin)) = (
+        std::env::var("KUTUP_LIVE_SERVER"),
+        std::env::var("KUTUP_LIVE_ADMIN"),
+    ) else {
+        eprintln!("KUTUP_LIVE_SERVER or KUTUP_LIVE_ADMIN not set; skipping");
+        return;
+    };
+    let base = base.trim_end_matches('/').to_string();
+    let c = client();
+    let (name, password) = admin.split_once(':').unwrap();
+    let token = admin_token(&c, &base, password, name);
+    let (ada, bob) = (register(&c, &base), register(&c, &base));
+    let made = |prefix: &str| -> (String, Response) {
+        let (address, new) = body(
+            &ada,
+            &options(&c, &base, &ada),
+            prefix,
+            &GroupSigningKey::generate(),
+        );
+        let r = make(&c, &base, &ada, &new);
+        (address, r)
+    };
+    let (address, r) = made("shop");
+    let id = r.json::<Value>().unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let trace = |token: &str, address: &str| {
+        bearer(
+            c.post(format!("{base}/api/v1/admin/mail/aliases/trace")),
+            token,
+        )
+        .json(&json!({ "address": address }))
+        .send()
+        .unwrap()
+    };
+    let stop = |path: String, stopped: bool| {
+        bearer(c.put(format!("{base}/api/v1/admin/{path}")), &token)
+            .json(&json!({ "stopped": stopped }))
+            .send()
+            .unwrap()
+            .status()
+    };
+    let known = || get(&c, &base, &bob, &format!("mail/keys?email={address}")).status();
+
+    // Administrators only; any spelling of the alias; each one logged
+    // against the account it names.
+    assert_eq!(trace(&bob.token, &address).status(), StatusCode::FORBIDDEN);
+    let found: Value = trace(&token, &address.to_uppercase()).json().unwrap();
+    assert_eq!(
+        (&found["accountId"], &found["username"]),
+        (&json!(ada.id), &json!(ada.username))
+    );
+    assert_eq!(
+        trace(&token, &format!("never.{address}")).status(),
+        StatusCode::NOT_FOUND
+    );
+    let log = bearer(
+        c.get(format!(
+            "{base}/api/v1/admin/activity?actionPrefix=mailAlias."
+        )),
+        &token,
+    )
+    .send()
+    .unwrap()
+    .text()
+    .unwrap();
+    assert!(
+        log.contains("mailAlias.trace") && log.contains(&id),
+        "{log}"
+    );
+    assert!(!log.contains(&address), "the log names no alias");
+
+    // Stopped: no address at all, and its owner can't turn it on.
+    assert_eq!(
+        stop(format!("mail/aliases/{id}"), true),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(known(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        code(change(&c, &base, &ada, &id, json!({ "enabled": true }))),
+        (StatusCode::FORBIDDEN, "aliasStopped".into())
+    );
+    assert_eq!(
+        stop(format!("mail/aliases/{id}"), false),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(known(), StatusCode::OK);
+
+    // The account's: all of them, and no new ones until let go on.
+    let all = format!("accounts/{}/mail-aliases", ada.id);
+    assert_eq!(stop(all.clone(), true), StatusCode::NO_CONTENT);
+    assert_eq!(known(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        code(made("more").1),
+        (StatusCode::FORBIDDEN, "aliasStopped".into())
+    );
+    let counts: Value = bearer(c.get(format!("{base}/api/v1/admin/{all}")), &token)
+        .send()
+        .unwrap()
+        .json()
+        .unwrap();
+    assert_eq!(
+        (&counts["aliases"], &counts["stopped"]),
+        (&json!(1), &json!(true))
+    );
+    assert_eq!(stop(all, false), StatusCode::NO_CONTENT);
+    assert_eq!(made("more").1.status(), StatusCode::CREATED);
+
+    // Deleted for good, it can still be traced.
+    change(&c, &base, &ada, &id, json!({ "trashed": true }));
+    delete(&c, &base, &ada, &id);
+    let found: Value = trace(&token, &address).json().unwrap();
+    assert_eq!(
+        (&found["accountId"], &found["deleted"]),
+        (&json!(ada.id), &json!(true))
+    );
+    purge_accounts(&c, &base, &[&ada, &bob]);
+}

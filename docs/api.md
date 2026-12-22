@@ -300,7 +300,7 @@ Specific codes, where an app does something particular (a test in
 | `aliasSuffix` | 400 | An alias's suffix this server did not offer this account, or offered over an hour ago |
 | `aliasTaken` | 409 | An alias address that was ever used, by anyone |
 | `aliasLimit` | 422 | More aliases than the site's `mail.aliases_per_account` (`max`), those in the trash included |
-| `aliasStopped` | 403 | Turning on an alias an administrator stopped |
+| `aliasStopped` | 403 | Turning on an alias an administrator stopped, or making one while they stopped the account's |
 | `aliasNotTrashed` | 409 | Deleting for good an alias that is not in the trash |
 | `aliasNamesOwner` | 422 | Mail sent from an alias whose readable headers name another of its owner's addresses, other than as a recipient |
 | `expiryRequired` | 400 | Taking a public link's expiry off while the site caps expiry (`drive.public_link_max_expiry_days` above 0): every link expires |
@@ -3254,6 +3254,17 @@ its Message-ID on the alias domain; `403 addressDisabled` while it is off.
   accepted, dropped and counted: its sender isn't told.
 - `DELETE /api/v1/mail/aliases/{id}`: for good, from the trash only. The
   address is never given out again.
+
+Moderation, administrators only:
+
+- `POST /api/v1/admin/mail/aliases/trace` `{ address }` → `{ id, address,
+  accountId, username, accountState, enabled, deleted, stopped, received,
+  sent, createdAt }`: whose a reported alias is, a deleted one's too while
+  its account exists. Written to the admin log (`mailAlias.trace`), or not
+  answered.
+- `PUT /api/v1/admin/mail/aliases/{id}` `{ stopped }`: one alias.
+- `GET /api/v1/admin/accounts/{id}/mail-aliases` → `{ aliases, received, sent,
+  stopped }`, never which; `PUT` `{ stopped }`: all of them, and no new ones.
 
 `GET /api/v1/mail/keys` answers an alias that is on as it does a shared
 mailbox: `groupId` (the alias's id), `firstSigner`, its keys and key lists,

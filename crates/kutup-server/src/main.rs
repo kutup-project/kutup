@@ -2783,6 +2783,18 @@ fn build_router(state: AppState) -> Router {
                         .delete(handlers::mail_groups::admin_delete),
                 )
                 .route(
+                    "/api/v1/admin/mail/aliases/trace",
+                    post(mail_aliases::trace),
+                )
+                .route(
+                    "/api/v1/admin/mail/aliases/:id",
+                    put(mail_aliases::stop_one),
+                )
+                .route(
+                    "/api/v1/admin/accounts/:id/mail-aliases",
+                    get(mail_aliases::account_aliases).put(mail_aliases::stop_all),
+                )
+                .route(
                     "/api/v1/admin/accounts/:id/mail-sending",
                     get(handlers::mail_sending::one).put(handlers::mail_sending::update),
                 )
