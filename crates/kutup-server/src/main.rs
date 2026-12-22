@@ -1533,6 +1533,10 @@ fn build_router(state: AppState) -> Router {
             patch(mail_aliases::change).delete(mail_aliases::delete),
         )
         .route(
+            "/api/v1/mail/aliases/:id/contacts",
+            get(mail_aliases::contacts).put(mail_aliases::block_contact),
+        )
+        .route(
             "/api/v1/mail/addresses/:id/keys",
             post(handlers::mail_keys::add_key),
         )

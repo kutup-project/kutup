@@ -1271,7 +1271,9 @@
         "mailKeysPerAddress": "Keys per address",
         "mailKeysPerAddressHint": "Each address keeps its current key and older ones to read old mail. Lists that already hold more keep them.",
         "mailAliasesPerAccount": "Aliases per account",
-        "mailAliasesPerAccountHint": "How many Mail aliases one account has at a time, those in its trash included."
+        "mailAliasesPerAccountHint": "How many Mail aliases one account has at a time, those in its trash included.",
+        "mailAliasContacts": "Contacts kept per alias",
+        "mailAliasContactsHint": "How many of an alias's correspondents are listed. Past it the one longest unheard of goes, never a blocked one."
       },
       "passLimits": {
         "passArgon2MinMemoryMib": "Least Argon2 memory (MiB)",

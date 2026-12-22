@@ -142,6 +142,8 @@ All file content and metadata are encrypted client-side; the server stores only 
         crate::mail_aliases::create,
         crate::mail_aliases::change,
         crate::mail_aliases::delete,
+        crate::mail_aliases::contacts,
+        crate::mail_aliases::block_contact,
         crate::handlers::mail_keys::update_key_list,
         crate::handlers::mail_addresses::order,
         crate::handlers::mail_addresses::disable,

@@ -30,7 +30,7 @@ use crate::handlers::calendar::coded;
 use crate::handlers::mail_keys::{MailKeyLookup, PublicMailKey, SignedKeyList};
 use crate::handlers::trusted_uuid;
 use crate::middleware::AuthAccount;
-use crate::site_settings::MAIL_ALIASES_PER_ACCOUNT;
+use crate::site_settings::{MAIL_ALIASES_PER_ACCOUNT, MAIL_ALIAS_CONTACTS};
 use crate::AppState;
 
 /// Aliases made per account (`mail.rate.aliases`).
@@ -677,6 +677,211 @@ pub(crate) async fn lookup(state: &AppState, address: &str) -> AppResult<Option<
             })
             .collect(),
     }))
+}
+
+// ----- receiving (docs/plans/mail-aliases.md §5) -----
+
+/// Whether `address` is on this server's alias domain.
+pub(crate) fn on_domain(state: &AppState, address: &str) -> bool {
+    let domain = address.trim().rsplit_once('@').map(|(_, domain)| domain);
+    matches!((domain, state.config.mail_alias_domain.as_deref()),
+        (Some(domain), Some(aliases)) if domain.eq_ignore_ascii_case(aliases))
+}
+
+/// The alias `recipient` names, if it takes mail now (a `+tag` ignored, any
+/// spelling). None otherwise, the same for one that is off, trashed,
+/// stopped, deleted or was never made.
+pub(crate) async fn recipient_row(
+    state: &AppState,
+    recipient: &str,
+) -> sqlx::Result<Option<crate::mail::RecipientRow>> {
+    let Some((local, domain)) = recipient.trim().rsplit_once('@') else {
+        return Ok(None);
+    };
+    let local = local.split_once('+').map_or(local, |(base, _)| base);
+    let Some(address) = crate::mail::typed_address(&format!("{local}@{domain}")) else {
+        return Ok(None);
+    };
+    sqlx::query_as(
+        "SELECT a.id, a.account_id, k.public_key, u.storage_used_bytes
+           FROM mail_addresses a
+           JOIN mail_aliases l ON l.address_id = a.id
+           JOIN accounts u ON u.id = a.account_id AND u.state = 'active'
+           LEFT JOIN mail_address_keys k ON k.address_id = a.id AND k.is_primary
+          WHERE a.state = 'alias'
+            AND a.folded = kutup_fold(split_part($1, '@', 1)) || '@' || split_part($1, '@', 2)
+            AND l.enabled AND l.trashed_at IS NULL AND l.deleted_at IS NULL
+            AND l.stopped_at IS NULL",
+    )
+    .bind(address)
+    .fetch_optional(&state.pool)
+    .await
+}
+
+/// A contact as an alias keeps it: lowercased; none for no usable address.
+fn contact_key(address: &str) -> Option<String> {
+    let address = address.trim().to_lowercase();
+    (address.contains('@') && (3..=320).contains(&address.len())).then_some(address)
+}
+
+/// Whether `from` is a contact blocked on the alias `address_id` (false for
+/// an address that is no alias), counted when it is.
+pub(crate) async fn blocks(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    address_id: Uuid,
+    from: &str,
+) -> sqlx::Result<bool> {
+    let Some(from) = contact_key(from) else {
+        return Ok(false);
+    };
+    let blocked = sqlx::query(
+        "WITH contact AS (
+             UPDATE mail_alias_contacts SET blocked = blocked + 1, last_seen_at = now()
+              WHERE alias_id = $1 AND address = $2 AND blocked_at IS NOT NULL
+              RETURNING alias_id)
+         UPDATE mail_aliases SET blocked = blocked + 1
+          WHERE address_id IN (SELECT alias_id FROM contact)",
+    )
+    .bind(address_id)
+    .bind(from)
+    .execute(&mut **tx)
+    .await?;
+    Ok(blocked.rows_affected() > 0)
+}
+
+/// Counts a message stored through `address_id`, if it is an alias, and
+/// keeps its sender as the alias's contact.
+pub(crate) async fn received(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    address_id: Uuid,
+    from: &str,
+) -> sqlx::Result<()> {
+    let alias = sqlx::query(
+        "UPDATE mail_aliases SET received = received + 1, last_used_at = now()
+          WHERE address_id = $1",
+    )
+    .bind(address_id)
+    .execute(&mut **tx)
+    .await?;
+    let Some(from) = contact_key(from).filter(|_| alias.rows_affected() > 0) else {
+        return Ok(());
+    };
+    let new: bool = sqlx::query_scalar(
+        "INSERT INTO mail_alias_contacts (alias_id, address, received) VALUES ($1, $2, 1)
+         ON CONFLICT (alias_id, address) DO UPDATE
+            SET received = mail_alias_contacts.received + 1, last_seen_at = now()
+         RETURNING received = 1 AND sent = 0",
+    )
+    .bind(address_id)
+    .bind(&from)
+    .fetch_one(&mut **tx)
+    .await?;
+    if new {
+        // Never a blocked one: forgetting it would let its mail in again.
+        let most = MAIL_ALIAS_CONTACTS.load(&mut **tx).await?;
+        sqlx::query(
+            "DELETE FROM mail_alias_contacts WHERE id IN (
+                SELECT id FROM mail_alias_contacts
+                 WHERE alias_id = $1 AND blocked_at IS NULL AND address <> $2
+                 ORDER BY last_seen_at
+                 LIMIT GREATEST(0, (SELECT count(*) FROM mail_alias_contacts
+                                     WHERE alias_id = $1) - $3))",
+        )
+        .bind(address_id)
+        .bind(&from)
+        .bind(most)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+// ----- contacts -----
+
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct AliasContact {
+    pub id: Uuid,
+    pub address: String,
+    pub is_blocked: bool,
+    pub received: i64,
+    pub sent: i64,
+    pub blocked: i64,
+    #[serde(with = "time::serde::rfc3339")]
+    #[schema(value_type = String, format = DateTime)]
+    pub last_seen_at: OffsetDateTime,
+}
+
+/// `GET /api/v1/mail/aliases/{id}/contacts` — who wrote to the alias, or was
+/// written to from it, the latest first.
+#[utoipa::path(
+    get,
+    path = "/api/v1/mail/aliases/{id}/contacts",
+    tag = "mail",
+    security(("BearerAuth" = [])),
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = Vec<AliasContact>), (status = 404))
+)]
+pub async fn contacts(
+    State(state): State<AppState>,
+    user: AuthAccount,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<Vec<AliasContact>>> {
+    let owner = trusted_uuid(&user.account_id)?;
+    view(&state, owner, id).await?;
+    Ok(Json(
+        sqlx::query_as(
+            "SELECT id, address, blocked_at IS NOT NULL AS is_blocked, received, sent, blocked,
+                    last_seen_at
+               FROM mail_alias_contacts WHERE alias_id = $1
+              ORDER BY last_seen_at DESC, id LIMIT 1000",
+        )
+        .bind(id)
+        .fetch_all(&state.pool)
+        .await?,
+    ))
+}
+
+/// `PUT /api/v1/mail/aliases/{id}/contacts` body.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BlockContact {
+    pub address: String,
+    pub blocked: bool,
+}
+
+/// `PUT /api/v1/mail/aliases/{id}/contacts` — blocks or unblocks an address
+/// on this alias (one that never wrote to it too).
+#[utoipa::path(
+    put,
+    path = "/api/v1/mail/aliases/{id}/contacts",
+    tag = "mail",
+    security(("BearerAuth" = [])),
+    params(("id" = Uuid, Path)),
+    request_body = BlockContact,
+    responses((status = 204), (status = 400), (status = 404))
+)]
+pub async fn block_contact(
+    State(state): State<AppState>,
+    user: AuthAccount,
+    Path(id): Path<Uuid>,
+    Json(req): Json<BlockContact>,
+) -> AppResult<StatusCode> {
+    let owner = trusted_uuid(&user.account_id)?;
+    view(&state, owner, id).await?;
+    let address =
+        contact_key(&req.address).ok_or_else(|| AppError::bad_request("not an address"))?;
+    sqlx::query(
+        "INSERT INTO mail_alias_contacts (alias_id, address, blocked_at)
+         VALUES ($1, $2, CASE WHEN $3 THEN now() END)
+         ON CONFLICT (alias_id, address) DO UPDATE SET blocked_at = EXCLUDED.blocked_at",
+    )
+    .bind(id)
+    .bind(address)
+    .bind(req.blocked)
+    .execute(&state.pool)
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[cfg(test)]

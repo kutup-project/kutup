@@ -34,7 +34,7 @@ fn options(c: &Client, base: &str, user: &User) -> Value {
 }
 
 /// Gives `user`'s own address its key, as the Account app does.
-fn key_own_address(c: &Client, base: &str, user: &User) {
+fn key_own_address(c: &Client, base: &str, user: &User) -> Keys {
     let addresses: Value = get(c, base, user, "mail/addresses").json().unwrap();
     let id = addresses[0]["id"].as_str().unwrap();
     let address = addresses[0]["address"].as_str().unwrap();
@@ -76,6 +76,17 @@ fn key_own_address(c: &Client, base: &str, user: &User) {
     .send()
     .unwrap();
     assert_eq!(r.status(), StatusCode::OK);
+    Keys {
+        address: address.to_owned(),
+        public: key.public_key,
+        secret: key.secret_key.to_vec(),
+    }
+}
+
+struct Keys {
+    address: String,
+    public: Vec<u8>,
+    secret: Vec<u8>,
 }
 
 /// The body that makes `prefix` with the first suffix `offered`, as Mail
@@ -294,5 +305,184 @@ fn an_alias_is_made_looked_up_and_ended_without_naming_its_owner() {
             (StatusCode::CONFLICT, "aliasTaken".into())
         );
     }
+    purge_accounts(&c, &base, &[&ada, &bob]);
+}
+
+/// Bob's message to `to`, end to end, as Mail sends it: the send's answer.
+fn write(
+    c: &Client,
+    base: &str,
+    bob: (&User, &Keys),
+    to: (&str, &[u8]),
+    subject: &str,
+) -> Response {
+    let (user, keys) = bob;
+    let domain = keys.address.split_once('@').unwrap().1;
+    let message_id = format!("{}@{domain}", uuid::Uuid::new_v4());
+    let mime = format!(
+        "From: <{}>\r\nTo: <{}>\r\nSubject: {subject}\r\nMessage-ID: <{message_id}>\r\n\
+         MIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nMerhaba.\r\n",
+        keys.address, to.0
+    );
+    let split =
+        mail_key::encrypt_split(&[&keys.public, to.1], &keys.secret, mime.as_bytes()).unwrap();
+    let meta = json!({
+        "subject": subject,
+        "to": [{ "address": to.0 }],
+        "messageId": message_id,
+        "keyPackets": { "self": b64(&split.key_packets[0]), to.0: b64(&split.key_packets[1]) },
+    });
+    let part = |bytes: Vec<u8>, name: &str| {
+        reqwest::blocking::multipart::Part::bytes(bytes).file_name(name.to_owned())
+    };
+    let form = reqwest::blocking::multipart::Form::new()
+        .part("meta", part(serde_json::to_vec(&meta).unwrap(), "meta"))
+        .part("data", part(split.data_packet.clone(), "data"));
+    bearer(c.post(format!("{base}/api/v1/mail/send")), &user.token)
+        .multipart(form)
+        .send()
+        .unwrap()
+}
+
+fn inbox(c: &Client, base: &str, user: &User) -> Vec<Value> {
+    let page: Value = get(c, base, user, "mail/messages?folder=inbox")
+        .json()
+        .unwrap();
+    page["messages"].as_array().unwrap().clone()
+}
+
+/// What `find` finds in the inbox within 20 seconds.
+fn arrives(c: &Client, base: &str, user: &User, find: impl Fn(&Value) -> bool) -> Value {
+    for _ in 0..100 {
+        if let Some(found) = inbox(c, base, user).into_iter().find(|m| find(m)) {
+            return found;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    panic!("nothing arrived: {:?}", inbox(c, base, user));
+}
+
+#[test]
+fn an_alias_receives_blocks_a_contact_and_never_answers_by_itself() {
+    let Ok(base) = std::env::var("KUTUP_LIVE_SERVER") else {
+        eprintln!("KUTUP_LIVE_SERVER not set; skipping");
+        return;
+    };
+    let base = base.trim_end_matches('/').to_string();
+    let c = client();
+    let (ada, bob) = (register(&c, &base), register(&c, &base));
+    let adas = key_own_address(&c, &base, &ada);
+    let bobs = key_own_address(&c, &base, &bob);
+    let from_bob = (&bob, &bobs);
+    let (address, new) = body(
+        &ada,
+        &options(&c, &base, &ada),
+        "shop",
+        &GroupSigningKey::generate(),
+    );
+    let key = b64_decode(new["publicKey"].as_str().unwrap());
+    let alias: Value = make(&c, &base, &ada, &new).json().unwrap();
+    let id = alias["id"].as_str().unwrap().to_string();
+    let to_alias = (address.as_str(), key.as_slice());
+    let counts = || -> (i64, i64) {
+        let all: Vec<Value> = get(&c, &base, &ada, "mail/aliases").json().unwrap();
+        (
+            all[0]["received"].as_i64().unwrap(),
+            all[0]["blocked"].as_i64().unwrap(),
+        )
+    };
+
+    // Ada is away: her auto-reply goes from her real address.
+    let r = bearer(c.put(format!("{base}/api/v1/mail/auto-reply")), &ada.token)
+        .json(
+            &json!({ "enabled": true, "repeat": "permanent", "zone": "Europe/Istanbul",
+                       "messageHtml": "<p>Away.</p>", "messageText": "Away." }),
+        )
+        .send()
+        .unwrap();
+    assert!(r.status().is_success(), "{}", r.text().unwrap());
+
+    // Bob writes to the alias: end to end, into Ada's inbox, opened with the
+    // alias's key; Bob is its contact.
+    let r = write(&c, &base, from_bob, to_alias, "to the alias");
+    assert_eq!(r.status(), StatusCode::OK, "{}", r.text().unwrap());
+    let got = arrives(&c, &base, &ada, |m| m["subject"] == "to the alias");
+    assert_eq!(got["protection"], "endToEnd");
+    assert_eq!(got["to"][0]["address"], address.as_str());
+    assert_eq!(counts(), (1, 0));
+    let contacts = format!("mail/aliases/{id}/contacts");
+    let known: Vec<Value> = get(&c, &base, &ada, &contacts).json().unwrap();
+    assert_eq!(known.len(), 1);
+    assert_eq!(
+        (&known[0]["address"], &known[0]["received"]),
+        (&json!(bobs.address), &json!(1))
+    );
+    assert_eq!(
+        get(&c, &base, &bob, &contacts).status(),
+        StatusCode::NOT_FOUND
+    );
+
+    // Then to her real address, which is answered: the one answer Bob gets.
+    // The alias stayed silent, though it was written to first.
+    assert_eq!(
+        write(&c, &base, from_bob, (&adas.address, &adas.public), "to Ada").status(),
+        StatusCode::OK
+    );
+    let answer = arrives(&c, &base, &bob, |_| true);
+    assert_eq!(answer["from"]["address"], adas.address.as_str());
+    assert!(
+        answer["subject"].as_str().unwrap().contains("to Ada"),
+        "{answer}"
+    );
+    assert_eq!(inbox(&c, &base, &bob).len(), 1);
+
+    // Blocked on the alias: Bob is told nothing, nothing is stored, and it
+    // is counted. His mail to her real address still comes.
+    let block = |blocked: bool| {
+        let r = bearer(c.put(format!("{base}/api/v1/{contacts}")), &ada.token)
+            .json(&json!({ "address": bobs.address.to_uppercase(), "blocked": blocked }))
+            .send()
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::NO_CONTENT);
+    };
+    block(true);
+    let r = write(&c, &base, from_bob, to_alias, "blocked");
+    assert_eq!(r.status(), StatusCode::OK);
+    assert_eq!(
+        r.json::<Value>().unwrap()["recipients"][0]["status"],
+        "delivered"
+    );
+    write(
+        &c,
+        &base,
+        from_bob,
+        (&adas.address, &adas.public),
+        "to Ada again",
+    );
+    arrives(&c, &base, &ada, |m| m["subject"] == "to Ada again");
+    assert!(inbox(&c, &base, &ada)
+        .iter()
+        .all(|m| m["subject"] != "blocked"));
+    assert_eq!(counts(), (1, 1));
+    block(false);
+    write(&c, &base, from_bob, to_alias, "welcome back");
+    arrives(&c, &base, &ada, |m| m["subject"] == "welcome back");
+    assert_eq!(counts(), (2, 1));
+
+    // Off: refused as an address that is not there.
+    assert_eq!(
+        change(&c, &base, &ada, &id, json!({ "enabled": false })).status(),
+        StatusCode::OK
+    );
+    let refused = code(write(&c, &base, from_bob, to_alias, "off"));
+    assert_eq!(
+        refused,
+        (StatusCode::UNPROCESSABLE_ENTITY, "unknownRecipient".into())
+    );
+    let never = format!("never.{address}");
+    assert_eq!(
+        code(write(&c, &base, from_bob, (&never, &key), "never")),
+        refused
+    );
     purge_accounts(&c, &base, &[&ada, &bob]);
 }

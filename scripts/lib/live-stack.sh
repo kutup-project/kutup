@@ -41,6 +41,8 @@ export OPAQUE_SETUP_KEYS="1:0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dE="
 export KUTUP_BASE_DOMAIN="${KUTUP_BASE_DOMAIN:-backup.test}"
 # Mail aliases (docs/plans/mail-aliases.md) live on a domain of their own.
 export MAIL_ALIAS_DOMAIN="${MAIL_ALIAS_DOMAIN:-relay.$KUTUP_BASE_DOMAIN}"
+# Sends go at once: undo send has its own tests in the mail gate.
+export MAIL_DEFAULT_DELAY_SEND_SECONDS=0
 
 # shellcheck source=scripts/lib/images.sh
 . "$root_dir/scripts/lib/images.sh"

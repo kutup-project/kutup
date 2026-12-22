@@ -3231,8 +3231,9 @@ sharing is off for the site or the owner):
 
 Addresses that hide their owner's (docs/plans/mail-aliases.md), on
 `MAIL_ALIAS_DOMAIN`. What an alias is for is an account record of the
-`mailAliases` scope, unreadable here. In progress: made and looked up, not
-yet receiving or sending.
+`mailAliases` scope, unreadable here. In progress: made, looked up and
+receiving, not yet sending. Mail through an alias is never answered
+automatically.
 
 - `GET /api/v1/mail/aliases/options` → `{ domain, suffixes: [{ text, signed
   }], randomPrefix, used, limit }`; a signed suffix is good for an hour, for
@@ -3246,6 +3247,10 @@ yet receiving or sending.
   received, sent, blocked, lastUsedAt, createdAt, signerPublicKey, keys: [{
   fingerprint, publicKey, privateKeyEnvelope, primary }] }]`.
 - `PATCH /api/v1/mail/aliases/{id}` `{ enabled?, trashed? }` → the alias.
+- `GET /api/v1/mail/aliases/{id}/contacts` → `[{ id, address, isBlocked,
+  received, sent, blocked, lastSeenAt }]`, the latest first (at most 1,000);
+  `PUT …/contacts` `{ address, blocked }`. Mail from a blocked contact is
+  accepted, dropped and counted: its sender isn't told.
 - `DELETE /api/v1/mail/aliases/{id}`: for good, from the trash only. The
   address is never given out again.
 

@@ -1271,7 +1271,9 @@
         "mailKeysPerAddress": "Adres başına anahtar",
         "mailKeysPerAddressHint": "Her adres güncel anahtarını ve eski postaları okumak için eskilerini tutar. Zaten daha çok anahtar tutan listeler onları korur.",
         "mailAliasesPerAccount": "Hesap başına takma ad",
-        "mailAliasesPerAccountHint": "Bir hesabın aynı anda kaç posta takma adı olabileceği; çöptekiler dahil."
+        "mailAliasesPerAccountHint": "Bir hesabın aynı anda kaç posta takma adı olabileceği; çöptekiler dahil.",
+        "mailAliasContacts": "Takma ad başına tutulan kişi",
+        "mailAliasContactsHint": "Bir takma adla yazışan kaç kişinin listeleneceği. Sınır aşılınca en uzun süredir ses çıkmayan silinir; engellenenler silinmez."
       },
       "passLimits": {
         "passArgon2MinMemoryMib": "En az Argon2 belleği (MiB)",

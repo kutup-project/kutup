@@ -1759,7 +1759,22 @@ pub const MAIL_ALIASES_PER_ACCOUNT: NumericSetting = NumericSetting {
     unit: SettingUnit::Count,
     per_account: true,
 };
-pub const MAIL_SETTINGS: [NumericSetting; 2] = [MAIL_KEYS_PER_ADDRESS, MAIL_ALIASES_PER_ACCOUNT];
+/// The contacts one alias keeps: past it the longest unheard-of one that is
+/// not blocked goes.
+pub const MAIL_ALIAS_CONTACTS: NumericSetting = NumericSetting {
+    key: "mail.alias_contacts",
+    field: "mailAliasContacts",
+    default: 1000,
+    min: 10,
+    max: 100_000,
+    unit: SettingUnit::Count,
+    per_account: false,
+};
+pub const MAIL_SETTINGS: [NumericSetting; 3] = [
+    MAIL_KEYS_PER_ADDRESS,
+    MAIL_ALIASES_PER_ACCOUNT,
+    MAIL_ALIAS_CONTACTS,
+];
 
 /// The weakest key derivation Kutup Pass lets a vault be set to
 /// (docs/plans/pass-gaps-2.md, P2). A vault already below them still opens,

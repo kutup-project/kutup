@@ -420,6 +420,7 @@ export interface AdminSettings {
   /** The most keys one mail address's signed list may hold. */
   mailKeysPerAddress: number
   mailAliasesPerAccount: number
+  mailAliasContacts: number
   /** The account-records store (site_settings::ACCOUNT_RECORDS_SETTINGS). */
   accountRecordsPassSecrets: number
   accountRecordsChatGroups: number

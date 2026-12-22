@@ -161,6 +161,12 @@ pub async fn resolve(state: &AppState, recipient: &str) -> Result<Recipient, Rep
                 .map_err(lookup_failed)?,
             None,
         ),
+        None if crate::mail_aliases::on_domain(state, recipient) => (
+            crate::mail_aliases::recipient_row(state, recipient)
+                .await
+                .map_err(lookup_failed)?,
+            None,
+        ),
         None => match custom_domain_row(state, recipient)
             .await
             .map_err(lookup_failed)?
@@ -204,7 +210,7 @@ enum CustomDomain {
 }
 
 /// A recipient's address id, account, primary key (none yet) and use.
-type RecipientRow = (Uuid, Uuid, Option<Vec<u8>>, i64);
+pub(crate) type RecipientRow = (Uuid, Uuid, Option<Vec<u8>>, i64);
 
 /// An address on the server's own domain, in any folded spelling.
 async fn own_domain_row(
@@ -577,10 +583,12 @@ async fn record(
         },
     )
     .await?;
+    // Committed either way: what an alias's blocked contact sent is not
+    // stored, only counted.
+    tx.commit().await?;
     if !inserted {
         return Ok(None);
     }
-    tx.commit().await?;
     Ok(Some(Reply::new(250, "2.0.0", "stored")))
 }
 
@@ -693,6 +701,13 @@ pub(crate) async fn insert_message(
             _ => {}
         }
     }
+    // Through an alias: from a contact its owner blocked there, nothing is
+    // stored, and the sender isn't told.
+    if message.direction == "inbound"
+        && crate::mail_aliases::blocks(tx, message.address_id, from_address).await?
+    {
+        return Ok(false);
+    }
     let inserted: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO mail_messages
             (id, account_id, address_id, thread_id, direction, folder, seen, protection, object_key,
@@ -740,6 +755,9 @@ pub(crate) async fn insert_message(
     }
     if message.key_packet.is_some() {
         return Ok(true);
+    }
+    if message.direction == "inbound" {
+        crate::mail_aliases::received(tx, message.address_id, from_address).await?;
     }
     // A shared mailbox's message is charged to its group.
     let payer = match message.account_id {

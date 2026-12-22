@@ -1172,7 +1172,11 @@ pub(crate) async fn deliver(
         let own_domain = domain.eq_ignore_ascii_case(server_name);
         // An address on a custom domain held here is a Kutup address too:
         // its mail stays end-to-end (docs/plans/mail-custom-domains.md §5).
-        if !own_domain && !crate::mail::domains::held_here(&state, domain).await? {
+        // So is an alias (docs/plans/mail-aliases.md §4).
+        if !own_domain
+            && !crate::mail_aliases::on_domain(&state, &mailbox.address)
+            && !crate::mail::domains::held_here(&state, domain).await?
+        {
             external.push(mailbox.address.clone());
             continue;
         }
