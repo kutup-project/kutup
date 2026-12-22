@@ -370,6 +370,7 @@ async fn views(
     .fetch_all(&state.pool)
     .await?;
     let ids: Vec<Uuid> = rows.iter().map(|row| row.address_id).collect();
+    #[allow(clippy::type_complexity)]
     let keys: Vec<(Uuid, String, Vec<u8>, Vec<u8>, bool)> = sqlx::query_as(
         "SELECT address_id, fingerprint, public_key, private_key_envelope, is_primary
            FROM mail_address_keys WHERE address_id = ANY($1)
@@ -627,7 +628,7 @@ pub async fn create(
          ON CONFLICT (fingerprint) DO NOTHING",
     )
     .bind(id)
-    .bind(hex::encode(&info.fingerprint))
+    .bind(hex::encode(info.fingerprint))
     .bind(hex::encode(info.sha256_fingerprint))
     .bind(&public_key)
     .bind(&envelope)

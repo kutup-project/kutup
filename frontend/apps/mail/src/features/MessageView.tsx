@@ -190,6 +190,7 @@ export function MessageView({
   expanded,
   onToggle,
   latest = false,
+  conversationAliasId,
   onCodeCopied,
 }: {
   account: MailAccount
@@ -198,6 +199,8 @@ export function MessageView({
   onToggle: () => void
   /** The open conversation's newest message: R, Shift+R and Shift+F answer it. */
   latest?: boolean
+  /** The alias its conversation goes through, if any. */
+  conversationAliasId?: string
   /** Its one-time code was copied (Proton moves the message to Trash). */
   onCodeCopied?: () => void
 }) {
@@ -386,7 +389,7 @@ export function MessageView({
               {message.folder === 'scheduled' && message.outboxId ? (
                 <ScheduledBanner message={message} opened={opened.data} />
               ) : draft ? (
-                <Button size="sm" onClick={() => openComposer({ kind: 'draft', message, opened: opened.data })}>
+                <Button size="sm" onClick={() => openComposer({ kind: 'draft', message, opened: opened.data, conversationAliasId })}>
                   {t('read.editDraft')}
                 </Button>
               ) : (

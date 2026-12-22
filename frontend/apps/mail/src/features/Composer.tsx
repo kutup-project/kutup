@@ -55,7 +55,7 @@ import { editorHtml, InlineImage, newContentId, withContentIds, withoutMetadata 
 import { fontFamily, plainToHtml, wrapHtml, type ComposerLook } from './composerLook'
 import { ScheduleSend } from './ScheduleSend'
 import { isAddress } from './recipients'
-import { isNoReplyAddress, mentionedAttachment, messageIdFrom, otherAddressIn, ownWords } from './sendChecks'
+import { isNoReplyAddress, leavesAlias, mentionedAttachment, messageIdFrom, otherAddressIn, ownWords } from './sendChecks'
 import { sanitizeSignature } from '@kutup/mail-core/sanitize'
 import {
   AlertDialog,
@@ -706,8 +706,7 @@ function ComposerPanel({ base, target }: { base: MailAccount; target: ComposerTa
   function firstCheck(everyone: { address: string }[], confirmed: SendCheck[]): { check: SendCheck; detail?: string } | null {
     // Aliases (docs/plans/mail-aliases.md §6): an answer to one from another
     // address, or mail from one that names another address of the account.
-    const answers = (target.kind === 'reply' || target.kind === 'replyAll') && target.message.direction === 'inbound' ? target.message : null
-    if (!confirmed.includes('notAlias') && answers?.aliasId && (from || senderId !== answers.aliasId)) {
+    if (!confirmed.includes('notAlias') && leavesAlias(target, from ? null : senderId, base)) {
       return { check: 'notAlias', detail: from?.address ?? account.address }
     }
     if (!confirmed.includes('namesYou') && account.alias && !from) {

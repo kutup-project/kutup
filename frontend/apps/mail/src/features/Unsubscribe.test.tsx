@@ -58,9 +58,9 @@ describe('the unsubscribe banner', () => {
   })
 
   it('writes from the alias the mail came through, and from nobody when that is off', async () => {
-    const through = { ...message, aliasId: 'al-1' } as MailMessage
+    const through: MailMessage = { ...message, aliasId: 'al-1' }
     const mailto = raw('List-Unsubscribe: <mailto:leave@l.example>')
-    const { rerender } = render(<UnsubscribeBanner account={{ ...account, senders: [], olderKeys: [] } as unknown as MailAccount} message={through} raw={mailto} />)
+    const { rerender } = render(<UnsubscribeBanner account={{ ...account, senders: [], olderKeys: [] }} message={through} raw={mailto} />)
     expect(screen.queryByText('This message is from a mailing list.')).toBeNull()
     const alias = { addressId: 'al-1', address: 'shop.x@relay.dev', name: '', signature: '', publicKey: 'pk', key: {}, alias: true }
     rerender(<UnsubscribeBanner account={{ ...account, senders: [alias], olderKeys: [] } as unknown as MailAccount} message={through} raw={mailto} />)

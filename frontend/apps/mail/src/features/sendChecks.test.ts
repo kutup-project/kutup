@@ -1,5 +1,7 @@
+import type { MailAccount } from '@kutup/mail-core/api'
 import { describe, expect, it } from 'vitest'
-import { isNoReplyAddress, mentionedAttachment, messageIdFrom, otherAddressIn, ownWords } from './sendChecks'
+import { isNoReplyAddress, leavesAlias, mentionedAttachment, messageIdFrom, otherAddressIn, ownWords } from './sendChecks'
+import type { ComposerTarget } from './composerState'
 
 describe('the checks before a send (Proton)', () => {
   it('knows no-reply addresses as Proton does', () => {
@@ -41,5 +43,31 @@ describe('writing from an alias', () => {
   it('puts the Message-ID on the domain it is from', () => {
     expect(messageIdFrom('u-1@kutup.test', 'shop.x@relay.test')).toBe('u-1@relay.test')
     expect(messageIdFrom('u-1@relay.test', 'shop.x@relay.test')).toBe('u-1@relay.test')
+  })
+})
+
+describe('leaving an alias', () => {
+  const account = { senders: [{ addressId: 'own' }, { addressId: 'al-1' }] } as unknown as MailAccount
+  const target = (kind: string, change: object) => ({ kind, ...change }) as unknown as ComposerTarget
+  it('is asked about in every message that belongs to one, whoever wrote last', () => {
+    for (const kind of ['reply', 'replyAll', 'draft']) {
+      for (const direction of ['inbound', 'outbound']) {
+        const through = target(kind, { message: { aliasId: 'al-1', direction } })
+        expect(leavesAlias(through, 'own', account)).toBe(true)
+        expect(leavesAlias(through, null, account)).toBe(true)
+        expect(leavesAlias(through, 'al-1', account)).toBe(false)
+      }
+      expect(leavesAlias(target(kind, { message: { aliasId: null } }), 'own', account)).toBe(false)
+    }
+  })
+  it('is asked about in a draft saved from another address in its conversation', () => {
+    const draft = target('draft', { message: { aliasId: null }, conversationAliasId: 'al-1' })
+    expect(leavesAlias(draft, 'own', account)).toBe(true)
+    expect(leavesAlias(draft, 'al-1', account)).toBe(false)
+  })
+  it('is asked about when a send taken back lost its alias, not when the writer chose another', () => {
+    expect(leavesAlias(target('resume', { fromAddressId: 'al-off' }), 'own', account)).toBe(true)
+    expect(leavesAlias(target('resume', { fromAddressId: 'al-1' }), 'own', account)).toBe(false)
+    expect(leavesAlias(target('new', {}), 'own', account)).toBe(false)
   })
 })

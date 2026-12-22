@@ -1368,7 +1368,7 @@
     },
     "notAlias": {
       "title": "Takma adresten gönderilmiyor",
-      "body": "Size bir takma adres üzerinden yazdılar. {{detail}} adresinden gönderirseniz bu adresi görürler. Yine de gönderilsin mi?"
+      "body": "Bu yazışma bir takma adresiniz üzerinden yürüyor. {{detail}} adresinden gönderirseniz bu adresi görürler. Yine de gönderilsin mi?"
     }
   },
   "sieve": {

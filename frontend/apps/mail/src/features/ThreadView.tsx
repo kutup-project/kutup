@@ -59,6 +59,7 @@ export function ThreadView({
     () => messages.filter((m) => (folder === 'trash' ? m.folder === 'trash' : m.folder !== 'trash')),
     [messages, folder],
   )
+  const conversationAliasId = messages.findLast((m) => m.aliasId)?.aliasId ?? undefined
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const initialised = useRef<string | null>(null)
 
@@ -180,6 +181,7 @@ export function ThreadView({
             key={message.id}
             account={account}
             message={message}
+            conversationAliasId={conversationAliasId}
             latest={index === shown.length - 1}
             // A copied one-time code: the message goes to Trash (Proton), the view with it when it was alone.
             onCodeCopied={() => actions.move([message], 'trash', shown.length === 1 ? onClose : undefined)}

@@ -28,8 +28,13 @@ async function compose(page: Page, to: string, subject: string, body: string) {
 const sendButton = (page: Page) => page.getByRole('button', { name: 'Send', exact: true })
 
 async function sent(page: Page) {
+  // A question over the composer hides its buttons: that is not sent.
+  await expect(page.getByTestId('compose-send-check')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Send(ing…)?$/ })).toHaveCount(0, { timeout: 60_000 })
 }
+
+/** The open message's text (it has a frame of its own). */
+const messageText = (page: Page, text: string) => page.frameLocator('iframe[title="Message"]').last().getByText(text).first()
 
 /** Opens the inbox message with this subject. */
 async function read(page: Page, subject: string) {
@@ -75,26 +80,23 @@ test('an alias takes mail, answers without naming its owner, and stops', async (
   await sent(bobMail)
   await read(adaMail, 'Your order')
   await expect(adaMail.getByTestId('read-via-alias')).toContainText(address, { timeout: 60_000 })
-  await expect(adaMail.getByText('It is on its way.')).toBeVisible()
+  await expect(messageText(adaMail, 'It is on its way.')).toBeVisible()
 
   // Her answer starts from the alias, and naming herself is asked about.
   await adaMail.getByRole('button', { name: 'Reply', exact: true }).last().click()
   await expect(adaMail.getByRole('combobox', { name: 'From' })).toContainText(address)
   const body = adaMail.getByRole('textbox', { name: 'Message' })
-  await body.press('Control+Home')
-  await body.pressSequentially(`Write to ${ada.address}. `)
+  await body.fill(`Write to ${ada.address}.`)
   await sendButton(adaMail).click()
   await expect(adaMail.getByTestId('compose-send-check')).toContainText(ada.address)
   await adaMail.getByTestId('compose-send-check').getByRole('button', { name: 'Cancel' }).click()
-  await body.press('Control+Home')
-  for (let i = 0; i < `Write to ${ada.address}. `.length; i++) await body.press('Delete')
-  await body.pressSequentially('Thank you. ')
+  await body.fill('Thank you.')
   await sendButton(adaMail).click()
   await sent(adaMail)
 
   // Bob gets it from the alias; its source names Ada nowhere.
   await read(bobMail, 'Re: Your order')
-  await expect(bobMail.getByText('Thank you.').first()).toBeVisible({ timeout: 60_000 })
+  await expect(messageText(bobMail, 'Thank you.')).toBeVisible({ timeout: 60_000 })
   await expect(bobMail.locator('body')).toContainText(address)
   await bobMail.getByRole('button', { name: 'More actions' }).last().click()
   await bobMail.getByRole('menuitem', { name: 'View headers' }).click()
@@ -112,6 +114,16 @@ test('an alias takes mail, answers without naming its owner, and stops', async (
   await expect(row.getByText('Off', { exact: true })).toBeVisible()
   await read(adaMail, 'Your order')
   await adaMail.getByRole('button', { name: 'Reply', exact: true }).last().click()
+  await sendButton(adaMail).click()
+  await expect(adaMail.getByTestId('compose-send-check')).toContainText('Not from the alias')
+  await adaMail.getByTestId('compose-send-check').getByRole('button', { name: 'Cancel' }).click()
+  // Kept as a draft from her address, it asks when opened again too.
+  await adaMail.getByRole('textbox', { name: 'Message' }).fill('Kept for later.')
+  await expect(adaMail.getByText('Saved', { exact: true })).toBeVisible({ timeout: 60_000 })
+  await adaMail.getByRole('button', { name: 'Close and keep the draft' }).click()
+  await adaMail.goto(appUrl('mail', '/drafts'))
+  await adaMail.getByText('Re: Your order', { exact: true }).first().click()
+  await adaMail.getByRole('button', { name: 'Edit draft' }).click()
   await sendButton(adaMail).click()
   await expect(adaMail.getByTestId('compose-send-check')).toContainText('Not from the alias')
   await adaMail.getByTestId('compose-send-check').getByRole('button', { name: 'Cancel' }).click()
@@ -135,7 +147,7 @@ test('an alias takes mail, answers without naming its owner, and stops', async (
 
   // The mail it received still opens.
   await read(adaMail, 'Your order')
-  await expect(adaMail.getByText('It is on its way.')).toBeVisible({ timeout: 60_000 })
+  await expect(messageText(adaMail, 'It is on its way.')).toBeVisible({ timeout: 60_000 })
 })
 
 test('an administrator finds whose a reported alias is, and stops it', async ({ browser }) => {

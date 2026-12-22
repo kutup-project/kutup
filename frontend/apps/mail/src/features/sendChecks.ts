@@ -4,6 +4,7 @@
  * message lacks. Each asks "Send anyway?" in the composer.
  */
 import type { MailAccount } from '@kutup/mail-core/api'
+import type { ComposerTarget } from './composerState'
 
 /** Proton's `isNoReplyEmail`: the local part, dots, underscores and hyphens gone, holds "noreply" or "donotreply". */
 export function isNoReplyAddress(address: string): boolean {
@@ -56,4 +57,25 @@ export function otherAddressIn(account: Pick<MailAccount, 'address' | 'addresses
 export function messageIdFrom(messageId: string, address: string): string {
   const domain = address.split('@')[1] ?? ''
   return messageId.endsWith(`@${domain}`) ? messageId : `${messageId.split('@')[0]}@${domain}`
+}
+
+/**
+ * Whether a message that belongs to an alias would go from another address
+ * (`senderId`; null for a shared mailbox), and so show it: a reply in a
+ * conversation through the alias, to their message or the account's own; a
+ * draft written from it, or in such a conversation; a send taken back whose alias can't send any more.
+ */
+export function leavesAlias(target: ComposerTarget, senderId: string | null, account: Pick<MailAccount, 'senders'>): boolean {
+  switch (target.kind) {
+    case 'reply':
+    case 'replyAll':
+    case 'draft': {
+      const alias = target.message.aliasId ?? target.conversationAliasId
+      return !!alias && senderId !== alias
+    }
+    case 'resume':
+      return target.fromAddressId !== undefined && senderId !== target.fromAddressId && !account.senders.some((s) => s.addressId === target.fromAddressId)
+    default:
+      return false
+  }
 }

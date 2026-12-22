@@ -267,6 +267,7 @@ async fn sender_for(state: &AppState, user_id: Uuid, from: Option<&str>) -> AppR
         .map_err(|_| AppError::bad_request("fromAddress must be an address id"))?;
     // An alias too (docs/plans/mail-aliases.md §6): off, in the trash or
     // stopped, it is disabled; deleted, it is no address of theirs.
+    #[allow(clippy::type_complexity)]
     let row: Option<(String, Vec<u8>, Option<Uuid>, bool, bool)> = sqlx::query_as(
         "SELECT a.address, k.public_key, a.domain_id,
                 a.disabled_at IS NOT NULL

@@ -1368,7 +1368,7 @@
     },
     "notAlias": {
       "title": "Not from the alias",
-      "body": "They wrote to an alias of yours. Sending from {{detail}} shows them that address. Send it anyway?"
+      "body": "This conversation goes through an alias of yours. Sending from {{detail}} shows them that address. Send it anyway?"
     }
   },
   "sieve": {
