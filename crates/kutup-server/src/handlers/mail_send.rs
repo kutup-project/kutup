@@ -201,7 +201,7 @@ async fn group_sender(
 async fn from_old_address(state: &AppState, user_id: Uuid, key_id: [u8; 8]) -> AppResult<bool> {
     let keys: Vec<Vec<u8>> = sqlx::query_scalar(
         "SELECT k.public_key FROM mail_address_keys k JOIN mail_addresses a ON a.id = k.address_id
-          WHERE a.account_id = $1 AND a.state <> 'active' AND NOT k.is_forwarding",
+          WHERE a.account_id = $1 AND a.state NOT IN ('active', 'alias') AND NOT k.is_forwarding",
     )
     .bind(user_id)
     .fetch_all(&state.pool)

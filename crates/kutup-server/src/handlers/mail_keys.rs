@@ -238,7 +238,7 @@ pub async fn list_addresses(
     // current addresses in the account's order (the default first), then the
     // old ones, newest first.
     let rows: Vec<(Uuid, String)> = sqlx::query_as(
-        "SELECT id, address FROM mail_addresses WHERE account_id = $1
+        "SELECT id, address FROM mail_addresses WHERE account_id = $1 AND state <> 'alias'
           ORDER BY state = 'active' DESC, position, created_at DESC",
     )
     .bind(user_id)
