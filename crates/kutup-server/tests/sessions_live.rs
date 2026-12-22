@@ -211,12 +211,20 @@ fn sessions_and_forks_contract() {
         .status(),
         StatusCode::UNAUTHORIZED
     );
-    // Only the account app forks.
+    // Only the account app forks to any app; Drive (and Mail) to Calendar
+    // only, for the Calendar side panel (docs/plans/calendar-side-panel.md).
     let r = bearer(c.post(format!("{base}/api/v1/auth/forks")), &drive_token)
         .json(&json!({ "childClientType": "web-chat", "payload": payload }))
         .send()
         .unwrap();
     assert_eq!(r.status(), StatusCode::FORBIDDEN);
+    let r = bearer(c.post(format!("{base}/api/v1/auth/forks")), &drive_token)
+        .json(&json!({ "childClientType": "web-calendar", "payload": payload }))
+        .send()
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::OK, "Drive forks to Calendar");
+    let to_calendar: Value = r.json().unwrap();
+    assert!(to_calendar["childOrigin"].as_str().unwrap().contains("calendar"));
 
     // --- Local key for the child's persisted blob.
     let key = b64(&[7u8; 32]);

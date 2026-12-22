@@ -1,7 +1,7 @@
 import { FeedbackButton } from '@kutup/ui/components/feedback'
 import { ZonePrompt } from '../features/reminders/ZonePrompt'
 import { feedbackServices } from '@kutup/session/feedback'
-import { BookUser, CalendarDays, FileType, FileUp, HardDrive, Images, KeyRound, Link2, Mail as MailIcon, Map as MapIcon, MessagesSquare, PartyPopper, Pencil, Plus, Settings2, UserRound, Users } from 'lucide-react'
+import { BookUser, CalendarDays, ExternalLink, FileType, FileUp, HardDrive, Images, KeyRound, Link2, Mail as MailIcon, Map as MapIcon, MessagesSquare, PartyPopper, Pencil, Plus, Settings2, UserRound, Users, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router-dom'
@@ -11,6 +11,7 @@ import { CALENDAR_COLORS, createCalendar, feedState, updateCalendar, useCalendar
 import { StorageMeter } from '@kutup/drive-ui/StorageMeter'
 import { useMailAccount } from '@kutup/mail-core/api'
 import { appUrl } from '@kutup/session/apps'
+import { panelParent } from '@kutup/session/childBoot'
 import { signOut } from '@kutup/session/signOut'
 import { useRequiredSession } from '@kutup/session/store'
 import { useAccountUiPreferences } from '@kutup/session/uiPreferences'
@@ -128,6 +129,36 @@ function CalendarRow({ calendar, onEdit, onShare, onReview }: { calendar: Calend
   )
 }
 
+/**
+ * The side panel's own controls, in place of the user menu: Calendar in a
+ * tab of its own, and closing the panel (asked of the parent app, at its
+ * origin only).
+ */
+function PanelControls({ parent }: { parent: 'mail' | 'drive' }) {
+  const { t } = useTranslation()
+  const full = () => {
+    const url = new URL(window.location.href)
+    url.searchParams.delete('panel')
+    window.open(url.href, '_blank', 'noopener')
+  }
+  return (
+    <>
+      <Button variant="ghost" size="icon" aria-label={t('calendarPanel.openFull')} onClick={full} data-testid="panel-open-full">
+        <ExternalLink />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t('calendarPanel.closePanel')}
+        onClick={() => window.parent.postMessage({ type: 'kutup-panel-close' }, new URL(appUrl(parent)).origin)}
+        data-testid="panel-close"
+      >
+        <X />
+      </Button>
+    </>
+  )
+}
+
 /** Calendar's frame: new event, the calendars, settings and the shared storage. */
 export function CalendarShell() {
   const { t } = useTranslation()
@@ -136,6 +167,8 @@ export function CalendarShell() {
   useEventLink()
   useDateFavicon()
   const upkeep = useKeyUpkeep()
+  // In Mail's or Drive's side panel (docs/plans/calendar-side-panel.md).
+  const [panel] = useState(panelParent)
   const [reviewing, setReviewing] = useState<Calendar | null>(null)
   const session = useRequiredSession()
   const accountHeadState = useAccountHeadState()
@@ -159,7 +192,7 @@ export function CalendarShell() {
       banner={<HeadStateBanner {...accountHeadState} />}
       appName={t('apps.calendar')}
       switcher={
-        <AppSwitcher
+        panel ? undefined : <AppSwitcher
           currentId="calendar"
           apps={[
             { id: 'drive', name: t('apps.drive'), href: appUrl('drive'), icon: <HardDrive /> },
@@ -293,14 +326,18 @@ export function CalendarShell() {
         </div>
       }
       headerEnd={
-        <UserMenu
-          name={session.username ?? session.address}
-          address={session.address}
-          settingsHref={appUrl('account', '/settings/profile')}
-          onSignOut={() => {
-            void signOut().then(() => window.location.assign(appUrl('account', '/login')))
-          }}
-        />
+        panel ? (
+          <PanelControls parent={panel} />
+        ) : (
+          <UserMenu
+            name={session.username ?? session.address}
+            address={session.address}
+            settingsHref={appUrl('account', '/settings/profile')}
+            onSignOut={() => {
+              void signOut().then(() => window.location.assign(appUrl('account', '/login')))
+            }}
+          />
+        )
       }
     >
       <Outlet />

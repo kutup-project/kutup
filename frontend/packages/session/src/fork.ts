@@ -73,6 +73,23 @@ export function requestFork(app: ForkChild, returnTo?: string): void {
   )
 }
 
+/** What the Calendar side panel posts its parent app to ask for a session (docs/plans/calendar-side-panel.md §4). */
+export const PANEL_FORK_MESSAGE = 'kutup-panel-fork'
+
+/**
+ * As {@link requestFork}, for an app framed in Mail or Drive (the Calendar
+ * side panel): the same `state` is saved in this frame's sessionStorage, and
+ * the parent app, which already holds the account's keys, is asked to mint
+ * the fork and send this frame to it. Only to `parentOrigin`, which the
+ * caller checked is one of Kutup's own apps.
+ */
+export function requestForkFromParent(app: ForkChild, parentOrigin: string, returnTo?: string): void {
+  const state = randomToken()
+  returnTo ??= window.location.pathname + window.location.search + window.location.hash
+  sessionStorage.setItem(STATE_PREFIX + state, returnTo)
+  window.parent.postMessage({ type: PANEL_FORK_MESSAGE, app, state }, parentOrigin)
+}
+
 /**
  * In the account app, signed in: hand `child` a session. Returns the URL to
  * navigate to (on the child's configured origin, from the server — never

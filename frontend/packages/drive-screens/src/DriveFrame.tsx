@@ -13,7 +13,7 @@ import { DriveShortcuts } from './features/shortcuts/DriveShortcuts'
  * are the app's (docs/plans/drive-source.md, PR 2): its user menu, app
  * switcher and banner, and what it shows under the sidebar (in Kutup:
  * feedback and the storage meter), and its lockup where it is not Kutup
- * Drive (the sidebar's corner; Kutup's by default).
+ * Drive (the sidebar's corner; Kutup's by default), and a side panel.
  */
 export function DriveFrame({
   userMenu,
@@ -21,12 +21,15 @@ export function DriveFrame({
   banner,
   sidebarFooter,
   lockup,
+  sidePanel,
 }: {
   userMenu?: ReactNode
   appSwitcher?: ReactNode
   banner?: ReactNode
   sidebarFooter?: ReactNode
   lockup?: ReactNode
+  /** A panel beside the files (in Kutup: the Calendar side panel). */
+  sidePanel?: ReactNode
 }) {
   const { t } = useTranslation()
   return (
@@ -51,6 +54,7 @@ export function DriveFrame({
         sidebarFooter={sidebarFooter}
         headerStart={<SearchBox />}
         headerEnd={userMenu}
+        sidePanel={sidePanel}
       >
         <Outlet />
       </AppShell>
