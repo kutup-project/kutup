@@ -110,6 +110,9 @@ pub struct Config {
     /// (`MAIL_DNS_INSECURE`, with `APP_ENV=test` only), whose zones no root
     /// can vouch for.
     pub mail_dns_resolver: Option<String>,
+    /// Where Mail aliases live (`MAIL_ALIAS_DOMAIN`; docs/plans/mail-aliases.md
+    /// §3), lowercase; none, and the server has no aliases.
+    pub mail_alias_domain: Option<String>,
     pub mail_dns_insecure: bool,
     /// How often custom domains' sweep runs (`MAIL_DOMAINS_SWEEP_SECONDS`).
     pub mail_domains_sweep_seconds: u64,
@@ -622,6 +625,24 @@ impl Config {
             chat_device_expiry_days: get_env_i64("CHAT_DEVICE_EXPIRY_DAYS", 90),
             chat_media_max_plaintext_bytes: chat_media_max_plaintext_bytes as u64,
             chat_media_delivery_retention_days,
+            mail_alias_domain: match get_env("MAIL_ALIAS_DOMAIN", "")
+                .trim()
+                .to_ascii_lowercase()
+                .as_str()
+            {
+                "" => None,
+                // Usernames live on the server's own.
+                value
+                    if kutup_crypto::mail_address::check_domain(value).is_ok()
+                        && value != chat_server_name =>
+                {
+                    Some(value.to_owned())
+                }
+                _ => {
+                    env.error("MAIL_ALIAS_DOMAIN must be a domain other than the server's own");
+                    None
+                }
+            },
             chat_server_name,
             mail_inbound_token: get_env("MAIL_INBOUND_TOKEN", ""),
             mail_lmtp_bind: get_env("MAIL_LMTP_BIND", "0.0.0.0:2424"),

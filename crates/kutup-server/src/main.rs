@@ -62,6 +62,7 @@ mod legal;
 mod link_password;
 mod live_locations;
 mod mail;
+mod mail_aliases;
 mod maps;
 mod middleware;
 mod models;
@@ -1521,6 +1522,15 @@ fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/contacts/:id",
             put(handlers::contacts::update).delete(handlers::contacts::delete),
+        )
+        .route(
+            "/api/v1/mail/aliases",
+            get(mail_aliases::list).post(mail_aliases::create),
+        )
+        .route("/api/v1/mail/aliases/options", get(mail_aliases::options))
+        .route(
+            "/api/v1/mail/aliases/:id",
+            patch(mail_aliases::change).delete(mail_aliases::delete),
         )
         .route(
             "/api/v1/mail/addresses/:id/keys",

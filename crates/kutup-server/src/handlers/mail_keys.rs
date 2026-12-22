@@ -865,6 +865,10 @@ pub async fn lookup_keys(
     if let Some(lookup) = lookup_address(&state, &address).await? {
         return Ok(Json(lookup));
     }
+    // An alias: its own keys and signer, never whose it is.
+    if let Some(lookup) = crate::mail_aliases::lookup(&state, &address).await? {
+        return Ok(Json(lookup));
+    }
     if let Some(group) = crate::mail::groups::find(&state.pool, &address).await? {
         // A shared mailbox is written to with its own key, like a person.
         if group.kind == "shared" {

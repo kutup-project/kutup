@@ -1269,7 +1269,9 @@
       },
       "mailLimits": {
         "mailKeysPerAddress": "Keys per address",
-        "mailKeysPerAddressHint": "Each address keeps its current key and older ones to read old mail. Lists that already hold more keep them."
+        "mailKeysPerAddressHint": "Each address keeps its current key and older ones to read old mail. Lists that already hold more keep them.",
+        "mailAliasesPerAccount": "Aliases per account",
+        "mailAliasesPerAccountHint": "How many Mail aliases one account has at a time, those in its trash included."
       },
       "passLimits": {
         "passArgon2MinMemoryMib": "Least Argon2 memory (MiB)",
@@ -1805,6 +1807,7 @@
         "mail": {
           "rate": {
             "domain_checks": "Custom domain checks",
+            "aliases": "Aliases made",
             "images": "Remote images through the proxy",
             "image_bytes": "Remote image bytes",
             "images_at_once": "Remote images at once",
@@ -1930,6 +1933,7 @@
         "mail": {
           "rate": {
             "domain_checks": "A custom domain's \"Refresh status\" (uncached lookups).",
+            "aliases": "Mail aliases made by one account.",
             "images": "Remote images fetched through the image proxy.",
             "image_bytes": "Remote image bytes fetched through the proxy.",
             "images_at_once": "Remote images one account fetches at once.",

@@ -295,6 +295,13 @@ Specific codes, where an app does something particular (a test in
 | `bookingPaused` | 409 | Asking a paused booking page for a slot |
 | `bookingDayLimit` | 429 | A booking page that took the site's `calendar.booking.requests_per_day` bookings today |
 | `openBookingsLimit` | 429 | The page's owner has the site's `calendar.booking.open_requests` bookings waiting for their Kutup |
+| `aliasesOff` | 404 | This server has no Mail aliases (`MAIL_ALIAS_DOMAIN` unset; docs/plans/mail-aliases.md) |
+| `aliasPrefix` | 400 | An alias's prefix that is not 1 to 30 letters, digits, `-` or `_`, starting and ending with a letter or digit |
+| `aliasSuffix` | 400 | An alias's suffix this server did not offer this account, or offered over an hour ago |
+| `aliasTaken` | 409 | An alias address that was ever used, by anyone |
+| `aliasLimit` | 422 | More aliases than the site's `mail.aliases_per_account` (`max`), those in the trash included |
+| `aliasStopped` | 403 | Turning on an alias an administrator stopped |
+| `aliasNotTrashed` | 409 | Deleting for good an alias that is not in the trash |
 | `expiryRequired` | 400 | Taking a public link's expiry off while the site caps expiry (`drive.public_link_max_expiry_days` above 0): every link expires |
 | `keyChanged` | 409 | A recipient's key changed since it was checked |
 | `keysPendingUpgrade` | 409 | The person can't be shared with yet: an account here with no keys (one an administrator made or reset, before its first sign-in), or one on another server still on an X25519 Drive key (docs/plans/pq-shares.md); share with them once they have signed in again |
@@ -3219,6 +3226,33 @@ sharing is off for the site or the owner):
 - `GET …/links/{id}/calendar.ics[?key=]`: a busy link's blocks (a month back
   to a year ahead, `SUMMARY:Busy`) or a query link's events; a full link has
   none. A wrong key answers `404`, as a link that isn't there.
+
+### Mail aliases
+
+Addresses that hide their owner's (docs/plans/mail-aliases.md), on
+`MAIL_ALIAS_DOMAIN`. What an alias is for is an account record of the
+`mailAliases` scope, unreadable here. In progress: made and looked up, not
+yet receiving or sending.
+
+- `GET /api/v1/mail/aliases/options` → `{ domain, suffixes: [{ text, signed
+  }], randomPrefix, used, limit }`; a signed suffix is good for an hour, for
+  this account.
+- `POST /api/v1/mail/aliases` `{ prefix, signedSuffix, publicKey,
+  privateKeyEnvelope, signerPublicKey, keyList }` → `201` the alias. The key
+  list (sequence 1, the one key its primary) is signed by `signerPublicKey`,
+  a key of the alias's own; the account's authority key is refused.
+  `mail.aliases_per_account` (50), `mail.rate.aliases` (10 an hour).
+- `GET /api/v1/mail/aliases` → `[{ id, address, enabled, trashedAt, stopped,
+  received, sent, blocked, lastUsedAt, createdAt, signerPublicKey, keys: [{
+  fingerprint, publicKey, privateKeyEnvelope, primary }] }]`.
+- `PATCH /api/v1/mail/aliases/{id}` `{ enabled?, trashed? }` → the alias.
+- `DELETE /api/v1/mail/aliases/{id}`: for good, from the trash only. The
+  address is never given out again.
+
+`GET /api/v1/mail/keys` answers an alias that is on as it does a shared
+mailbox: `groupId` (the alias's id), `firstSigner`, its keys and key lists,
+and no account. One that is off, trashed, stopped or deleted is `404`, as
+one never made.
 
 ### Booking pages
 

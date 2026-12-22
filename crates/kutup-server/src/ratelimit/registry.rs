@@ -222,6 +222,7 @@ pub enum Limit {
     GroupCallOriginTokens,
     // Mail.
     MailDomainChecks,
+    MailAliases,
     MailImages,
     MailImageBytes,
     MailImagesAtOnce,
@@ -871,6 +872,16 @@ pub static SPECS: &[Spec] = &[
         Account,
         Mail,
         "A custom domain's \"Refresh status\" (uncached lookups)."
+    ),
+    spec!(
+        MailAliases,
+        "mail.rate.aliases",
+        Some("RATE_LIMIT_MAIL_ALIASES_PER_HOUR"),
+        10,
+        Events(HOUR),
+        Account,
+        Mail,
+        "Mail aliases made by one account."
     ),
     spec!(
         MailImages,

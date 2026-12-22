@@ -370,6 +370,9 @@ pub const MAIL_GROUP_KEY_SHARE_V2: &[u8] = b"kutup/mail-group-key-share/v2\0";
 
 // --- mail-group-signer-handover ----------------------------------------------
 
+/// `kutup-server/src/mail_aliases.rs`: the server's key that signs the alias
+/// suffixes it offers (docs/plans/mail-aliases.md §3)
+pub const MAIL_ALIAS_SUFFIX_V1: &[u8] = b"kutup/mail/alias-suffix/v1\0";
 /// `kutup-crypto/src/mail_group.rs` (`HANDOVER_DOMAIN`)
 pub const MAIL_GROUP_SIGNER_HANDOVER_V1: &[u8] = b"kutup/mail-group-signer-handover/v1\0";
 
@@ -575,7 +578,7 @@ pub const FEDERATION_REQUEST_REPLAY_HASH_V1: &[u8] = b"kutup/federation/request-
 pub const FEDERATION_SIGNATURE_TAG: &str = "kutup-federation-v2";
 
 /// Every label, for the registry's own checks.
-pub const ALL: [&[u8]; 177] = [
+pub const ALL: [&[u8]; 178] = [
     SERVER_DATA_MAIL_AUTO_REPLY_SENDER_V1,
     ORG_ACCESS_REQUEST_V1,
     ORG_KEY_CERTIFICATE_V1,
@@ -702,6 +705,7 @@ pub const ALL: [&[u8]; 177] = [
     MAIL_FORWARDING_MARKER_V1,
     MAIL_FORWARDING_PROXY_PARAMETER_V1,
     MAIL_FORWARDING_RETURN_PATH_V1,
+    MAIL_ALIAS_SUFFIX_V1,
     MAIL_GROUP_KEY_SHARE_V2,
     MAIL_GROUP_SIGNER_HANDOVER_V1,
     MAIL_GROUP_SIGNING_SHARE_V2,

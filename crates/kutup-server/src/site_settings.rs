@@ -1748,7 +1748,18 @@ pub const MAIL_KEYS_PER_ADDRESS: NumericSetting = NumericSetting {
     unit: SettingUnit::Count,
     per_account: false,
 };
-pub const MAIL_SETTINGS: [NumericSetting; 1] = [MAIL_KEYS_PER_ADDRESS];
+/// Mail aliases one account has at a time, those in its trash included
+/// (docs/plans/mail-aliases.md §7).
+pub const MAIL_ALIASES_PER_ACCOUNT: NumericSetting = NumericSetting {
+    key: "mail.aliases_per_account",
+    field: "mailAliasesPerAccount",
+    default: 50,
+    min: 0,
+    max: 10_000,
+    unit: SettingUnit::Count,
+    per_account: true,
+};
+pub const MAIL_SETTINGS: [NumericSetting; 2] = [MAIL_KEYS_PER_ADDRESS, MAIL_ALIASES_PER_ACCOUNT];
 
 /// The weakest key derivation Kutup Pass lets a vault be set to
 /// (docs/plans/pass-gaps-2.md, P2). A vault already below them still opens,

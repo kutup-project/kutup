@@ -1269,7 +1269,9 @@
       },
       "mailLimits": {
         "mailKeysPerAddress": "Adres başına anahtar",
-        "mailKeysPerAddressHint": "Her adres güncel anahtarını ve eski postaları okumak için eskilerini tutar. Zaten daha çok anahtar tutan listeler onları korur."
+        "mailKeysPerAddressHint": "Her adres güncel anahtarını ve eski postaları okumak için eskilerini tutar. Zaten daha çok anahtar tutan listeler onları korur.",
+        "mailAliasesPerAccount": "Hesap başına takma ad",
+        "mailAliasesPerAccountHint": "Bir hesabın aynı anda kaç posta takma adı olabileceği; çöptekiler dahil."
       },
       "passLimits": {
         "passArgon2MinMemoryMib": "En az Argon2 belleği (MiB)",
@@ -1805,6 +1807,7 @@
         "mail": {
           "rate": {
             "domain_checks": "Özel alan adı denetimleri",
+            "aliases": "Oluşturulan takma adlar",
             "images": "Vekil üzerinden uzak görseller",
             "image_bytes": "Uzak görsel baytları",
             "images_at_once": "Aynı anda uzak görseller",
@@ -1930,6 +1933,7 @@
         "mail": {
           "rate": {
             "domain_checks": "Bir özel alan adının \"Durumu yenile\" işlemi (önbelleksiz sorgular).",
+            "aliases": "Bir hesabın oluşturduğu posta takma adları.",
             "images": "Görsel vekili üzerinden alınan uzak görseller.",
             "image_bytes": "Vekil üzerinden alınan uzak görsel baytları.",
             "images_at_once": "Bir hesabın aynı anda aldığı uzak görseller.",
