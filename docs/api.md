@@ -954,7 +954,10 @@ profile = the child client type) sealed under a fresh 32-byte key that travels
 only in the child URL's fragment; the server stores the envelope once, for 60
 seconds, and never sees the key.
 
-**Auth:** Bearer, `web-account` sessions only (`403` otherwise)
+**Auth:** Bearer: a `web-account` session for any web app; a `web-mail` or
+`web-drive` session for `web-calendar` only, for the Calendar side panel
+(docs/plans/calendar-side-panel.md; the parent already holds the keys the
+child gets); `403` otherwise.
 
 **Request body:**
 ```json

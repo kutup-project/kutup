@@ -2,8 +2,8 @@
 // (drive., chat.). One function so both apps behave identically.
 
 import { isAxiosError } from 'axios'
-import { loadAppDirectory } from './apps'
-import { consumeFork, hasForkInLocation, pendingForkReturnTo, requestFork, UnrequestedForkError, type ForkChild } from './fork'
+import { appUrl, loadAppDirectory } from './apps'
+import { consumeFork, hasForkInLocation, pendingForkReturnTo, requestFork, requestForkFromParent, UnrequestedForkError, type ForkChild } from './fork'
 import { restoreSession } from './persist'
 import { KeyBindingMismatchError } from './profile'
 
@@ -21,13 +21,35 @@ function attempts(): number {
   return Number(sessionStorage.getItem(ATTEMPTS_KEY) ?? '0')
 }
 
+const PANEL_KEY = 'kutup.panel.parent'
+
+/**
+ * The Kutup app this page is framed in as a side panel (the Calendar side
+ * panel, docs/plans/calendar-side-panel.md), or null. The parent names
+ * itself in the frame's URL (`?panel=mail` or `?panel=drive`, kept for this
+ * frame's later pages); a message to that app's origin reaches no one if
+ * the actual parent is anything else (the browser checks the target
+ * origin), and Calendar's `frame-ancestors` lets only Mail and Drive frame
+ * it. The account app can't be framed, so a framed app asks its parent for
+ * the fork instead.
+ */
+export function panelParent(): 'mail' | 'drive' | null {
+  if (window.parent === window) return null
+  const asked = new URLSearchParams(window.location.search).get('panel')
+  if (asked === 'mail' || asked === 'drive') sessionStorage.setItem(PANEL_KEY, asked)
+  const parent = sessionStorage.getItem(PANEL_KEY)
+  return parent === 'mail' || parent === 'drive' ? parent : null
+}
+
 function askAccount(app: ForkChild, returnTo?: string): ChildBootResult {
   if (attempts() >= MAX_ATTEMPTS) {
     sessionStorage.removeItem(ATTEMPTS_KEY)
     throw new Error('the sign-in hand-off from the account app keeps failing')
   }
   sessionStorage.setItem(ATTEMPTS_KEY, String(attempts() + 1))
-  requestFork(app, returnTo)
+  const parent = app === 'calendar' ? panelParent() : null
+  if (parent) requestForkFromParent(app, new URL(appUrl(parent)).origin, returnTo)
+  else requestFork(app, returnTo)
   return { kind: 'redirecting' }
 }
 

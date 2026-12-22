@@ -588,14 +588,30 @@ pub async fn prune_ended(pool: &PgPool, days: i64) -> AppResult<u64> {
     .rows_affected())
 }
 
-/// Store a fork hand-off for `child`, returning the one-time selector.
+/// Whether a `parent` session may hand one to `child`: the account app to
+/// any web app; Mail and Drive to Calendar only, for the Calendar side
+/// panel (docs/plans/calendar-side-panel.md §4). The parent already holds
+/// the keys the child gets, so this gives nothing new.
+pub fn may_fork(parent: ClientType, child: ClientType) -> bool {
+    match parent {
+        ClientType::WebAccount => true,
+        ClientType::WebMail | ClientType::WebDrive => child == ClientType::WebCalendar,
+        _ => false,
+    }
+}
+
+/// Store a fork hand-off for `child`, returning the one-time selector. The
+/// child hangs off the account app's session, also when Mail or Drive asked:
+/// sessions are two levels deep (the account's and its apps'), and sign-out,
+/// the session list and the PIN all rely on it. A Calendar session under
+/// Mail's would outlive the account's sign-out.
 pub async fn create_fork(
     pool: &PgPool,
     parent: &LiveSession,
     child: ClientType,
     payload: &[u8],
 ) -> AppResult<String> {
-    if parent.client != ClientType::WebAccount {
+    if !may_fork(parent.client, child) {
         return Err(AppError::forbidden(
             "only the account app can fork a session",
         ));
@@ -613,7 +629,8 @@ pub async fn create_fork(
     sqlx::query(
         "INSERT INTO auth_session_forks
              (selector_hash, parent_session_id, child_client_type, payload, expires_at)
-         VALUES ($1, $2, $3, $4, $5)",
+         SELECT $1, COALESCE(parent_session_id, id), $3, $4, $5
+           FROM auth_sessions WHERE id = $2",
     )
     .bind(hash_secret(&selector))
     .bind(parent.session_id)
@@ -726,6 +743,29 @@ pub async fn local_key(pool: &PgPool, session: &LiveSession) -> AppResult<Option
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn mail_and_drive_fork_to_calendar_only() {
+        for child in ClientType::ALL.into_iter().filter(|c| c.is_fork_child()) {
+            assert!(may_fork(ClientType::WebAccount, child), "{child:?}");
+            for parent in [ClientType::WebMail, ClientType::WebDrive] {
+                assert_eq!(
+                    may_fork(parent, child),
+                    child == ClientType::WebCalendar,
+                    "{parent:?} → {child:?}"
+                );
+            }
+            for parent in [
+                ClientType::WebCalendar,
+                ClientType::WebChat,
+                ClientType::Cli,
+                ClientType::MailBridge,
+            ] {
+                assert!(!may_fork(parent, child), "{parent:?} → {child:?}");
+            }
+        }
+    }
+
     use super::*;
 
     #[test]

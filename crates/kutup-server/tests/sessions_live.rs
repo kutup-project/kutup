@@ -100,6 +100,7 @@ fn sessions_and_forks_contract() {
         .unwrap();
     let drive_origin = settings["apps"]["drive"].as_str().unwrap().to_string();
     let chat_origin = settings["apps"]["chat"].as_str().unwrap().to_string();
+    let calendar_origin = settings["apps"]["calendar"].as_str().unwrap().to_string();
 
     let account = register(&c, &base);
 
@@ -211,12 +212,33 @@ fn sessions_and_forks_contract() {
         .status(),
         StatusCode::UNAUTHORIZED
     );
-    // Only the account app forks.
+    // Only the account app forks to any app; Drive (and Mail) to Calendar
+    // only, for the Calendar side panel (docs/plans/calendar-side-panel.md).
     let r = bearer(c.post(format!("{base}/api/v1/auth/forks")), &drive_token)
         .json(&json!({ "childClientType": "web-chat", "payload": payload }))
         .send()
         .unwrap();
     assert_eq!(r.status(), StatusCode::FORBIDDEN);
+    let r = bearer(c.post(format!("{base}/api/v1/auth/forks")), &drive_token)
+        .json(&json!({ "childClientType": "web-calendar", "payload": payload }))
+        .send()
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::OK, "Drive forks to Calendar");
+    let to_calendar: Value = r.json().unwrap();
+    assert_eq!(
+        to_calendar["childOrigin"].as_str().unwrap(),
+        calendar_origin
+    );
+    let r = consume(
+        to_calendar["selector"].as_str().unwrap(),
+        "web-calendar",
+        &calendar_origin,
+    );
+    assert_eq!(r.status(), StatusCode::OK);
+    let calendar: Value = r.json().unwrap();
+    let calendar_token = calendar["accessToken"].as_str().unwrap().to_string();
+    let calendar_session = calendar["sessionId"].as_str().unwrap().to_string();
+    assert_eq!(me_status(&c, &base, &calendar_token), StatusCode::OK);
 
     // --- Local key for the child's persisted blob.
     let key = b64(&[7u8; 32]);
@@ -253,6 +275,12 @@ fn sessions_and_forks_contract() {
     assert_eq!(find(&drive_session)["clientType"], "web-drive");
     assert_eq!(find(&drive_session)["parentId"], account_session.as_str());
     assert_eq!(find(&drive_session)["current"], true);
+    // Forked by Drive, yet beside it: under the account's session, so every
+    // sign-out reaches it.
+    assert_eq!(
+        find(&calendar_session)["parentId"],
+        account_session.as_str()
+    );
 
     // --- CLI: tokens in the body; rotation hands back the next one.
     let r = login(&c, &base, &account, Some("cli"));
@@ -294,6 +322,11 @@ fn sessions_and_forks_contract() {
         me_status(&c, &base, &drive_token),
         StatusCode::UNAUTHORIZED,
         "children go with the parent"
+    );
+    assert_eq!(
+        me_status(&c, &base, &calendar_token),
+        StatusCode::UNAUTHORIZED,
+        "a session forked by a child goes too"
     );
     let r = refresh_with_cookie(&c, &base, &drive_cookie);
     assert_eq!(r.status(), StatusCode::UNAUTHORIZED);

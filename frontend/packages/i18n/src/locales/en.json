@@ -703,5 +703,14 @@
     "isSet": "Your account has a PIN.",
     "change": "Change PIN",
     "remove": "Remove PIN"
+  },
+  "calendarPanel": {
+    "open": "Open the calendar beside",
+    "close": "Close the calendar beside",
+    "title": "Calendar side panel",
+    "failed": "Calendar could not be opened here.",
+    "openCalendar": "Open Calendar",
+    "openFull": "Open in Calendar",
+    "closePanel": "Close"
   }
 }

@@ -9,6 +9,8 @@ import { useCounts, useMailSettings, useRefetchOpenMail, type FolderId } from '@
 import { useContentSearch } from '@kutup/mail-core/contentSearch'
 import { useMyGroups, type MailGroup } from '@kutup/mail-core/groups'
 import { appUrl } from '@kutup/session/apps'
+import { produceFork } from '@kutup/session/fork'
+import { CalendarPanelToggle, CalendarSidePanel, useCalendarPanel } from '@kutup/ui/components/calendar-side-panel'
 import { signOut } from '@kutup/session/signOut'
 import { useRequiredSession } from '@kutup/session/store'
 import { useAccountUiPreferences } from '@kutup/session/uiPreferences'
@@ -215,6 +217,7 @@ export function MailShell() {
         : (openFolder ?? 'inbox')
   useUnreadFavicon(counts.data?.find((c) => c.folder === faviconPlace)?.unread ?? 0, settings.data?.unreadFavicon ?? false)
 
+  const [calendarPanel, setCalendarPanel] = useCalendarPanel('mail')
   useEffect(() => {
     const inbox = unread('inbox')
     document.title = inbox > 0 ? `(${inbox}) ${t('apps.mail')} · Kutup` : `${t('apps.mail')} · Kutup`
@@ -298,8 +301,14 @@ export function MailShell() {
         </div>
       }
       headerStart={<SearchBox />}
+      sidePanel={
+        calendarPanel ? (
+          <CalendarSidePanel calendarUrl={appUrl('calendar')} parent="mail" mintFork={(state) => produceFork('calendar', state)} onClose={() => setCalendarPanel(false)} />
+        ) : null
+      }
       headerEnd={
         <>
+        <CalendarPanelToggle open={calendarPanel} onToggle={() => setCalendarPanel(!calendarPanel)} />
         <Tooltip label={t('settings.title')}>
           <Button variant="ghost" size="icon" asChild aria-label={t('settings.title')}>
             <Link to="/settings">
