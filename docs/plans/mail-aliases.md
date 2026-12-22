@@ -1,6 +1,7 @@
 # Mail aliases ("hide my email")
 
-Status: **approved 2026-12-22, building** (`feat/mail-aliases-v2`). It updates the
+Status: **built 2026-12-22**; live once a server has `MAIL_ALIAS_DOMAIN`
+and its DNS records (docs/self-hosting.md, "Aliases"). It updates the
 plan agreed 2026-10-10 (branch `feat/mail-aliases`), which predates custom
 domains, account ids, shared mailboxes' own signers and encrypted account
 records. What changed is listed in §9. The roadmap entry is
