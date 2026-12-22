@@ -703,5 +703,14 @@
     "isSet": "Hesabınızın bir PIN'i var.",
     "change": "PIN'i değiştir",
     "remove": "PIN'i kaldır"
+  },
+  "calendarPanel": {
+    "open": "Takvimi yanda aç",
+    "close": "Yandaki takvimi kapat",
+    "title": "Takvim yan paneli",
+    "failed": "Takvim burada açılamadı.",
+    "openCalendar": "Takvim'i aç",
+    "openFull": "Takvim'de aç",
+    "closePanel": "Kapat"
   }
 }

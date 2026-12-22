@@ -54,6 +54,10 @@ contacts=$(origin_of contacts KUTUP_CONTACTS_URL)
 mail=$(origin_of mail KUTUP_MAIL_URL)
 pass=$(origin_of pass KUTUP_PASS_URL)
 calendar=$(origin_of calendar KUTUP_CALENDAR_URL)
+# The Calendar side panel (docs/plans/calendar-side-panel.md): Mail and Drive
+# frame Calendar, and only they may.
+panel_hosts="$(bare_origin "$mail") $(bare_origin "$drive")"
+calendar_origin=$(bare_origin "$calendar")
 
 case "${KUTUP_CSP_ENFORCE:-}" in
   1 | true) enforce=1 ;;
@@ -103,6 +107,8 @@ strict_policy() {
   connect="'self' $(ws_origin "$origin")"
   images="'self' data: blob:"
   frames="'none'"
+  ancestors="'none'"
+  if [ "$app" = calendar ]; then ancestors="$panel_hosts"; fi
   # <style> elements only with this response's nonce ($request_id, which
   # the page's <meta name="csp-nonce"> also gets; see the index.html
   # location below). Style attributes in markup: none, but where the next
@@ -126,7 +132,7 @@ strict_policy() {
     # Whiteboards, diagrams and maths (Excalidraw, mermaid, KaTeX) write
     # style attributes into the SVG and HTML they make.
     drive)
-      frames="$editor_origin blob:"
+      frames="$editor_origin $calendar_origin blob:"
       style_attrs="; style-src-attr 'unsafe-inline'"
       ;;
     # Photos reads a decrypted original back from its blob: URL to convert it.
@@ -142,7 +148,7 @@ strict_policy() {
     # Messages keep their senders' style attributes (sanitized; the frame
     # inherits this policy).
     mail)
-      frames="blob:"
+      frames="$calendar_origin blob:"
       style_attrs="; style-src-attr 'unsafe-inline'"
       ;;
     # Documents and PDFs open in the editor sandbox; viewers in blob: frames.
@@ -154,7 +160,7 @@ strict_policy() {
     # Site icons come back from the server as blob: URLs that are read again.
     pass) connect="$connect blob:" ;;
   esac
-  printf '%s' "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src $styles$style_attrs; img-src $images; font-src 'self' data:; media-src 'self' blob:; connect-src $connect; worker-src 'self'; manifest-src 'self'; frame-src $frames; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; report-uri /api/csp-report; report-to kutup-csp"
+  printf '%s' "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src $styles$style_attrs; img-src $images; font-src 'self' data:; media-src 'self' blob:; connect-src $connect; worker-src 'self'; manifest-src 'self'; frame-src $frames; frame-ancestors $ancestors; object-src 'none'; base-uri 'none'; form-action 'self'; report-uri /api/csp-report; report-to kutup-csp"
 }
 
 # The policy enforced before the strict one (until KUTUP_CSP_ENFORCE=1). WASM
@@ -167,6 +173,9 @@ old_policy() {
   app=$1
   frames="'self' blob:"
   if [ "$app" = office ] || [ "$app" = drive ]; then frames="$frames $editor_origin"; fi
+  if [ "$app" = mail ] || [ "$app" = drive ]; then frames="$frames $calendar_origin"; fi
+  ancestors="'self'"
+  if [ "$app" = calendar ]; then ancestors="'self' $panel_hosts"; fi
   images="'self' data: blob:"
   if [ "$app" = mail ]; then images="$images https:"; fi
   connect="'self' wss: blob:"
@@ -181,7 +190,7 @@ old_policy() {
   if [ "$app" = pass ]; then
     printf '%s' "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'none'; frame-ancestors 'none'; connect-src $connect; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'"
   else
-    printf '%s' "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src $images; media-src 'self' blob:; frame-src $frames; frame-ancestors 'self'; connect-src $connect; worker-src 'self' blob:; font-src 'self' data:"
+    printf '%s' "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src $images; media-src 'self' blob:; frame-src $frames; frame-ancestors $ancestors; connect-src $connect; worker-src 'self' blob:; font-src 'self' data:"
   fi
 }
 
@@ -234,6 +243,8 @@ $reporting"
       frame_options=SAMEORIGIN
       if [ "$app" = pass ]; then frame_options=DENY; fi
     fi
+    # X-Frame-Options can't name Mail and Drive; frame-ancestors does.
+    if [ "$app" = calendar ]; then frame_options=""; fi
     referrer=same-origin
     cat <<NGINX
 server {

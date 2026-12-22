@@ -44,8 +44,8 @@ against; not counted). "Planned" names the phase or plan that covers a gap;
 | Video calls | 1 | 0 | 0 |
 | Search and shortcuts | 3 | 0 | 0 |
 | Booking pages | 1 | 0 | 0 |
-| Other apps and platforms | 4 | 0 | 1 |
-| **All** | **100** | **1** | **5** |
+| Other apps and platforms | 5 | 0 | 0 |
+| **All** | **101** | **1** | **4** |
 
 ## Views and navigation
 
@@ -239,7 +239,7 @@ All planned in E4 (`calendar-e4.md`, slices E4a–E4e) unless said.
 | English and Turkish | many languages | ✅ | `locales/en.json`, `tr.json` |
 | Reminder and link pages only open Calendar's own pages | — | ✅ | the service worker's checks (calendar.md E2b-3) |
 | Narrow screens | "Week and month views only apply to desktop" (`CalendarLayoutSection.tsx`) | ✅ | as Proton: below `md` one day at a time (`features/narrow.ts`), the view tabs hidden; the sidebar becomes a sheet (`AppShell`) |
-| Calendar beside Mail and Drive (side panel) | `cal/helpers/drawer.ts`, `VIEWS.MAIL`, `VIEWS.DRIVE` | ❌ | not planned |
+| Calendar beside Mail and Drive (side panel) | `cal/helpers/drawer.ts`, `VIEWS.MAIL`, `VIEWS.DRIVE` | ✅ | [`calendar-side-panel.md`](calendar-side-panel.md): Calendar itself in a panel, as Proton's drawer, with its own saved session or a fork Mail or Drive makes for it |
 | Open an event from Mail | `cal/hooks/useOpenEventsFromMail.tsx` | ✅ | E4d: "Open in Calendar" opens its day |
 | Offline | none | ➖ | as Proton; [`../research/16-browser-storage-architecture.md`](../research/16-browser-storage-architecture.md) if ever |
 | Native apps | iOS, Android | ➖ | deferred ([`../mobile-build.md`](../mobile-build.md)) |
@@ -274,7 +274,7 @@ What people hit first, then what blocks moving from Proton or Google:
     other servers (after E5).
 12. **Holiday calendars** (after E5, D-4).
 13. ~~Booking pages~~: done ([`calendar-booking-pages.md`](calendar-booking-pages.md)).
-14. **Calendar beside Mail and Drive** (a side panel in the other apps).
+14. ~~Calendar beside Mail and Drive~~: done ([`calendar-side-panel.md`](calendar-side-panel.md)).
 
 ## Out of scope / decided not to do
 

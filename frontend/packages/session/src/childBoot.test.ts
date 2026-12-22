@@ -1,5 +1,5 @@
 import { AxiosError } from 'axios'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const consume = vi.fn()
 const request = vi.fn()
@@ -17,7 +17,7 @@ vi.mock('./fork', () => ({
 }))
 vi.mock('./persist', () => ({ restoreSession: () => restore() }))
 
-import { bootChildApp, resetChildBootForTesting } from './childBoot'
+import { bootChildApp, panelParent, resetChildBootForTesting } from './childBoot'
 
 beforeEach(() => {
   resetChildBootForTesting()
@@ -106,5 +106,35 @@ describe('bootChildApp', () => {
     consume.mockRejectedValue(new AxiosError('gone', undefined, undefined, undefined, { status: 404 } as never))
     expect(await bootChildApp('drive')).toEqual({ kind: 'redirecting' })
     expect(request).toHaveBeenCalledWith('drive', '/file/f1/n1')
+  })
+})
+
+describe('panelParent (the Calendar side panel)', () => {
+  const framed = (yes: boolean) => vi.spyOn(window, 'parent', 'get').mockReturnValue((yes ? {} : window) as Window)
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    sessionStorage.clear()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('is none outside a frame, even when asked', () => {
+    framed(false)
+    window.history.replaceState(null, '', '/?panel=mail')
+    expect(panelParent()).toBeNull()
+  })
+
+  it('is Mail or Drive when framed and named, and kept for the frame’s later pages', () => {
+    framed(true)
+    window.history.replaceState(null, '', '/?panel=drive')
+    expect(panelParent()).toBe('drive')
+    window.history.replaceState(null, '', '/login')
+    expect(panelParent()).toBe('drive')
+  })
+
+  it('is none for any other name', () => {
+    framed(true)
+    window.history.replaceState(null, '', '/?panel=evil')
+    expect(panelParent()).toBeNull()
   })
 })

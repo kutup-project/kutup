@@ -49,6 +49,11 @@ export interface AppShellProps {
    * button to open it again. Remembered in this browser under `storageKey`.
    */
   collapsible?: { storageKey: string; railAction?: ReactNode }
+  /**
+   * A panel at the right edge, beside the content (the Calendar side panel
+   * in Mail and Drive); wide screens only. Null or absent: none.
+   */
+  sidePanel?: ReactNode
   children: ReactNode
 }
 
@@ -176,6 +181,11 @@ export function AppShell(props: AppShellProps) {
           {props.children}
         </main>
       </div>
+      {props.sidePanel ? (
+        <aside className="sticky top-0 hidden h-svh w-[380px] shrink-0 border-l border-border bg-background md:block print:hidden" data-testid="shell-side-panel">
+          {props.sidePanel}
+        </aside>
+      ) : null}
     </div>
   )
 }

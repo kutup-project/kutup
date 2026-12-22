@@ -21,3 +21,4 @@ specs/238-calendar-holidays.spec.ts
 specs/234-calendar-search.spec.ts
 specs/245-calendar-event-colours.spec.ts
 specs/246-calendar-booking-pages.spec.ts
+specs/247-calendar-side-panel.spec.ts

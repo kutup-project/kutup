@@ -3,6 +3,8 @@ import { feedbackServices } from '@kutup/session/feedback'
 import { BookUser, CalendarDays, FileType, HardDrive, Images, KeyRound, Mail as MailIcon, Map as MapIcon, MessagesSquare, UserRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { appUrl } from '@kutup/session/apps'
+import { produceFork } from '@kutup/session/fork'
+import { CalendarPanelToggle, CalendarSidePanel, useCalendarPanel } from '@kutup/ui/components/calendar-side-panel'
 import { signOut } from '@kutup/session/signOut'
 import { useRequiredSession } from '@kutup/session/store'
 import { useAccountUiPreferences } from '@kutup/session/uiPreferences'
@@ -23,8 +25,14 @@ export function KutupFrame() {
   useAccountUiPreferences()
   // Exchange profile keys with the people you share with while Drive is open.
   usePeople()
+  const [calendarPanel, setCalendarPanel] = useCalendarPanel('drive')
   return (
     <DriveFrame
+      sidePanel={
+        calendarPanel ? (
+          <CalendarSidePanel calendarUrl={appUrl('calendar')} parent="drive" mintFork={(state) => produceFork('calendar', state)} onClose={() => setCalendarPanel(false)} />
+        ) : null
+      }
       banner={<HeadStateBanner {...accountHeadState} />}
       appSwitcher={
         <AppSwitcher
@@ -50,6 +58,8 @@ export function KutupFrame() {
         </div>
       }
       userMenu={
+        <>
+        <CalendarPanelToggle open={calendarPanel} onToggle={() => setCalendarPanel(!calendarPanel)} />
         <UserMenu
           name={session.username ?? session.address}
           address={session.address}
@@ -58,6 +68,7 @@ export function KutupFrame() {
             void signOut().then(() => window.location.assign(appUrl('account', '/login')))
           }}
         />
+        </>
       }
     />
   )
