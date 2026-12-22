@@ -52,6 +52,7 @@ services:
       STALWART_USER: kutup-setup
       STALWART_PASSWORD: ${STALWART_ADMIN_SECRET:?set STALWART_ADMIN_SECRET}
       MAIL_DOMAIN: ${CHAT_SERVER_NAME:-kutup.local}
+      MAIL_ALIAS_DOMAIN: ${MAIL_ALIAS_DOMAIN:-}
       MAIL_HOSTNAME: ${MAIL_HOSTNAME:?set MAIL_HOSTNAME to mail.<domain>}
       # Kutup's sending account's password (stalwart/plan.ndjson).
       MAIL_INBOUND_TOKEN: ${MAIL_INBOUND_TOKEN:?set MAIL_INBOUND_TOKEN}

@@ -26,6 +26,7 @@ export OPAQUE_SETUP_KEYS="1:wcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcE="
 export KUTUP_BASE_DOMAIN="${KUTUP_BASE_DOMAIN:-mail.test}"
 export CHAT_SERVER_NAME="kutup.test"
 export MAIL_HOSTNAME="mail.kutup.test"
+export MAIL_ALIAS_DOMAIN="relay.test"
 export MAIL_SMTP_PORT="127.0.0.1:$smtp_port"
 MAIL_INBOUND_TOKEN="$(openssl rand -hex 32)"
 export MAIL_INBOUND_TOKEN
@@ -150,6 +151,55 @@ compose exec -T postgres psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB
     ('server.storage.deleted_blob_retention_seconds', '0'), ('server.storage.deleted_blob_sweep_seconds', '1')
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value" >/dev/null
 
+# The messages the sink took that contain $1.
+sink_message() {
+  compose logs --no-log-prefix mail-sink \
+    | awk -v needle="$1" '/^SINK-MESSAGE-BEGIN/ {m=""; next} /^SINK-MESSAGE-END/ {if (index(m, needle)) print m; next} {m = m $0 "\n"}'
+}
+wait_sink() {
+  local deadline=$((SECONDS + 60))
+  until [[ -n "$(sink_message "$1")" ]]; do
+    if (( SECONDS >= deadline )); then
+      echo "nothing reached the sink with $1" >&2
+      return 1
+    fi
+    sleep 1
+  done
+}
+
+# Mail aliases (docs/plans/mail-aliases.md): received from outside, refused
+# when off; and what leaves from one, as an outsider gets it, signed for the
+# alias domain with nothing of its owner in it.
+alias_output="$(mktemp)"
+KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
+  KUTUP_LIVE_SMTP="127.0.0.1:$smtp_port" \
+  cargo test -p kutup-server --test mail_aliases_live through_a_real_mail_server -- --nocapture \
+  | tee "$alias_output"
+alias_id="$(grep -o 'ALIAS-OUTSIDE-ID [^ ]*' "$alias_output" | cut -d' ' -f2)"
+alias_address="$(grep -o 'ALIAS-ADDRESS [^ ]*' "$alias_output" | cut -d' ' -f2)"
+owner_traces="$(grep -o 'ALIAS-OWNER .*' "$alias_output" | cut -d' ' -f2-)"
+[[ -n "$alias_id" && -n "$alias_address" && -n "$owner_traces" ]] || { echo "the alias test did not report its message" >&2; exit 1; }
+wait_sink "Message-ID: <$alias_id>"
+alias_message="$(sink_message "Message-ID: <$alias_id>" | tr -d '\r')"
+unfolded="$(sed ':a;N;$!ba;s/\n[ \t]\+/ /g' <<<"$alias_message")"
+grep -q "^DKIM-Signature: .*d=$MAIL_ALIAS_DOMAIN;" <<<"$unfolded" \
+  || { echo "mail from an alias is not signed for the alias domain" >&2; exit 1; }
+if grep "^DKIM-Signature:" <<<"$unfolded" | grep -q "d=$CHAT_SERVER_NAME;"; then
+  echo "mail from an alias is signed for the server's domain" >&2; exit 1
+fi
+grep -qF "X-Sink-Envelope-From: <$alias_address>" <<<"$alias_message" \
+  || { echo "mail from an alias has another envelope sender" >&2; exit 1; }
+for trace in $owner_traces; do
+  if grep -qiF -- "$trace" <<<"$unfolded"; then
+    echo "mail from an alias names its owner: $trace" >&2
+    echo "$alias_message" >&2
+    exit 1
+  fi
+done
+rm -f "$alias_output"
+echo "ALIASES VERIFIED"
+if [[ "${KUTUP_MAIL_GATE_ONLY:-}" == aliases ]]; then exit 0; fi
+
 KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
   KUTUP_LIVE_SMTP="127.0.0.1:$smtp_port" \
   KUTUP_LIVE_FORWARDING_KEY="Zm9yd2FyZGluZy10ZXN0LWtleS0wMTIzNDU2Nzg5YWI=" \
@@ -251,20 +301,6 @@ rm -f "$gpg_status"
 # confirmation link reaches the sink, its token goes back to the test, and
 # what the address receives afterwards reaches the sink carrying our marker
 # and DKIM; end-to-end Kutup mail doesn't.
-sink_message() {
-  compose logs --no-log-prefix mail-sink \
-    | awk -v needle="$1" '/^SINK-MESSAGE-BEGIN/ {m=""; next} /^SINK-MESSAGE-END/ {if (index(m, needle)) print m; next} {m = m $0 "\n"}'
-}
-wait_sink() {
-  local deadline=$((SECONDS + 60))
-  until [[ -n "$(sink_message "$1")" ]]; do
-    if (( SECONDS >= deadline )); then
-      echo "nothing reached the sink with $1" >&2
-      return 1
-    fi
-    sleep 1
-  done
-}
 forward_state="$(mktemp)"
 forward_output="$(mktemp)"
 run_forward() {

@@ -757,3 +757,143 @@ fn an_administrator_traces_a_reported_alias_and_stops_it() {
     );
     purge_accounts(&c, &base, &[&ada, &bob]);
 }
+
+/// One message over SMTP from outside: the reply to RCPT, and to the data
+/// when it was taken.
+fn smtp(server: &str, to: &str, message: &str) -> (u16, u16) {
+    use std::io::{BufRead, BufReader, Write};
+    let stream = std::net::TcpStream::connect(server).unwrap();
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(60)))
+        .unwrap();
+    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    let mut writer = stream;
+    let mut say = |line: &str| -> u16 {
+        writer.write_all(line.as_bytes()).unwrap();
+        loop {
+            let mut reply = String::new();
+            reader.read_line(&mut reply).unwrap();
+            if reply.as_bytes()[3] == b' ' {
+                return reply[..3].parse().unwrap();
+            }
+        }
+    };
+    assert_eq!(say(""), 220);
+    assert_eq!(say("EHLO shop.sender.test\r\n"), 250);
+    assert_eq!(say("MAIL FROM:<news@sender.test>\r\n"), 250);
+    let taken = say(&format!("RCPT TO:<{to}>\r\n"));
+    let stored = if taken == 250 {
+        assert_eq!(say("DATA\r\n"), 354);
+        say(&format!("{message}\r\n.\r\n"))
+    } else {
+        0
+    };
+    say("QUIT\r\n");
+    (taken, stored)
+}
+
+/// In the mail gate only (`KUTUP_LIVE_SMTP`): Stalwart takes the alias
+/// domain's mail, and sends from it. The gate inspects what left.
+#[test]
+fn through_a_real_mail_server() {
+    let (Ok(base), Ok(server)) = (
+        std::env::var("KUTUP_LIVE_SERVER"),
+        std::env::var("KUTUP_LIVE_SMTP"),
+    ) else {
+        eprintln!("KUTUP_LIVE_SERVER / KUTUP_LIVE_SMTP not set; skipping");
+        return;
+    };
+    let c = client();
+    let ada = register(&c, &base);
+    let adas = key_own_address(&c, &base, &ada);
+    let (address, new) = body(
+        &ada,
+        &options(&c, &base, &ada),
+        "shop",
+        &GroupSigningKey::generate(),
+    );
+    let alias: Value = make(&c, &base, &ada, &new).json().unwrap();
+    let id = alias["id"].as_str().unwrap().to_string();
+    let public = b64_decode(new["publicKey"].as_str().unwrap());
+
+    // From outside, in any case and with a tag; never made and off are
+    // refused alike, before any data.
+    let tag = uuid::Uuid::new_v4().simple().to_string();
+    let mail = |subject: &str| {
+        format!(
+            "From: Shop <news@sender.test>\r\nTo: {address}\r\nSubject: {subject}\r\n\
+             Message-ID: <{subject}@sender.test>\r\n\r\nMerhaba."
+        )
+    };
+    let (local, domain) = address.split_once('@').unwrap();
+    let to = format!("{}+x@{domain}", local.to_uppercase());
+    assert_eq!(smtp(&server, &to, &mail(&format!("in-{tag}"))), (250, 250));
+    assert_eq!(
+        smtp(&server, &format!("never.{address}"), &mail("never")),
+        (550, 0)
+    );
+    change(&c, &base, &ada, &id, json!({ "enabled": false }));
+    assert_eq!(smtp(&server, &address, &mail("off")), (550, 0));
+    change(&c, &base, &ada, &id, json!({ "enabled": true }));
+    let mut got = Value::Null;
+    for _ in 0..5 {
+        if let Some(found) = inbox(&c, &base, &ada)
+            .into_iter()
+            .find(|m| m["subject"] == format!("in-{tag}").as_str())
+        {
+            got = found;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    }
+    assert_eq!(
+        got["aliasAddress"],
+        address.as_str(),
+        "it arrived, through the alias"
+    );
+    assert_eq!(got["protection"], "zeroAccess");
+
+    // And out, to someone who has no key.
+    let key = &alias["keys"][0];
+    let fingerprint: [u8; 20] = hex::decode(key["fingerprint"].as_str().unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let secret = mail_key::open_address_key(
+        &b64_decode(key["privateKeyEnvelope"].as_str().unwrap()),
+        &ada.master_key,
+        &ada.binding,
+        &address,
+        &fingerprint,
+    )
+    .unwrap();
+    let message_id = format!("{tag}@{domain}");
+    let mime = format!(
+        "From: <{address}>\r\nTo: <eve@outside.test>\r\nSubject: out\r\n\
+         Message-ID: <{message_id}>\r\nMIME-Version: 1.0\r\n\
+         Content-Type: text/plain\r\n\r\nMerhaba.\r\n"
+    );
+    let split = mail_key::encrypt_split(&[&public], &secret, mime.as_bytes()).unwrap();
+    let meta = json!({
+        "subject": "out", "to": [{ "address": "eve@outside.test" }], "messageId": message_id,
+        "fromAddress": id, "keyPackets": { "self": b64(&split.key_packets[0]) },
+    });
+    let part = |bytes: Vec<u8>, name: &str| {
+        reqwest::blocking::multipart::Part::bytes(bytes).file_name(name.to_owned())
+    };
+    let form = reqwest::blocking::multipart::Form::new()
+        .part("meta", part(serde_json::to_vec(&meta).unwrap(), "meta"))
+        .part("data", part(split.data_packet.clone(), "data"))
+        .part("mime", part(mime.into_bytes(), "mime"));
+    let r = bearer(c.post(format!("{base}/api/v1/mail/send")), &ada.token)
+        .multipart(form)
+        .send()
+        .unwrap();
+    assert!(r.status().is_success(), "{}", r.text().unwrap());
+    println!("ALIAS-OUTSIDE-ID {message_id}");
+    println!("ALIAS-ADDRESS {address}");
+    println!(
+        "ALIAS-OWNER {} {} {} {}",
+        ada.username, ada.id, ada.binding, adas.address
+    );
+}
