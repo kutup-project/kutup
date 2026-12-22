@@ -1,7 +1,7 @@
 import { firstMasterKeys } from '@kutup/crypto/masterKeys'
 import { describe, expect, it } from 'vitest'
 import { defaultAddressId } from './addresses'
-import { asSender, mailAccountOf, NoAddressKey, onServer, UnverifiedOwnKeys, type CheckedOwnAddress } from './api'
+import { answeringAs, answeringFor, asSender, withAliases, mailAccountOf, NoAddressKey, onServer, UnverifiedOwnKeys, type CheckedOwnAddress } from './api'
 import { testRoots } from '@kutup/crypto/accountRoots.testing'
 
 // As `kutup_crypto::names::fold_address` (whose vectors are Rust's): the
@@ -193,5 +193,36 @@ describe('the account\'s addresses (Proton\'s Identity and addresses)', () => {
     expect(asOwn.serverDomain).toBe('kutup.test')
     expect(asOwn.key.fingerprint).toBe('fp-own')
     expect(asOwn.name).toBe('Ada L')
+  })
+})
+
+describe('aliases (docs/plans/mail-aliases.md)', () => {
+  const account = mailAccountOf(rows, { displayName: 'Ada Lovelace', signature: '<p>Ada Lovelace</p>' }, session, fold, self)
+  const sealed = (id: string) => ({ masterKeys: session.masterKeys, binding: 'binding', address: `${id}@relay.test`, envelope: `env-${id}`, fingerprint: `fp-${id}` })
+  const alias = (id: string, change: object = {}) => ({
+    id, address: `${id}@relay.test`, enabled: true, trashedAt: null, stopped: false, deleted: false, received: 0, sent: 0, blocked: 0, lastUsedAt: null, createdAt: '',
+    name: '', site: '', note: '', known: true, key: { publicKey: `pk-${id}`, sealed: sealed(id) }, allKeys: [sealed(id)], ...change,
+  })
+  const all = withAliases(account, [alias('on'), alias('off', { enabled: false }), alias('swapped', { key: null }), alias('gone', { deleted: true })], fold)
+
+  it('sends only from one that is on and vouched for, with nothing of the account', () => {
+    expect(all.senders.filter((s) => s.alias).map((s) => s.addressId)).toEqual(['on'])
+    const writer = answeringFor(all, { aliasId: 'on' })!
+    expect(writer).toMatchObject({ address: 'on@relay.test', name: '', signature: '', publicKey: 'pk-on', alias: true })
+  })
+
+  it('answers for one that is off with nobody, never with the account', () => {
+    for (const id of ['off', 'swapped', 'gone', 'never-loaded']) expect(answeringFor(all, { aliasId: id })).toBeNull()
+    expect(answeringFor(all, { aliasId: null })?.address).toBe(account.address)
+    expect(answeringAs(all, 'OFF@relay.test')).toBeNull()
+    expect(answeringAs(all, 'on@relay.test')?.address).toBe('on@relay.test')
+    expect(answeringAs(all, account.address)?.address).toBe(account.address)
+  })
+
+  it('opens the mail of every one, and what the account sealed before', () => {
+    expect(all.olderKeys.map((k) => k.fingerprint)).toEqual(expect.arrayContaining(['fp-on', 'fp-off', 'fp-swapped', 'fp-gone']))
+    expect(asSender(all, all.senders.find((s) => s.alias)!).olderKeys[0]).toBe(account.key)
+    expect(all.isOwnAddress('off@relay.test')).toBe(true)
+    expect(all.isOwnAddress('gone@relay.test')).toBe(false)
   })
 })

@@ -48,6 +48,91 @@ pub fn generate_mail_address_key(
     .map_err(|error| js_error(&format!("encode mail address key: {error}")))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MailAliasKeysView {
+    public_key: String,
+    envelope: String,
+    fingerprint: String,
+    /// The seed of the alias's own key-list signer, for its encrypted
+    /// record (`mailAliases`), and the public key others verify with.
+    signer: String,
+    signer_public_key: String,
+    /// The first key list, signed by it.
+    data: String,
+    signature: String,
+}
+
+/// A new Mail alias's keys (docs/plans/mail-aliases.md §4): an address key
+/// sealed like any other, and a signer drawn for this alias alone, whose
+/// first list names no account.
+#[wasm_bindgen(js_name = makeMailAliasKeys)]
+pub fn make_mail_alias_keys(
+    master_keys_base64: &str,
+    binding: &str,
+    address: &str,
+    created_at_secs: u32,
+    issued_at: &str,
+) -> Result<JsValue, JsValue> {
+    use kutup_crypto::identity::{
+        authority_key_id_from_public, incarnation_id_from_authority_public,
+    };
+    use kutup_crypto::mail_key::{MailKeyEntryV1, MailKeyListV1, DEFAULT_FLAGS};
+    let error = |error: kutup_crypto::error::CryptoError| js_error(&error.to_string());
+    let keys = master_keys_of(master_keys_base64)?;
+    let key =
+        kutup_crypto::mail_key::generate_address_key(address, created_at_secs).map_err(error)?;
+    let envelope = kutup_crypto::mail_key::seal_address_key(
+        keys.current(),
+        keys.generation(),
+        binding,
+        address,
+        &key.secret_key,
+    )
+    .map_err(error)?;
+    let signer = kutup_crypto::mail_group::GroupSigningKey::generate();
+    let id = |hex_id: String| -> Result<[u8; 32], JsValue> {
+        hex::decode(hex_id)
+            .ok()
+            .and_then(|bytes| bytes.try_into().ok())
+            .ok_or_else(|| js_error("signer id"))
+    };
+    let list = MailKeyListV1 {
+        incarnation_id: id(incarnation_id_from_authority_public(&signer.public_key))?,
+        authority_key_id: id(authority_key_id_from_public(&signer.public_key))?,
+        address: address.to_owned(),
+        sequence: 1,
+        previous_hash: None,
+        issued_at: issued_at.to_owned(),
+        keys: vec![MailKeyEntryV1::v4(
+            key.fingerprint,
+            key.sha256_fingerprint,
+            true,
+            DEFAULT_FLAGS,
+        )],
+    }
+    .sign(&signer.signing_key())
+    .map_err(error)?;
+    serde_wasm_bindgen::to_value(&MailAliasKeysView {
+        public_key: STANDARD.encode(&key.public_key),
+        envelope: STANDARD.encode(envelope),
+        fingerprint: hex::encode(key.fingerprint),
+        signer: STANDARD.encode(signer.seed.as_ref()),
+        signer_public_key: STANDARD.encode(signer.public_key),
+        data: STANDARD.encode(&list.data),
+        signature: STANDARD.encode(list.signature),
+    })
+    .map_err(|error| js_error(&format!("encode alias keys: {error}")))
+}
+
+/// The public key of an alias's signer, from the seed its record keeps:
+/// what its key lists must be signed by, whatever the server says.
+#[wasm_bindgen(js_name = mailAliasSignerPublicKey)]
+pub fn mail_alias_signer_public_key(signer_base64: &str) -> Result<String, JsValue> {
+    let seed = public_key_32(signer_base64, "alias signer")?;
+    Ok(STANDARD.encode(kutup_crypto::mail_group::GroupSigningKey::from_seed(&seed).public_key))
+}
+
 /// An address key as an OpenPGP file locked with `passphrase` (armored),
 /// to keep or to use in another OpenPGP program.
 #[wasm_bindgen(js_name = exportMailAddressKey)]

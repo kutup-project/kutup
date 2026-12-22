@@ -3244,8 +3244,8 @@ its Message-ID on the alias domain; `403 addressDisabled` while it is off.
   list (sequence 1, the one key its primary) is signed by `signerPublicKey`,
   a key of the alias's own; the account's authority key is refused.
   `mail.aliases_per_account` (50), `mail.rate.aliases` (10 an hour).
-- `GET /api/v1/mail/aliases` → `[{ id, address, enabled, trashedAt, stopped,
-  received, sent, blocked, lastUsedAt, createdAt, signerPublicKey, keys: [{
+- `GET /api/v1/mail/aliases[?deleted=true]` → `[{ id, address, enabled,
+  trashedAt, stopped, deleted, keyLists, received, sent, blocked, lastUsedAt, createdAt, signerPublicKey, keys: [{
   fingerprint, publicKey, privateKeyEnvelope, primary }] }]`.
 - `PATCH /api/v1/mail/aliases/{id}` `{ enabled?, trashed? }` → the alias.
 - `GET /api/v1/mail/aliases/{id}/contacts` → `[{ id, address, isBlocked,

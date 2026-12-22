@@ -81,6 +81,8 @@ export {
   encryptMailPgpAsGroup,
   exportMailAddressKey,
   generateMailAddressKey,
+  makeMailAliasKeys,
+  mailAliasSignerPublicKey,
   foldAddress,
   generateMailGroupKey,
   importMailAddressKey,

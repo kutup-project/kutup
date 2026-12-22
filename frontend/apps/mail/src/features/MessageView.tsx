@@ -281,6 +281,11 @@ export function MessageView({
           <Recipients label={t('read.to')} list={parsed?.to ?? message.to} contacts={contacts} own={own} />
           <Recipients label={t('read.cc')} list={parsed?.cc ?? message.cc} contacts={contacts} own={own} />
           <Recipients label={t('read.bcc')} list={message.bcc} contacts={contacts} own={own} />
+          {message.aliasAddress && message.direction === 'inbound' ? (
+            <p className="text-xs text-muted-foreground" data-testid="read-via-alias">
+              {t('read.viaAlias', { address: message.aliasAddress })}
+            </p>
+          ) : null}
           {message.sentBy ? <p className="text-xs text-muted-foreground">{t('read.sentBy', { name: message.sentBy })}</p> : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">

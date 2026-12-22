@@ -289,6 +289,14 @@ export interface CryptoWasmModule {
     address: string,
     createdAtSecs: number,
   ): import('./mailKey').GeneratedMailAddressKey
+  makeMailAliasKeys(
+    masterKeys: MasterKeys,
+    binding: string,
+    address: string,
+    createdAtSecs: number,
+    issuedAt: string,
+  ): import('./mailKey').MailAliasKeys
+  mailAliasSignerPublicKey(signerBase64: string): string
   inspectMailAddressPublicKey(
     publicKeyBase64: string,
     address: string,

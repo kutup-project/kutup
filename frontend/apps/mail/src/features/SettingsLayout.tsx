@@ -1,11 +1,13 @@
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet } from 'react-router-dom'
+import { useAliasOptions } from '@kutup/mail-core/aliases'
 import { cn } from '@kutup/ui/lib/cn'
 
 const TABS = [
   { to: '/settings/general', key: 'settings.general' },
   { to: '/settings/appearance', key: 'settings.appearance' },
   { to: '/settings/identity', key: 'settings.identity' },
+  { to: '/settings/aliases', key: 'settings.aliases' },
   { to: '/settings/domains', key: 'settings.domains' },
   { to: '/settings/auto-reply', key: 'settings.autoReply' },
   { to: '/settings/folders', key: 'settings.folders' },
@@ -17,11 +19,13 @@ const TABS = [
 /** Mail → Settings (Proton's mail settings): one page per section, as tabs. */
 export function SettingsLayout() {
   const { t } = useTranslation()
+  // Hidden on a server without aliases (`MAIL_ALIAS_DOMAIN` unset).
+  const aliases = useAliasOptions()
   return (
     // Mail's shell is flush (the list runs edge to edge); settings have their own margins.
     <div className="h-full overflow-y-auto px-4 py-6 md:px-8">
       <nav aria-label={t('settings.title')} className="mb-6 flex gap-1 border-b border-border">
-        {TABS.map((tab) => (
+        {TABS.filter((tab) => tab.key !== 'settings.aliases' || aliases.data).map((tab) => (
           <NavLink
             key={tab.to}
             to={tab.to}

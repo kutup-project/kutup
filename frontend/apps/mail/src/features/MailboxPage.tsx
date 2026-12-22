@@ -825,6 +825,11 @@ export function MailboxPage() {
                         {count}
                       </span>
                     ) : null}
+                    {message.aliasAddress && message.direction === 'inbound' ? (
+                      <span className="shrink-0 truncate rounded bg-muted px-1.5 text-[11px] text-muted-foreground" title={t('list.viaGroup', { address: message.aliasAddress })}>
+                        {message.aliasAddress.split('@')[0]}
+                      </span>
+                    ) : null}
                     {message.groupAddress && !group ? (
                       <span className="shrink-0 truncate rounded bg-muted px-1.5 text-[11px] text-muted-foreground" title={t('list.viaGroup', { address: message.groupAddress })}>
                         {message.groupAddress.split('@')[0]}

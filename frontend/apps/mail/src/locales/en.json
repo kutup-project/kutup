@@ -142,7 +142,8 @@
     "from": "From",
     "date": "Date",
     "embeddedBlocked": "This message contains embedded images.",
-    "loadEmbedded": "Load embedded images"
+    "loadEmbedded": "Load embedded images",
+    "viaAlias": "Through your alias {{address}}"
   },
   "actions": {
     "archive": "Archive",
@@ -545,7 +546,8 @@
     "autoReply": "Auto-reply",
     "appearance": "Appearance",
     "forwarding": "Forwarding",
-    "domains": "Domain names"
+    "domains": "Domain names",
+    "aliases": "Aliases"
   },
   "emptyFolder": {
     "action": "Delete all",
@@ -1359,6 +1361,14 @@
     "noAttachment": {
       "title": "No attachment found",
       "body": "You wrote “{{detail}}”, but no attachment has been added. Do you want to send your message anyway?"
+    },
+    "namesYou": {
+      "title": "This names you",
+      "body": "The message contains {{detail}}, another address of yours. Whoever gets it can tell whose this alias is. Send it anyway?"
+    },
+    "notAlias": {
+      "title": "Not from the alias",
+      "body": "They wrote to an alias of yours. Sending from {{detail}} shows them that address. Send it anyway?"
     }
   },
   "sieve": {
@@ -1417,5 +1427,64 @@
     "progress": "{{done}} of {{total}} messages",
     "done": "Your mail is downloaded.",
     "failed": "The export stopped. Try again."
+  },
+  "aliases": {
+    "title": "Aliases",
+    "description": "Addresses to give out in place of your own. Mail to an alias arrives in this mailbox, and nobody can tell from it whose it is. Names, sites and notes are encrypted: only you can read them. The server does know which account an alias belongs to, so that abuse can be stopped.",
+    "make": "Make an alias",
+    "used": "{{used}} of {{limit}} aliases used",
+    "active": "Aliases",
+    "trash": "Trash",
+    "empty": "No aliases yet",
+    "emptyHint": "Make one for each shop or site you sign up to, and turn it off when it brings spam.",
+    "emptyTrash": "No aliases in the trash",
+    "copy": "Copy address",
+    "copied": "Address copied",
+    "off": "Off",
+    "stopped": "Stopped by an administrator",
+    "unknown": "Its details can't be read on this device, so it only receives",
+    "counts": "{{received}} received, {{sent}} sent, {{blocked}} blocked",
+    "turnOff": "Turn off",
+    "turnOn": "Turn on",
+    "turnedOff": "Alias turned off. New mail to it is refused.",
+    "turnedOn": "Alias turned on",
+    "edit": "Edit details",
+    "contacts": "Senders",
+    "more": "More for {{address}}",
+    "toTrash": "Move to trash",
+    "trashed": "Alias moved to the trash. New mail to it is refused.",
+    "restore": "Restore",
+    "restored": "Alias restored",
+    "deleteForever": "Delete forever",
+    "deleteTitle": "Delete this alias forever?",
+    "deleteBody": "{{address}} stops for good, and nobody can ever use that address again, you included. The mail it received stays.",
+    "deleted": "Alias deleted",
+    "prefix": "Beginning",
+    "prefixHint": "Letters, digits, - and _. Leave out your own name.",
+    "random": "Random",
+    "suffix": "Ending",
+    "name": "Sender name",
+    "nameHint": "Shown to the people you write to from this alias. Empty: only the address.",
+    "site": "Site",
+    "note": "Note",
+    "create": "Make alias",
+    "created": "{{address}} is ready",
+    "save": "Save",
+    "saved": "Details saved",
+    "contactsTitle": "Senders to {{address}}",
+    "contactsHint": "Mail from a blocked sender is dropped, and they aren't told.",
+    "noContacts": "Nobody has written to this alias yet",
+    "block": "Block",
+    "unblock": "Unblock",
+    "blocked": "Blocked",
+    "errors": {
+      "aliasTaken": "That address was already used. Try another beginning or ending.",
+      "aliasLimit": "You have reached your limit of {{max}} aliases, those in the trash included.",
+      "aliasPrefix": "The beginning must be 1 to 30 letters, digits, - or _, and start and end with a letter or digit.",
+      "aliasSuffix": "That ending has expired. Choose another.",
+      "aliasStopped": "An administrator stopped this.",
+      "failed": "That didn't work. Try again."
+    },
+    "emptyTrashHint": "Aliases you delete wait here until you restore them or delete them forever."
   }
 }

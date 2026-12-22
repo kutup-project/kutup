@@ -55,7 +55,7 @@ import { editorHtml, InlineImage, newContentId, withContentIds, withoutMetadata 
 import { fontFamily, plainToHtml, wrapHtml, type ComposerLook } from './composerLook'
 import { ScheduleSend } from './ScheduleSend'
 import { isAddress } from './recipients'
-import { isNoReplyAddress, mentionedAttachment, ownWords } from './sendChecks'
+import { isNoReplyAddress, mentionedAttachment, messageIdFrom, otherAddressIn, ownWords } from './sendChecks'
 import { sanitizeSignature } from '@kutup/mail-core/sanitize'
 import {
   AlertDialog,
@@ -315,6 +315,9 @@ function startingSender(account: MailAccount, target: ComposerTarget): MailAccou
   if (!sender && target.kind === 'draft') sender = byAddress(target.message.from?.address)
   if (!sender && (target.kind === 'reply' || target.kind === 'replyAll' || target.kind === 'forward')) {
     const { message, opened } = target
+    // Through an alias (a list's To names the list): from that alias.
+    const alias = message.aliasId ? account.senders.find((s) => s.addressId === message.aliasId) : undefined
+    if (alias) return asSender(account, alias)
     const reached = [...opened.parsed.to, ...opened.parsed.cc, ...message.to, ...message.cc]
     sender = message.direction === 'outbound' ? byAddress((opened.parsed.from ?? message.from)?.address) : reached.map((m) => byAddress(m.address)).find(Boolean)
   }
@@ -330,7 +333,7 @@ export function Composer() {
 }
 
 /** Proton's questions before a send (`sendChecks.ts`). */
-type SendCheck = 'noReply' | 'noSubject' | 'noAttachment'
+type SendCheck = 'noReply' | 'noSubject' | 'noAttachment' | 'namesYou' | 'notAlias'
 
 /** Proton keeps "Don't show again" for no-reply addresses in the browser (`NO_REPLY_EMAIL_DONT_SHOW_AGAIN_KEY`). */
 const NO_REPLY_QUIET_KEY = 'kutup.mail.noReplyDontShowAgain'
@@ -486,6 +489,8 @@ function ComposerPanel({ base, target }: { base: MailAccount; target: ComposerTa
       const group = sendAsChoices.find((g) => g.id === id)
       if (!group || id === fromGroup) return
       setFromGroup(id)
+      // A shared mailbox's mail carries nothing of an alias (its Message-ID's domain).
+      if (account.alias && base.senders[0]) setSenderId(base.senders[0].addressId)
       restart({ ...account, signature: sanitizeSignature(group.signature) })
       return
     }
@@ -504,6 +509,8 @@ function ComposerPanel({ base, target }: { base: MailAccount; target: ComposerTa
   const current = useCallback(
     (): Draft => ({
       ...start.draft,
+      // On the domain it is from: an alias's mail names no other.
+      messageId: messageIdFrom(start.draft.messageId, account.address),
       id: draftId.current,
       to,
       cc,
@@ -518,7 +525,7 @@ function ComposerPanel({ base, target }: { base: MailAccount; target: ComposerTa
       ...(expiresAt ? { expiresAt: expiresAt.toISOString() } : {}),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- look is rebuilt from these every render
-    [start.draft, to, cc, bcc, subject, editor, attachments, requestReceipt, plain, plainText, rtl, look.fontFace, look.fontSize, expiresAt],
+    [start.draft, account.address, to, cc, bcc, subject, editor, attachments, requestReceipt, plain, plainText, rtl, look.fontFace, look.fontSize, expiresAt],
   )
 
   /** Saves the draft now, after any save still running; resolves to its id. */
@@ -697,6 +704,17 @@ function ComposerPanel({ base, target }: { base: MailAccount; target: ComposerTa
 
   /** The first of Proton's questions this message raises, past those already answered. */
   function firstCheck(everyone: { address: string }[], confirmed: SendCheck[]): { check: SendCheck; detail?: string } | null {
+    // Aliases (docs/plans/mail-aliases.md §6): an answer to one from another
+    // address, or mail from one that names another address of the account.
+    const answers = (target.kind === 'reply' || target.kind === 'replyAll') && target.message.direction === 'inbound' ? target.message : null
+    if (!confirmed.includes('notAlias') && answers?.aliasId && (from || senderId !== answers.aliasId)) {
+      return { check: 'notAlias', detail: from?.address ?? account.address }
+    }
+    if (!confirmed.includes('namesYou') && account.alias && !from) {
+      const written = [subject, plain ? plainText : editor ? `${editorHtml(editor)} ${editor.getText()}` : '', ...[...to, ...cc].map((m) => `${m.name} ${m.address}`), ...attachments.map((a) => a.name)]
+      const named = otherAddressIn(account, written.join('\n'))
+      if (named) return { check: 'namesYou', detail: named }
+    }
     if (!confirmed.includes('noReply') && !noReplyQuietSaved()) {
       const noReply = everyone.find((m) => isNoReplyAddress(m.address))
       if (noReply) return { check: 'noReply', detail: noReply.address }

@@ -29,6 +29,8 @@ function row(patch: Partial<MailMessage> = {}): MailMessage {
     references: [],
     attachmentCount: 0,
     groupAddress: null,
+    aliasAddress: null,
+    aliasId: null,
     sentBy: null,
     ...patch,
   }

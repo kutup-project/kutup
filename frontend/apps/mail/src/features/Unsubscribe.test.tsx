@@ -5,7 +5,8 @@ import type { MailAccount, MailMessage } from '@kutup/mail-core/api'
 
 const mutateAsync = vi.fn()
 const sendDraft = vi.fn<(...args: unknown[]) => Promise<unknown>>()
-vi.mock('@kutup/mail-core/api', () => ({
+vi.mock('@kutup/mail-core/api', async (importOriginal) => ({
+  answeringFor: (await importOriginal<typeof import('@kutup/mail-core/api')>()).answeringFor,
   useUnsubscribe: () => ({ mutateAsync }),
   usePinnedKeys: () => () => undefined,
   useMailRefresh: () => () => undefined,
@@ -54,6 +55,20 @@ describe('the unsubscribe banner', () => {
     const draft = sendDraft.mock.calls[0][1] as { to: { address: string }[]; subject: string }
     expect(draft.to[0].address).toBe('leave@l.example')
     expect(draft.subject).toBe('stop')
+  })
+
+  it('writes from the alias the mail came through, and from nobody when that is off', async () => {
+    const through = { ...message, aliasId: 'al-1' } as MailMessage
+    const mailto = raw('List-Unsubscribe: <mailto:leave@l.example>')
+    const { rerender } = render(<UnsubscribeBanner account={{ ...account, senders: [], olderKeys: [] } as unknown as MailAccount} message={through} raw={mailto} />)
+    expect(screen.queryByText('This message is from a mailing list.')).toBeNull()
+    const alias = { addressId: 'al-1', address: 'shop.x@relay.dev', name: '', signature: '', publicKey: 'pk', key: {}, alias: true }
+    rerender(<UnsubscribeBanner account={{ ...account, senders: [alias], olderKeys: [] } as unknown as MailAccount} message={through} raw={mailto} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Unsubscribe' }))
+    expect(screen.getByText(/sent from shop\.x@relay\.dev/)).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Unsubscribe' }))
+    await waitFor(() => expect(sendDraft).toHaveBeenCalled())
+    expect(sendDraft.mock.calls[0][0]).toMatchObject({ address: 'shop.x@relay.dev', alias: true })
   })
 
   it('says Unsubscribed once done, and shows nothing for other mail', () => {

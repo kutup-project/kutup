@@ -3,6 +3,7 @@
  * recipient, a missing subject, and an attachment the text mentions but the
  * message lacks. Each asks "Send anyway?" in the composer.
  */
+import type { MailAccount } from '@kutup/mail-core/api'
 
 /** Proton's `isNoReplyEmail`: the local part, dots, underscores and hyphens gone, holds "noreply" or "donotreply". */
 export function isNoReplyAddress(address: string): boolean {
@@ -42,4 +43,17 @@ export function ownWords(body: { html: string } | { plain: string }, signature?:
   const doc = new DOMParser().parseFromString(html, 'text/html')
   doc.querySelectorAll('blockquote').forEach((quote) => quote.remove())
   return doc.body.textContent ?? ''
+}
+
+/** An address of the account's other than the one it writes from that `written` contains (mail from an alias would give it away). */
+export function otherAddressIn(account: Pick<MailAccount, 'address' | 'addresses' | 'senders'>, written: string): string | null {
+  const text = written.toLowerCase()
+  const others = [...account.addresses, ...account.senders.map((sender) => sender.address)].filter((address) => address !== account.address)
+  return others.find((address) => text.includes(address.toLowerCase())) ?? null
+}
+
+/** `messageId` on the domain of `address`: its random part stays, so a draft keeps one id per address. */
+export function messageIdFrom(messageId: string, address: string): string {
+  const domain = address.split('@')[1] ?? ''
+  return messageId.endsWith(`@${domain}`) ? messageId : `${messageId.split('@')[0]}@${domain}`
 }

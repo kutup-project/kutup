@@ -8,7 +8,7 @@
 import type { CalendarTime, EventFields } from '@kutup/crypto/calendar'
 import { writeInvitation, type InvitationAttendee, type InvitationPartstat, type InvitationPerson } from '@kutup/crypto/calendarIcs'
 import { i18n } from '@kutup/i18n'
-import { emptyDraft, isHeld, sendDraft, type MailAccount, type PinnedKeys } from '@kutup/mail-core/api'
+import { answeringAs, emptyDraft, isHeld, sendDraft, type MailAccount, type PinnedKeys } from '@kutup/mail-core/api'
 import { attachmentPart } from '@kutup/mail-core/mime'
 import { RELEASE } from '@kutup/session/release'
 
@@ -171,6 +171,11 @@ export interface InvitationMessage {
  */
 export async function sendInvitationMessage(account: MailAccount, pinned: PinnedKeys, message: InvitationMessage): Promise<SendFailure[]> {
   if (message.to.length === 0) return []
+  // An answer goes from the address that was invited when that is an alias:
+  // never from the account's own (docs/plans/mail-aliases.md §6).
+  const invited = message.method === 'REPLY' ? message.attendees[0]?.email : undefined
+  const writer = invited ? answeringAs(account, invited) : account
+  if (!writer) return message.to.map((person) => ({ address: person.email, reason: 'aliasOff' }))
   const ics = await writeInvitation({
     method: message.method,
     release: release(),
@@ -192,7 +197,7 @@ export async function sendInvitationMessage(account: MailAccount, pinned: Pinned
       ? message.subject
       : `Re: ${message.subject}`
     : invitationSubject(message.method, message.fields, message.created ?? false, message.lng)
-  const draft = emptyDraft(account, {
+  const draft = emptyDraft(writer, {
     to: message.to.map((person) => ({ address: person.email, name: person.name ?? '' })),
     subject,
     text,
@@ -206,7 +211,7 @@ export async function sendInvitationMessage(account: MailAccount, pinned: Pinned
     bytes: new TextEncoder().encode(ics),
   })
   try {
-    const outcome = await sendDraft(account, draft, [part], pinned)
+    const outcome = await sendDraft(writer, draft, [part], pinned)
     if (isHeld(outcome)) return []
     return outcome.filter((r) => r.status === 'failed').map((r) => ({ address: r.address, reason: 'failed' }))
   } catch (error) {

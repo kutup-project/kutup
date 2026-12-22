@@ -11,7 +11,7 @@
 
 use std::sync::LazyLock;
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -214,6 +214,8 @@ pub struct AliasView {
     pub trashed_at: Option<OffsetDateTime>,
     /// Stopped by an administrator: it can't be turned on.
     pub stopped: bool,
+    /// Deleted for good (listed with `deleted=true` only).
+    pub deleted: bool,
     pub received: i64,
     pub sent: i64,
     pub blocked: i64,
@@ -227,6 +229,9 @@ pub struct AliasView {
     pub signer_public_key: String,
     /// Its keys, the primary first, with their sealed secrets.
     pub keys: Vec<AliasKey>,
+    /// Its signed key lists, oldest first: the owner's devices check its
+    /// keys against them, by the signer their own record names.
+    pub key_lists: Vec<SignedKeyList>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -238,9 +243,14 @@ pub struct AliasKey {
     pub primary: bool,
 }
 
-/// Deleted aliases are listed only when asked by id: their keys still open
-/// the mail they received.
-async fn views(state: &AppState, owner: Uuid, only: Option<Uuid>) -> AppResult<Vec<AliasView>> {
+/// The account's aliases: `only` one, or all, the deleted ones too when
+/// `deleted`.
+async fn views(
+    state: &AppState,
+    owner: Uuid,
+    only: Option<Uuid>,
+    deleted: bool,
+) -> AppResult<Vec<AliasView>> {
     #[derive(sqlx::FromRow)]
     struct Row {
         address_id: Uuid,
@@ -248,6 +258,7 @@ async fn views(state: &AppState, owner: Uuid, only: Option<Uuid>) -> AppResult<V
         enabled: bool,
         trashed_at: Option<OffsetDateTime>,
         stopped: bool,
+        deleted: bool,
         received: i64,
         sent: i64,
         blocked: i64,
@@ -257,14 +268,16 @@ async fn views(state: &AppState, owner: Uuid, only: Option<Uuid>) -> AppResult<V
     }
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT l.address_id, a.address, l.enabled, l.trashed_at, l.stopped_at IS NOT NULL AS stopped,
+                l.deleted_at IS NOT NULL AS deleted,
                 l.received, l.sent, l.blocked, l.last_used_at, l.created_at, l.signer_public_key
            FROM mail_aliases l JOIN mail_addresses a ON a.id = l.address_id
           WHERE l.account_id = $1
-            AND (($2::uuid IS NULL AND l.deleted_at IS NULL) OR l.address_id = $2)
+            AND (($2::uuid IS NULL AND ($3 OR l.deleted_at IS NULL)) OR l.address_id = $2)
           ORDER BY l.created_at DESC, l.address_id",
     )
     .bind(owner)
     .bind(only)
+    .bind(deleted)
     .fetch_all(&state.pool)
     .await?;
     let ids: Vec<Uuid> = rows.iter().map(|row| row.address_id).collect();
@@ -276,9 +289,24 @@ async fn views(state: &AppState, owner: Uuid, only: Option<Uuid>) -> AppResult<V
     .bind(&ids)
     .fetch_all(&state.pool)
     .await?;
+    let lists: Vec<(Uuid, Vec<u8>, Vec<u8>)> = sqlx::query_as(
+        "SELECT address_id, data, signature FROM mail_key_lists
+          WHERE address_id = ANY($1) ORDER BY sequence",
+    )
+    .bind(&ids)
+    .fetch_all(&state.pool)
+    .await?;
     Ok(rows
         .into_iter()
         .map(|row| AliasView {
+            key_lists: lists
+                .iter()
+                .filter(|list| list.0 == row.address_id)
+                .map(|(_, data, signature)| SignedKeyList {
+                    data: STANDARD.encode(data),
+                    signature: STANDARD.encode(signature),
+                })
+                .collect(),
             keys: keys
                 .iter()
                 .filter(|key| key.0 == row.address_id)
@@ -294,6 +322,7 @@ async fn views(state: &AppState, owner: Uuid, only: Option<Uuid>) -> AppResult<V
             enabled: row.enabled,
             trashed_at: row.trashed_at,
             stopped: row.stopped,
+            deleted: row.deleted,
             received: row.received,
             sent: row.sent,
             blocked: row.blocked,
@@ -305,10 +334,18 @@ async fn views(state: &AppState, owner: Uuid, only: Option<Uuid>) -> AppResult<V
 }
 
 async fn view(state: &AppState, owner: Uuid, id: Uuid) -> AppResult<AliasView> {
-    views(state, owner, Some(id))
+    views(state, owner, Some(id), true)
         .await?
         .pop()
         .ok_or_else(|| AppError::not_found("no such alias of yours"))
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+pub struct ListAliases {
+    /// Those deleted for good too: their keys still open the mail they
+    /// received.
+    #[serde(default)]
+    pub deleted: bool,
 }
 
 /// `GET /api/v1/mail/aliases` — the account's aliases, newest first, those
@@ -318,14 +355,16 @@ async fn view(state: &AppState, owner: Uuid, id: Uuid) -> AppResult<AliasView> {
     path = "/api/v1/mail/aliases",
     tag = "mail",
     security(("BearerAuth" = [])),
+    params(ListAliases),
     responses((status = 200, body = Vec<AliasView>))
 )]
 pub async fn list(
     State(state): State<AppState>,
     user: AuthAccount,
+    Query(query): Query<ListAliases>,
 ) -> AppResult<Json<Vec<AliasView>>> {
     let owner = trusted_uuid(&user.account_id)?;
-    Ok(Json(views(&state, owner, None).await?))
+    Ok(Json(views(&state, owner, None, query.deleted).await?))
 }
 
 fn b64(value: &str, field: &str) -> AppResult<Vec<u8>> {
