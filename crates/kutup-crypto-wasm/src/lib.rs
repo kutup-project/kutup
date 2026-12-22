@@ -783,7 +783,8 @@ fn generic_account_purpose(value: u16) -> Result<AccountRecordPurpose, JsValue> 
         // Records-scope plaintexts: `sealScopeRecord`, `openScopeRecord`.
         | AccountRecordPurpose::ContactGroup
         | AccountRecordPurpose::CalendarSettings
-        | AccountRecordPurpose::CalendarEventColours => Err(js_error(
+        | AccountRecordPurpose::CalendarEventColours
+        | AccountRecordPurpose::MailAlias => Err(js_error(
             "this account-record purpose has its own typed export",
         )),
         purpose => Ok(purpose),
@@ -2711,7 +2712,8 @@ fn json_scope(scope: &str) -> Result<kutup_crypto::account_records::RecordScope,
         Some(
             scope @ (RecordScope::ContactGroups
             | RecordScope::CalendarSettings
-            | RecordScope::CalendarEventColours),
+            | RecordScope::CalendarEventColours
+            | RecordScope::MailAliases),
         ) => Ok(scope),
         _ => Err(js_error("not a records scope with a JSON plaintext")),
     }
@@ -2731,6 +2733,7 @@ fn scope_plaintext(
         RecordScope::CalendarEventColours => {
             kutup_crypto::calendar_event_colours::CalendarEventColoursV1::decode(json)?.encode()
         }
+        RecordScope::MailAliases => kutup_crypto::mail_alias::MailAliasV1::decode(json)?.encode(),
         _ => kutup_crypto::calendar_settings::CalendarSettingsV1::decode(json)?.encode(),
     }
 }

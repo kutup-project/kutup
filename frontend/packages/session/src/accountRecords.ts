@@ -22,6 +22,7 @@ export type RecordScopeName =
   | 'calendarSettings'
   | 'joinedMeetings'
   | 'calendarEventColours'
+  | 'mailAliases'
 
 /**
  * A new record id for a scope whose ids are random (`IdForm::Random`: the

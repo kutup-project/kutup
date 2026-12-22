@@ -427,6 +427,8 @@ export interface AdminSettings {
   accountRecordsChatAttachments: number
   accountRecordsContactGroups: number
   accountRecordsCalendarSettings: number
+  accountRecordsCalendarEventColours: number
+  accountRecordsMailAliases: number
   accountRecordsJoinedMeetings: number
   accountRecordsBatchItems: number
   accountRecordsPage: number
