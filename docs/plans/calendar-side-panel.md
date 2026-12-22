@@ -45,7 +45,10 @@ and Drive".
    **Server change:** `POST /auth/forks` today accepts only the account
    app's session as the parent; it also accepts Mail's and Drive's, and then
    only for the Calendar client. No new capability: the parent holds the
-   keys the child gets.
+   keys the child gets. The new session is attached to the **account's**
+   session, beside Mail's or Drive's, not under it: sessions stay two levels
+   deep, which sign-out, the session list and the PIN rely on (a Calendar
+   session under Mail's would have outlived the account's sign-out).
 5. **Messages**, origins and the source window checked on both sides:
    `kutup-panel-fork` (child → parent, above), `kutup-panel-close` (child →
    parent), `kutup-panel-theme` (parent → child, light/dark). Nothing else
@@ -57,3 +60,9 @@ Unit tests for the message checks; the server's fork rule (live test); a
 browser spec: Mail with the panel open, the panel signs in by fork, an
 event made in the panel shows in full Calendar; Drive the same with the
 saved session.
+
+Browsers share a frame's storage with its own site's only when the page
+around it is the same site. On `*.kutup.dev` (and `*.kutup.test`) the apps
+are one site, so the panel finds Calendar's saved session; on the test
+stack's `*.localhost` every name is its own site, so there the panel always
+asks for a fork. Both were run (2026-12-22, spec 247).

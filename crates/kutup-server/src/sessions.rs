@@ -600,7 +600,11 @@ pub fn may_fork(parent: ClientType, child: ClientType) -> bool {
     }
 }
 
-/// Store a fork hand-off for `child`, returning the one-time selector.
+/// Store a fork hand-off for `child`, returning the one-time selector. The
+/// child hangs off the account app's session, also when Mail or Drive asked:
+/// sessions are two levels deep (the account's and its apps'), and sign-out,
+/// the session list and the PIN all rely on it. A Calendar session under
+/// Mail's would outlive the account's sign-out.
 pub async fn create_fork(
     pool: &PgPool,
     parent: &LiveSession,
@@ -625,7 +629,8 @@ pub async fn create_fork(
     sqlx::query(
         "INSERT INTO auth_session_forks
              (selector_hash, parent_session_id, child_client_type, payload, expires_at)
-         VALUES ($1, $2, $3, $4, $5)",
+         SELECT $1, COALESCE(parent_session_id, id), $3, $4, $5
+           FROM auth_sessions WHERE id = $2",
     )
     .bind(hash_secret(&selector))
     .bind(parent.session_id)

@@ -1,6 +1,6 @@
 import { expect, test } from '../fixtures/test'
-import { appUrl, newAccount, registerAccount } from '../fixtures/apps'
-import { istanbulContext, today } from '../fixtures/calendar'
+import { appUrl, newAccount, openDrive, registerAccount } from '../fixtures/apps'
+import { addEvent, calendarAccount, istanbulContext, today } from '../fixtures/calendar'
 
 // The Calendar side panel (docs/plans/calendar-side-panel.md): Calendar
 // itself beside Mail. In a browser where Calendar was never opened the panel
@@ -47,5 +47,33 @@ test('Calendar opens beside Mail, signs in through Mail, and an event made there
   await page.reload()
   await expect(page.getByTestId('calendar-panel-toggle')).toHaveAttribute('aria-pressed', 'false', { timeout: 120_000 })
   await expect(page.getByTestId('calendar-panel-frame')).toHaveCount(0)
+  await context.close()
+})
+
+test('beside Drive the panel shows Calendar’s events, with Calendar’s own saved session where the apps are one site', async ({ browser }) => {
+  test.slow()
+  const { context, page: calendar } = await calendarAccount(browser, 'sidepaneldrive', PASSWORD)
+  await addEvent(calendar, 10, 'From Calendar')
+  await calendar.close()
+
+  const page = await openDrive(context)
+  const forks: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/auth/forks') forks.push(r.url())
+  })
+  await page.getByTestId('calendar-panel-toggle').click()
+  const panel = page.frameLocator('[data-testid="calendar-panel-frame"]')
+  await expect(panel.getByTestId(`calendar-column-${today()}`).getByTestId('calendar-event').filter({ hasText: 'From Calendar' })).toBeVisible({ timeout: 120_000 })
+  // Browsers give a frame its site's storage only when the page around it is
+  // the same site: on *.kutup.dev or *.kutup.test the panel finds Calendar's
+  // saved session; every *.localhost name is a site of its own, so there it
+  // asks Drive for a fork.
+  const oneSite = !new URL(appUrl('drive')).hostname.endsWith('.localhost')
+  if (oneSite) expect(forks).toEqual([])
+  else expect(forks.length).toBeGreaterThan(0)
+
+  // Remembered open after a reload.
+  await page.reload()
+  await expect(panel.getByTestId('panel-close')).toBeVisible({ timeout: 120_000 })
   await context.close()
 })
