@@ -486,3 +486,152 @@ fn an_alias_receives_blocks_a_contact_and_never_answers_by_itself() {
     );
     purge_accounts(&c, &base, &[&ada, &bob]);
 }
+
+#[test]
+fn mail_from_an_alias_names_nobody_else() {
+    let Ok(base) = std::env::var("KUTUP_LIVE_SERVER") else {
+        eprintln!("KUTUP_LIVE_SERVER not set; skipping");
+        return;
+    };
+    let base = base.trim_end_matches('/').to_string();
+    let c = client();
+    let (ada, bob) = (register(&c, &base), register(&c, &base));
+    let adas = key_own_address(&c, &base, &ada);
+    let bobs = key_own_address(&c, &base, &bob);
+    let (address, new) = body(
+        &ada,
+        &options(&c, &base, &ada),
+        "shop",
+        &GroupSigningKey::generate(),
+    );
+    let alias: Value = make(&c, &base, &ada, &new).json().unwrap();
+    let id = alias["id"].as_str().unwrap().to_string();
+    let public = b64_decode(new["publicKey"].as_str().unwrap());
+    // Its secret as Ada's browser opens it, under the master key.
+    let key = &alias["keys"][0];
+    let fingerprint: [u8; 20] = hex::decode(key["fingerprint"].as_str().unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let secret = mail_key::open_address_key(
+        &b64_decode(key["privateKeyEnvelope"].as_str().unwrap()),
+        &ada.master_key,
+        &ada.binding,
+        &address,
+        &fingerprint,
+    )
+    .unwrap();
+
+    let part = |bytes: Vec<u8>, name: &str| {
+        reqwest::blocking::multipart::Part::bytes(bytes).file_name(name.to_owned())
+    };
+    // From the alias to Bob, or (`outside`) to someone with no key, whose
+    // copy the server reads; `field` one more header.
+    let send = |domain: &str, outside: bool, field: &str| -> Response {
+        let to = if outside {
+            "eve@outside.test"
+        } else {
+            bobs.address.as_str()
+        };
+        let message_id = format!("{}@{domain}", uuid::Uuid::new_v4());
+        let mime = format!(
+            "From: <{address}>\r\nTo: <{to}>\r\n{field}Subject: from the alias\r\n\
+             Message-ID: <{message_id}>\r\nMIME-Version: 1.0\r\n\
+             Content-Type: text/plain\r\n\r\nMerhaba.\r\n"
+        );
+        let mut keys: Vec<&[u8]> = vec![&public];
+        if !outside {
+            keys.push(&bobs.public);
+        }
+        let split = mail_key::encrypt_split(&keys, &secret, mime.as_bytes()).unwrap();
+        let mut packets = json!({ "self": b64(&split.key_packets[0]) });
+        if !outside {
+            packets[to] = json!(b64(&split.key_packets[1]));
+        }
+        let meta = json!({
+            "subject": "from the alias",
+            "to": [{ "address": to }],
+            "messageId": message_id,
+            "fromAddress": id,
+            "keyPackets": packets,
+        });
+        let mut form = reqwest::blocking::multipart::Form::new()
+            .part("meta", part(serde_json::to_vec(&meta).unwrap(), "meta"))
+            .part("data", part(split.data_packet.clone(), "data"));
+        if outside {
+            form = form.part("mime", part(mime.into_bytes(), "mime"));
+        }
+        bearer(c.post(format!("{base}/api/v1/mail/send")), &ada.token)
+            .multipart(form)
+            .send()
+            .unwrap()
+    };
+    let own_domain = adas.address.split_once('@').unwrap().1;
+    let alias_domain = address.split_once('@').unwrap().1;
+
+    // Refused: a Message-ID on the server's own domain, and a copy the
+    // server can read whose headers name Ada. A clean one gets past that, to
+    // this server's rule on outside mail.
+    assert_eq!(
+        send(own_domain, false, "").status(),
+        StatusCode::BAD_REQUEST
+    );
+    let named = format!("Reply-To: <{}>\r\n", adas.address.to_uppercase());
+    assert_eq!(
+        code(send(alias_domain, true, &named)),
+        (StatusCode::UNPROCESSABLE_ENTITY, "aliasNamesOwner".into())
+    );
+    assert_eq!(code(send(alias_domain, true, "")).1, "outsideSendingOff");
+
+    let r = send(alias_domain, false, "");
+    assert_eq!(r.status(), StatusCode::OK, "{}", r.text().unwrap());
+    let own: Value = r.json().unwrap();
+    assert_eq!(own["message"]["aliasAddress"], address.as_str());
+    let got = arrives(&c, &base, &bob, |m| m["subject"] == "from the alias");
+    let message = get(
+        &c,
+        &base,
+        &bob,
+        &format!("mail/messages/{}/content", got["id"].as_str().unwrap()),
+    )
+    .bytes()
+    .unwrap();
+    let opened = mail_key::decrypt(&bobs.secret, &message, Some(&public)).unwrap();
+    assert!(
+        opened.signed && opened.verified,
+        "signed by the alias's key"
+    );
+    // Neither what Bob is told about it, nor what he opens, has Ada in it.
+    let seen = got.to_string() + &String::from_utf8_lossy(&opened.data);
+    for hers in [
+        &ada.username,
+        &ada.id,
+        &ada.binding,
+        &adas.address,
+        &ada.account,
+    ] {
+        assert!(!seen.contains(hers.as_str()), "it names its owner: {hers}");
+    }
+    assert_eq!(got["from"]["address"], address.as_str());
+    assert!(
+        got["aliasAddress"].is_null(),
+        "whose alias it is, is Ada's to see"
+    );
+    let listed: Vec<Value> = get(&c, &base, &ada, "mail/aliases").json().unwrap();
+    assert_eq!(listed[0]["sent"], 1);
+    let known: Vec<Value> = get(&c, &base, &ada, &format!("mail/aliases/{id}/contacts"))
+        .json()
+        .unwrap();
+    assert_eq!(
+        (&known[0]["address"], &known[0]["sent"]),
+        (&json!(bobs.address), &json!(1))
+    );
+
+    // Off, it sends nothing; it was never anyone else's to send from.
+    change(&c, &base, &ada, &id, json!({ "enabled": false }));
+    assert_eq!(
+        code(send(alias_domain, false, "")),
+        (StatusCode::FORBIDDEN, "addressDisabled".into())
+    );
+    purge_accounts(&c, &base, &[&ada, &bob]);
+}

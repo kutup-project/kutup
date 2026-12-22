@@ -777,23 +777,98 @@ pub(crate) async fn received(
     .fetch_one(&mut **tx)
     .await?;
     if new {
-        // Never a blocked one: forgetting it would let its mail in again.
-        let most = MAIL_ALIAS_CONTACTS.load(&mut **tx).await?;
-        sqlx::query(
-            "DELETE FROM mail_alias_contacts WHERE id IN (
-                SELECT id FROM mail_alias_contacts
-                 WHERE alias_id = $1 AND blocked_at IS NULL AND address <> $2
-                 ORDER BY last_seen_at
-                 LIMIT GREATEST(0, (SELECT count(*) FROM mail_alias_contacts
-                                     WHERE alias_id = $1) - $3))",
-        )
-        .bind(address_id)
-        .bind(&from)
-        .bind(most)
-        .execute(&mut **tx)
-        .await?;
+        trim_contacts(tx, address_id).await?;
     }
     Ok(())
+}
+
+/// Forgets the contacts past `mail.alias_contacts`, the longest unheard of
+/// first; never a blocked one: forgetting it would let its mail in again.
+async fn trim_contacts(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    address_id: Uuid,
+) -> sqlx::Result<()> {
+    let most = MAIL_ALIAS_CONTACTS.load(&mut **tx).await?;
+    sqlx::query(
+        "DELETE FROM mail_alias_contacts WHERE id IN (
+            SELECT id FROM mail_alias_contacts
+             WHERE alias_id = $1 AND blocked_at IS NULL
+             ORDER BY last_seen_at
+             LIMIT GREATEST(0, (SELECT count(*) FROM mail_alias_contacts
+                                 WHERE alias_id = $1) - $2))",
+    )
+    .bind(address_id)
+    .bind(most)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+// ----- sending (docs/plans/mail-aliases.md §6) -----
+
+/// Counts a message sent from an alias, and keeps whom it went to.
+pub(crate) async fn sent(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    address_id: Uuid,
+    to: &[&str],
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE mail_aliases SET sent = sent + 1, last_used_at = now() WHERE address_id = $1",
+    )
+    .bind(address_id)
+    .execute(&mut **tx)
+    .await?;
+    let mut to: Vec<String> = to.iter().filter_map(|a| contact_key(a)).collect();
+    to.sort();
+    to.dedup();
+    sqlx::query(
+        "INSERT INTO mail_alias_contacts (alias_id, address, sent)
+         SELECT $1, contact, 1 FROM unnest($2::text[]) AS contact
+         ON CONFLICT (alias_id, address) DO UPDATE
+            SET sent = mail_alias_contacts.sent + 1, last_seen_at = now()",
+    )
+    .bind(address_id)
+    .bind(&to)
+    .execute(&mut **tx)
+    .await?;
+    trim_contacts(tx, address_id).await
+}
+
+/// Every other address of the alias's owner, old ones and other aliases
+/// too: what mail from the alias may not name.
+pub(crate) async fn owners_addresses(
+    pool: &sqlx::PgPool,
+    address_id: Uuid,
+) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar(
+        "SELECT other.address FROM mail_addresses a
+           JOIN mail_addresses other ON other.account_id = a.account_id AND other.id <> a.id
+          WHERE a.id = $1",
+    )
+    .bind(address_id)
+    .fetch_all(pool)
+    .await
+}
+
+/// Whether `message`'s headers name one of `addresses` anywhere but among
+/// its recipients (one may write to oneself from an alias).
+pub(crate) fn names_owner(message: &[u8], addresses: &[String]) -> bool {
+    let end = message
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .unwrap_or(message.len());
+    let head = String::from_utf8_lossy(&message[..end]).to_lowercase();
+    let mut recipients = false;
+    head.split("\r\n").any(|line| {
+        // A folded line belongs to the field above it.
+        if !line.starts_with([' ', '\t']) {
+            recipients = line.starts_with("to:") || line.starts_with("cc:");
+        }
+        !recipients
+            && addresses
+                .iter()
+                .any(|address| line.contains(address.as_str()))
+    })
 }
 
 // ----- contacts -----
@@ -913,6 +988,30 @@ mod tests {
             String::new(),
         ] {
             assert_eq!(open_suffix(SECRET, ada, &forged, 0), None, "{forged}");
+        }
+    }
+
+    #[test]
+    fn mail_from_an_alias_naming_its_owner_is_noticed() {
+        let owners = vec!["ada@kutup.test".to_owned(), "old@kutup.test".to_owned()];
+        let message = |field: &str| {
+            format!("From: <shop.k7f2q@relay.test>\r\n{field}\r\nSubject: x\r\n\r\nada@kutup.test")
+                .into_bytes()
+        };
+        for fine in [
+            "To: bob@outside.test",
+            "To: bob@outside.test,\r\n Ada <Ada@kutup.test>",
+            "Cc: ada@kutup.test",
+        ] {
+            assert!(!names_owner(&message(fine), &owners), "{fine}");
+        }
+        for named in [
+            "Reply-To: Ada@Kutup.test",
+            "Autocrypt: addr=ada@kutup.test; keydata=\r\n AAAA",
+            "Disposition-Notification-To:\r\n <old@kutup.test>",
+            "To: bob@outside.test\r\nSender: ada@kutup.test",
+        ] {
+            assert!(names_owner(&message(named), &owners), "{named}");
         }
     }
 

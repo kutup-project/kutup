@@ -302,6 +302,7 @@ Specific codes, where an app does something particular (a test in
 | `aliasLimit` | 422 | More aliases than the site's `mail.aliases_per_account` (`max`), those in the trash included |
 | `aliasStopped` | 403 | Turning on an alias an administrator stopped |
 | `aliasNotTrashed` | 409 | Deleting for good an alias that is not in the trash |
+| `aliasNamesOwner` | 422 | Mail sent from an alias whose readable headers name another of its owner's addresses, other than as a recipient |
 | `expiryRequired` | 400 | Taking a public link's expiry off while the site caps expiry (`drive.public_link_max_expiry_days` above 0): every link expires |
 | `keyChanged` | 409 | A recipient's key changed since it was checked |
 | `keysPendingUpgrade` | 409 | The person can't be shared with yet: an account here with no keys (one an administrator made or reset, before its first sign-in), or one on another server still on an X25519 Drive key (docs/plans/pq-shares.md); share with them once they have signed in again |
@@ -3231,9 +3232,9 @@ sharing is off for the site or the owner):
 
 Addresses that hide their owner's (docs/plans/mail-aliases.md), on
 `MAIL_ALIAS_DOMAIN`. What an alias is for is an account record of the
-`mailAliases` scope, unreadable here. In progress: made, looked up and
-receiving, not yet sending. Mail through an alias is never answered
-automatically.
+`mailAliases` scope, unreadable here. Mail through an alias is never answered
+automatically. Sending from one is `fromAddress` (its id) on drafts and sends,
+its Message-ID on the alias domain; `403 addressDisabled` while it is off.
 
 - `GET /api/v1/mail/aliases/options` → `{ domain, suffixes: [{ text, signed
   }], randomPrefix, used, limit }`; a signed suffix is good for an hour, for

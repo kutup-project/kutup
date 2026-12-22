@@ -101,6 +101,9 @@ export interface MailMessage {
   expiresAt?: string | null
   /** The distribution list or shared mailbox it came through. */
   groupAddress: string | null
+  /** The alias of yours it came through, or you sent it from (docs/plans/mail-aliases.md). */
+  aliasAddress: string | null
+  aliasId: string | null
   /** A shared mailbox's sent mail: the member who sent it. */
   sentBy: string | null
   /** Listed by conversation: the thread this row stands for, in the place listed (Proton's conversation grouping). */

@@ -105,6 +105,9 @@ pub struct MailMessage {
     pub expires_at: Option<OffsetDateTime>,
     /// The distribution list or shared mailbox it came through.
     pub group_address: Option<String>,
+    /// The alias of yours it came through, or you sent it from.
+    pub alias_address: Option<String>,
+    pub alias_id: Option<Uuid>,
     /// A shared mailbox's sent mail: the member who sent it.
     pub sent_by: Option<String>,
     /// Forwarded here from this address (docs/plans/mail-forwarding.md):
@@ -282,6 +285,8 @@ pub(crate) struct Row {
     snoozed_until: Option<OffsetDateTime>,
     expires_at: Option<OffsetDateTime>,
     group_address: Option<String>,
+    alias_address: Option<String>,
+    alias_id: Option<Uuid>,
     sent_by_name: Option<String>,
 }
 
@@ -297,6 +302,10 @@ pub(crate) const ROW_COLUMNS: &str = "id, thread_id, direction, folder, custom_f
         AND o.state = 'pending') AS outbox_id,
     snoozed_until, expires_at,
     (SELECT g.address FROM mail_groups g WHERE g.id = mail_messages.group_id) AS group_address,
+    (SELECT a.address FROM mail_addresses a WHERE a.id = mail_messages.address_id
+        AND a.state = 'alias') AS alias_address,
+    (SELECT a.id FROM mail_addresses a WHERE a.id = mail_messages.address_id
+        AND a.state = 'alias') AS alias_id,
     (SELECT u.username FROM accounts u WHERE u.id = mail_messages.sent_by_account_id) AS sent_by_name";
 
 impl Row {
@@ -343,6 +352,8 @@ impl Row {
             snoozed_until: row.snoozed_until,
             expires_at: row.expires_at,
             group_address: row.group_address,
+            alias_address: row.alias_address,
+            alias_id: row.alias_id,
             sent_by: row.sent_by_name,
             forwarded_from: headers.forwarded_from,
             conversation: None,
