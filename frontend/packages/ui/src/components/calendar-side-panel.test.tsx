@@ -8,7 +8,7 @@ function setup() {
   const mintFork = vi.fn((state: string) => Promise.resolve(`https://calendar.kutup.test/login#selector=s&sk=k&state=${state}`))
   const onClose = vi.fn()
   render(<CalendarSidePanel calendarUrl={CALENDAR} parent="mail" mintFork={mintFork} onClose={onClose} />)
-  const frame = screen.getByTestId('calendar-panel-frame') as HTMLIFrameElement
+  const frame = screen.getByTestId<HTMLIFrameElement>('calendar-panel-frame')
   const post = (data: unknown, origin = 'https://calendar.kutup.test', source: MessageEventSource | null = frame.contentWindow) =>
     window.dispatchEvent(new MessageEvent('message', { data, origin, source }))
   return { mintFork, onClose, frame, post }
@@ -35,7 +35,7 @@ describe('Calendar side panel', () => {
   it('never sends the frame to another origin', async () => {
     const mintFork = vi.fn(() => Promise.resolve('https://evil.test/login#selector=s'))
     render(<CalendarSidePanel calendarUrl={CALENDAR} parent="drive" mintFork={mintFork} onClose={() => {}} />)
-    const frame = screen.getByTestId('calendar-panel-frame') as HTMLIFrameElement
+    const frame = screen.getByTestId<HTMLIFrameElement>('calendar-panel-frame')
     window.dispatchEvent(new MessageEvent('message', { data: { type: 'kutup-panel-fork', app: 'calendar', state: 'abc' }, origin: 'https://calendar.kutup.test', source: frame.contentWindow }))
     await waitFor(() => expect(screen.getByTestId('calendar-panel-failed')).toBeTruthy())
   })
