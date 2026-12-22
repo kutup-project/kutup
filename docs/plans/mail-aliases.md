@@ -1,6 +1,6 @@
 # Mail aliases ("hide my email")
 
-Status: **proposed 2026-12-22, waiting for the user's OK.** It updates the
+Status: **approved 2026-12-22, building** (`feat/mail-aliases-v2`). It updates the
 plan agreed 2026-10-10 (branch `feat/mail-aliases`), which predates custom
 domains, account ids, shared mailboxes' own signers and encrypted account
 records. What changed is listed in §9. The roadmap entry is
@@ -105,13 +105,28 @@ address of the account, except as a recipient.
 
 ## 7. Server shape
 
-- An alias is a row of `mail_addresses` with a new `kind = 'alias'`, so
-  threads, search, sending and the key tables need nothing new. **The risk:**
-  26 source files query that table, several taking "no custom domain, active"
-  to mean *the account's own address* (renames, notices, identity). Each is
-  reviewed; a test makes an account with aliases and checks that sign-in,
-  rename, default address, sharing and export still pick the real one.
-- New tables: `mail_alias_contacts`, `mail_alias_tombstones`.
+- An alias is a row of `mail_addresses` with its own **state, `alias`**, and
+  a `mail_aliases` row for the rest (on or off, trashed, counts), so threads,
+  search and the key tables need nothing new. The state makes it safe by
+  default: nearly every query on that table asks for `active` or `receiving`
+  addresses and so never meets an alias; receiving, sending and key lookup
+  take them in on purpose. Reviewed 2026-12-22, every use in the server. As
+  an ordinary `active` row an alias would have been:
+  - turned into a retired address by a username rename (`renames.rs`: active,
+    no custom domain);
+  - answered with its owner's username by the address resolver
+    (`mail_groups.rs` `resolve_account`), and with their account id by the key
+    lookup (`mail_keys.rs`);
+  - picked as the default address, or as where notices go
+    (`mail_addresses.rs`, `notice.rs`).
+
+  The few queries without a state, or with "not active", are changed one by
+  one: the address list, old addresses' keys, the identities a rename clears,
+  and an account reset, which ends aliases (their keys are gone).
+  A test makes an account with aliases and checks all of these.
+- New tables: `mail_aliases`, `mail_alias_contacts`, and
+  `mail_alias_tombstones`, which keeps only a hash of the address once its
+  account is deleted.
 - Stalwart gets the alias domain through the reconciler that already runs
   custom domains, with its own DKIM keys.
 - Site settings, each per account too: aliases per account (**50**, decided),
