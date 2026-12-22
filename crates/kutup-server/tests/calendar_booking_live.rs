@@ -568,4 +568,38 @@ fn booking_pages_offer_hold_and_complete_slots() {
     .send()
     .unwrap();
     assert!(r.json::<Vec<Value>>().unwrap().is_empty());
+
+    // A calendar's deletion takes its pages with it; nothing stays charged.
+    for (person, calendar) in [(&owner, &work), (&owner, &home), (&stranger, &theirs)] {
+        let r = bearer(
+            c.delete(format!("{base}/api/v1/calendar/calendars/{calendar}")),
+            &person.user.token,
+        )
+        .send()
+        .unwrap();
+        assert_eq!(r.status(), StatusCode::NO_CONTENT);
+    }
+    let r = bearer(
+        c.get(format!("{base}/api/v1/calendar/booking-pages")),
+        &owner.user.token,
+    )
+    .send()
+    .unwrap();
+    assert!(r.json::<Vec<Value>>().unwrap().is_empty());
+    assert_eq!(
+        public(&c, &base, &other, "", None).status(),
+        StatusCode::NOT_FOUND
+    );
+    for person in [&owner, &stranger] {
+        let r = bearer(
+            c.get(format!("{base}/api/v1/account/storage")),
+            &person.user.token,
+        )
+        .send()
+        .unwrap();
+        assert_eq!(
+            r.json::<Value>().unwrap()["calendar"]["bytes"].as_i64(),
+            Some(0)
+        );
+    }
 }
