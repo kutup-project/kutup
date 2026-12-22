@@ -44,6 +44,8 @@ import { SettingsDialog } from '../features/SettingsDialog'
 import { CalendarShortcuts } from '../features/shortcuts'
 import { useMeetingLink } from '../features/meetings/meetingLink'
 import { ShareCalendarDialog } from '../features/sharing/ShareCalendarDialog'
+import { BookingPagesNav } from '../features/booking/BookingPagesNav'
+import { useBookingCompleter } from '../features/booking/useBookingCompleter'
 import { SharedWithYou } from '../features/sharing/SharedWithYou'
 import { DueRotationDialog } from '../features/sharing/DueRotationDialog'
 import { useKeyUpkeep } from '../features/sharing/useDueRotations'
@@ -166,6 +168,7 @@ export function CalendarShell() {
   usePush()
   useEventLink()
   useDateFavicon()
+  useBookingCompleter()
   const upkeep = useKeyUpkeep()
   // In Mail's or Drive's side panel (docs/plans/calendar-side-panel.md).
   const [panel] = useState(panelParent)
@@ -306,6 +309,7 @@ export function CalendarShell() {
             </button>
           </li>
           <SharedWithYou ownerChanged={calendars.data?.ownerChanged ?? []} />
+          <BookingPagesNav canMake={(calendars.data?.calendars ?? []).some((c) => c.owned && !c.feed)} />
           <li>
             <button
               type="button"

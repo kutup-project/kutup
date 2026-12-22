@@ -285,6 +285,16 @@ Specific codes, where an app does something particular (a test in
 | `expiryTooFar` | 400 | A public link's expiry further ahead than the site's `drive.public_link_max_expiry_days` (`maxDays`) |
 | `joiningOff` | 403 | Asking to join an album from a link whose owner has not turned joining on (docs/plans/photos-join-from-link.md) |
 | `joinRequestsLimit` | 429 | More join requests in a day than the site's `photos.join_requests_per_day` (`max`) |
+| `bookingRules` | 400 | A booking page's rules that do not read (docs/plans/calendar-booking-pages.md §4): a slot of 5 minutes to 8 hours in steps of 5, a known time zone, at least one range holding a slot |
+| `bookingHorizon` | 400 | A booking page offering slots further ahead than the site's `calendar.booking.horizon_days` (`max`) |
+| `bookingRanges` | 400 | A booking page with more ranges than the site's `calendar.booking.ranges` (`max`) |
+| `notOwnCalendar` | 400 | A booking page on, or checking conflicts in, a calendar the account does not own |
+| `bookingPagesLimit` | 422 | More booking pages than the site's `calendar.booking.pages` (`max`) |
+| `slotNotOffered` | 400 | Asking a booking page for a time it does not offer (outside its ranges, within its notice or beyond its horizon) |
+| `slotTaken` | 409 | Asking a booking page for a slot that became busy or was held by another booking |
+| `bookingPaused` | 409 | Asking a paused booking page for a slot |
+| `bookingDayLimit` | 429 | A booking page that took the site's `calendar.booking.requests_per_day` bookings today |
+| `openBookingsLimit` | 429 | The page's owner has the site's `calendar.booking.open_requests` bookings waiting for their Kutup |
 | `expiryRequired` | 400 | Taking a public link's expiry off while the site caps expiry (`drive.public_link_max_expiry_days` above 0): every link expires |
 | `keyChanged` | 409 | A recipient's key changed since it was checked |
 | `keysPendingUpgrade` | 409 | The person can't be shared with yet: an account here with no keys (one an administrator made or reset, before its first sign-in), or one on another server still on an X25519 Drive key (docs/plans/pq-shares.md); share with them once they have signed in again |
@@ -3212,6 +3222,50 @@ sharing is off for the site or the owner):
 - `GET …/links/{id}/calendar.ics[?key=]`: a busy link's blocks (a month back
   to a year ahead, `SUMMARY:Busy`) or a query link's events; a full link has
   none. A wrong key answers `404`, as a link that isn't there.
+
+### Booking pages
+
+Pages where people without an account pick a time in the owner's calendar
+(docs/plans/calendar-booking-pages.md). The link is
+`calendar.<domain>/book/{id}#<secret>`: the content (title, description,
+location, the owner's request key) is sealed under the secret, the server
+keeps the access proof's hash, and a visitor's request is sealed to the
+owner, who turns it into an event in their own Kutup. The rules (time zone,
+`slotMinutes`, `noticeMinutes`, `horizonDays`, `weekly: [{ day, from, to }]`
+with ISO weekdays and minutes after midnight, `oneOff: [{ start, end }]` in
+Unix seconds) are readable, as event times are.
+
+Signed in, the owner's:
+
+- `POST /api/v1/calendar/booking-pages` `{ id, calendarId, accessProof,
+  content, ownerSecret, rules, conflictCalendarIds }` → `201` the page
+  (`calendar.booking.pages` per account, 20; the calendars must be the
+  account's own);
+- `GET …/booking-pages` → `[{ id, calendarId, content, ownerSecret, rules,
+  conflictCalendarIds, paused, openRequests, createdAt, updatedAt }]`;
+- `PUT …/booking-pages/{id}` `{ content?, rules?, conflictCalendarIds?,
+  paused? }` → the page; `DELETE …/booking-pages/{id}` (its requests go too);
+- `GET /api/v1/calendar/booking-requests` → `[{ id, pageId, start, end,
+  sealed, createdAt }]`, every page's, oldest first;
+  `DELETE …/booking-requests/{id}` once the owner's Kutup made the event (or
+  declined).
+
+Without an account, with the access proof in `X-Kutup-Booking-Proof`
+(missing or wrong: `404`, as no page; `calendar.rate.booking_fetches`, 30 a
+minute per address; `410 sharingOff` while public sharing is off for the
+site or the owner):
+
+- `GET /api/v1/calendar/booking/{id}` → `{ content, slotMinutes, timeZone,
+  horizonDays, paused }`;
+- `GET …/booking/{id}/slots?from=&to=` (Unix seconds, up to 42 days) →
+  `{ slots: [{ start, end }] }`: offered, minus busy times of the page's
+  calendar and its conflict calendars, minus slots held on any of the
+  owner's pages; none while paused;
+- `POST …/booking/{id}/requests` `{ start, sealed }` → `201`, the slot held
+  until the owner's Kutup completes it (`calendar.rate.booking_requests`, 10
+  an hour per address; `calendar.booking.requests_per_day` per page, 50;
+  `calendar.booking.open_requests` per owner, 200). Two visitors after one
+  slot get one `201` and one `409 slotTaken`.
 
 ### Calendars from a URL
 

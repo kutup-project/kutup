@@ -343,6 +343,15 @@ interface CalendarWasm {
   createCalendarLink(identityRoot: IdentityRoot, ownerAccount: string, calendarId: string, linkId: string, ownShares: GenerationShare[]): NewCalendarLink
   calendarLinkUrlSecret(identityRoot: IdentityRoot, ownerAccount: string, linkId: string, sealedSecret: string): string
   calendarLinkAccessProof(urlSecret: string, linkId: string): string
+  createBookingPage(identityRoot: IdentityRoot, ownerAccount: string, pageId: string, text: BookingPageText): NewBookingPage
+  resealBookingPage(identityRoot: IdentityRoot, ownerAccount: string, pageId: string, ownerSecret: string, text: BookingPageText): string
+  bookingPageUrlSecret(identityRoot: IdentityRoot, ownerAccount: string, pageId: string, ownerSecret: string): string
+  bookingAccessProof(urlSecret: string, pageId: string): string
+  openBookingPage(urlSecret: string, pageId: string, sealedContent: string): BookingPageText
+  sealBookingRequest(urlSecret: string, pageId: string, sealedContent: string, request: BookingRequestFields): string
+  openBookingRequest(identityRoot: IdentityRoot, pageId: string, start: number, sealedRequest: string): BookingRequest
+  bookingRulesCheck(rules: BookingRules): BookingRules
+  bookingOfferedSlots(rules: BookingRules, from: number, to: number, now: number): BookingSlot[]
   openCalendarLink(
     urlSecret: string,
     calendarId: string,
@@ -544,6 +553,102 @@ export async function calendarLinkUrlSecret(owner: CalendarAccount, linkId: stri
 /** What a keyed link's page shows the server, from the URL's secret (base64url). */
 export async function calendarLinkAccessProof(urlSecret: string, linkId: string): Promise<string> {
   return (await wasm()).calendarLinkAccessProof(urlSecret, linkId)
+}
+
+// Booking pages (docs/plans/calendar-booking-pages.md §3): the content
+// under the link's secret, the owner's own copy, the access proof, and
+// visitors' requests sealed to the owner.
+
+/** What a booking page shows its visitors. */
+export interface BookingPageText {
+  title: string
+  description: string
+  location: string
+}
+
+/** A new booking page: its URL's secret (never stored) and what the server keeps. */
+export interface NewBookingPage {
+  urlSecret: string
+  sealedContent: string
+  ownerSecret: string
+  accessProof: string
+}
+
+/** What a visitor gives for a slot (Unix seconds; their IANA zone, for the invitation's text). */
+export interface BookingRequestFields {
+  name: string
+  email: string
+  note: string
+  start: number
+  end: number
+  timeZone: string
+}
+
+/** A request as the owner opens it. */
+export interface BookingRequest extends Omit<BookingRequestFields, 'note'> {
+  v: number
+  note?: string
+}
+
+/** A booking page's rules (`BookingRulesV1`), readable to the server. */
+export interface BookingRules {
+  v: 1
+  timeZone: string
+  slotMinutes: number
+  noticeMinutes: number
+  horizonDays: number
+  /** ISO weekday (1 = Monday), minutes after midnight, wall-clock in `timeZone`. */
+  weekly?: { day: number; from: number; to: number }[]
+  /** Unix seconds. */
+  oneOff?: { start: number; end: number }[]
+}
+
+export interface BookingSlot {
+  start: number
+  end: number
+}
+
+export async function createBookingPage(owner: CalendarAccount, pageId: string, text: BookingPageText): Promise<NewBookingPage> {
+  return (await wasm()).createBookingPage(owner.identityRoot, owner.account, pageId, text)
+}
+
+/** The page's text sealed again under its secret (from the owner's copy): the link stays the same. */
+export async function resealBookingPage(owner: CalendarAccount, pageId: string, ownerSecret: string, text: BookingPageText): Promise<string> {
+  return (await wasm()).resealBookingPage(owner.identityRoot, owner.account, pageId, ownerSecret, text)
+}
+
+/** A page's URL secret again, from the owner's own copy. */
+export async function bookingPageUrlSecret(owner: CalendarAccount, pageId: string, ownerSecret: string): Promise<string> {
+  return (await wasm()).bookingPageUrlSecret(owner.identityRoot, owner.account, pageId, ownerSecret)
+}
+
+/** What a page's visitor shows the server, from the URL's secret (base64url). */
+export async function bookingAccessProof(urlSecret: string, pageId: string): Promise<string> {
+  return (await wasm()).bookingAccessProof(urlSecret, pageId)
+}
+
+export async function openBookingPage(urlSecret: string, pageId: string, sealedContent: string): Promise<BookingPageText> {
+  return (await wasm()).openBookingPage(urlSecret, pageId, sealedContent)
+}
+
+/** A visitor's request, sealed to the owner key the page's content names (opened again inside). */
+export async function sealBookingRequest(urlSecret: string, pageId: string, sealedContent: string, request: BookingRequestFields): Promise<string> {
+  return (await wasm()).sealBookingRequest(urlSecret, pageId, sealedContent, request)
+}
+
+/** The owner opens a request posted for the slot starting at `start`. */
+export async function openBookingRequest(owner: CalendarAccount, pageId: string, start: number, sealedRequest: string): Promise<BookingRequest> {
+  return (await wasm()).openBookingRequest(owner.identityRoot, pageId, start, sealedRequest)
+}
+
+/** Rules checked as the server checks them (throws with the reason). */
+export async function checkBookingRules(rules: BookingRules): Promise<BookingRules> {
+  return (await wasm()).bookingRulesCheck(rules)
+}
+
+/** The slots rules offer in `[from, to)` at `now`, before busy times. */
+export async function bookingOfferedSlots(rules: BookingRules, from: number, to: number, now: number): Promise<BookingSlot[]> {
+  return (await wasm()).bookingOfferedSlots(rules, from, to, now)
 }
 
 /** Seals a link's purpose with an unlocked calendar, signed by the owner's address key. */

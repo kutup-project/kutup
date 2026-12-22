@@ -1085,6 +1085,16 @@
         "calendarFeedRefreshHoursHint": "Sunucunun URL'den eklenen her takvimi ne sıklıkla yeniden aldığı.",
         "calendarRevisionsPage": "Takvim araması: istek başına değişiklik",
         "calendarRevisionsPageHint": "Bir tarayıcı arama dizini için takvimdeki hangi etkinliklerin değiştiğine bakarken tek isteğin kaç etkinlik listelediği.",
+        "calendarBookingPages": "Hesap başına randevu sayfası",
+        "calendarBookingPagesHint": "Bir hesabın tutabileceği randevu sayfası sayısı.",
+        "calendarBookingRequestsPerDay": "Sayfa başına günlük randevu",
+        "calendarBookingRequestsPerDayHint": "Bir randevu sayfasının bir günde aldığı randevu sayısı; her biri sahibinin Takvim'ine düşer.",
+        "calendarBookingHorizonDays": "Randevu sayfaları: ileriye gün",
+        "calendarBookingHorizonDaysHint": "Bir randevu sayfasının en fazla kaç gün ilerisi için zaman sunabileceği.",
+        "calendarBookingRanges": "Randevu sayfaları: sayfa başına aralık",
+        "calendarBookingRangesHint": "Bir randevu sayfasının haftalık ve tek seferlik aralık sayısı.",
+        "calendarBookingOpenRequests": "Hesap başına açık randevu",
+        "calendarBookingOpenRequestsHint": "Bir hesabın tüm sayfalarında, sahibinin Kutup'unu aynı anda bekleyebilecek randevu sayısı.",
         "calendarFeedsPerAccount": "Hesap başına URL takvimi",
         "calendarFeedsPerAccountHint": "Bir hesabın ekleyebileceği URL takvimi sayısı.",
         "calendarFeedMaxBytes": "En büyük takvim akışı",
@@ -1815,7 +1825,9 @@
             "writes": "Takvim değişiklikleri",
             "busy": "Meşgul zaman soruları",
             "link_fetches": "Herkese açık takvim bağlantısı istekleri",
-            "link_fetches_per_link": "Bir takvim bağlantısının istekleri"
+            "link_fetches_per_link": "Bir takvim bağlantısının istekleri",
+            "booking_fetches": "Randevu sayfası istekleri",
+            "booking_requests": "İstenen randevular"
           }
         },
         "server": {
@@ -1938,7 +1950,9 @@
             "writes": "Takvim değişiklikleri: oluşturulan veya değiştirilen takvimler ve etkinlik eşitlemeleri.",
             "busy": "Başka kişilerin meşgul zamanları hakkındaki sorular.",
             "link_fetches": "Hesap gerektirmeyen herkese açık takvim bağlantılarının istekleri.",
-            "link_fetches_per_link": "Bir herkese açık takvim bağlantısının tüm adreslerden gelen istekleri."
+            "link_fetches_per_link": "Bir herkese açık takvim bağlantısının tüm adreslerden gelen istekleri.",
+            "booking_fetches": "Hesap gerektirmeyen herkese açık randevu sayfalarına ve boş zamanlarına gelen istekler.",
+            "booking_requests": "Bir adresten herkese açık randevu sayfalarında istenen randevular."
           }
         },
         "server": {

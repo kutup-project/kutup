@@ -140,6 +140,10 @@ name = "calendar_sharing_vectors"
 required-features = ["calendar", "test-vectors"]
 
 [[test]]
+name = "calendar_booking_vectors"
+required-features = ["calendar", "test-vectors"]
+
+[[test]]
 name = "calendar_recurrence_vectors"
 required-features = ["calendar"]
 

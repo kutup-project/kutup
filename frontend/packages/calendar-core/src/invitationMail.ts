@@ -30,12 +30,15 @@ function zoneOf(time: CalendarTime): string | undefined {
 }
 
 /** A time as the message shows it: in its own zone (and the zone named), a date as a date. */
-function formatTime(time: CalendarTime, lng: string): string {
+export function formatTime(time: CalendarTime, lng: string): string {
   if ('date' in time) {
     return new Intl.DateTimeFormat(lng, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${time.date}T00:00:00Z`))
   }
   if ('utc' in time) {
-    return new Intl.DateTimeFormat(lng, { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC', timeZoneName: 'short' }).format(new Date(time.utc))
+    // `timeZoneName` can't go with `dateStyle`/`timeStyle` (Intl refuses
+    // the pair): the zone is named as a zoned time's is.
+    const shown = new Intl.DateTimeFormat(lng, { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(time.utc))
+    return `${shown} (UTC)`
   }
   // A wall-clock time shown as written, with its zone's name.
   const [date, clock] = time.zoned.local.split('T')

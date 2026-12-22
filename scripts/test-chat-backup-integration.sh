@@ -169,6 +169,11 @@ KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
 KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
   cargo test -p kutup-server --test calendar_sharing_live -- --nocapture --test-threads 1
 
+# Booking pages (docs/plans/calendar-booking-pages.md): the public page behind
+# its proof, free slots, a request held once and completed, pausing.
+KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
+  cargo test -p kutup-server --test calendar_booking_live -- --nocapture --test-threads 1
+
 # The collaboration log over HTTP (the CLI's way in): kept like a socket's
 # frame, and every bad frame refused alike on both paths.
 KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \

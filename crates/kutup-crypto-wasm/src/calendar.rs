@@ -12,6 +12,7 @@ use kutup_crypto::calendar::{
     self, CalendarMetadataRest, CalendarShareEnvelopeV1, Passphrase, SealedEventV1,
     SealedMetadataV1, UnlockedCalendarKey, FIRST_KEY_GENERATION,
 };
+use kutup_crypto::calendar_booking;
 use kutup_crypto::calendar_event::{self, EventFieldsV1};
 use kutup_crypto::calendar_link;
 use kutup_crypto::calendar_recurrence;
@@ -910,4 +911,241 @@ pub fn open_calendar_link(
     let locked = decode_b64(locked_secret_key_base64, "calendar key")?;
     let key = calendar::unlock_calendar_key(&locked, &passphrase).map_err(crypto_error)?;
     Ok(UnlockedCalendarJs { key })
+}
+
+// Booking pages (docs/plans/calendar-booking-pages.md §3), over
+// `kutup_crypto::calendar_booking`. The page's id is the client's (a UUID it
+// makes, as for calendar links); the server keeps the sealed content, the
+// owner's sealed copy of the secret and the access proof's hash.
+
+/// A new page's parts.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NewBookingPage {
+    /// The link's fragment.
+    url_secret: String,
+    /// The content under the secret (base64).
+    sealed_content: String,
+    /// The secret sealed by the owner to its own account key (base64).
+    owner_secret: String,
+    /// What the page's visitors show the server (base64url).
+    access_proof: String,
+}
+
+/// What a page shows: title, description, location.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BookingPageText {
+    title: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    location: String,
+}
+
+fn booking_content(
+    identity: &kutup_crypto::identity::AccountIdentityKeysV1,
+    owner: &AccountRef,
+    text: &BookingPageText,
+) -> Result<calendar_booking::BookingPageContentV1, JsValue> {
+    calendar_booking::BookingPageContentV1::new(
+        &text.title,
+        &text.description,
+        &text.location,
+        owner,
+        identity,
+    )
+    .map_err(crypto_error)
+}
+
+fn owner_booking_secret(
+    identity: &kutup_crypto::identity::AccountIdentityKeysV1,
+    owner: &AccountRef,
+    page_id: &str,
+    envelope_base64: &str,
+) -> Result<calendar_booking::BookingSecret, JsValue> {
+    let envelope = calendar_booking::CalendarBookingSecretEnvelopeV1::decode_b64(envelope_base64)
+        .map_err(crypto_error)?;
+    calendar_booking::open_owner_booking_secret(&envelope, page_id, owner, identity)
+        .map_err(crypto_error)
+}
+
+/// Makes page `page_id`'s secret, sealed content (`{ title, description,
+/// location }`), the owner's copy and the access proof.
+#[wasm_bindgen(js_name = createBookingPage)]
+pub fn create_booking_page(
+    identity_root_base64: &str,
+    owner_account: &str,
+    page_id: &str,
+    text: JsValue,
+) -> Result<JsValue, JsValue> {
+    let identity = account_keys(identity_root_base64)?;
+    let owner = account_of(owner_account)?;
+    let text: BookingPageText = from_js(text, "booking page")?;
+    let content = booking_content(&identity, &owner, &text)?;
+    let secret = calendar_booking::BookingSecret::generate();
+    to_js(&NewBookingPage {
+        url_secret: secret.to_url(),
+        sealed_content: STANDARD.encode(
+            calendar_booking::seal_booking_page(&secret, page_id, &content)
+                .map_err(crypto_error)?,
+        ),
+        owner_secret: calendar_booking::seal_owner_booking_secret(
+            &secret, page_id, &owner, &identity,
+        )
+        .and_then(|envelope| envelope.encode_b64())
+        .map_err(crypto_error)?,
+        access_proof: calendar_booking::booking_access_proof_text(&secret, page_id)
+            .map_err(crypto_error)?,
+    })
+}
+
+/// The owner changes a page's text: sealed again under the page's secret
+/// (opened from the owner's copy), so the link stays the same.
+#[wasm_bindgen(js_name = resealBookingPage)]
+pub fn reseal_booking_page(
+    identity_root_base64: &str,
+    owner_account: &str,
+    page_id: &str,
+    owner_secret_base64: &str,
+    text: JsValue,
+) -> Result<String, JsValue> {
+    let identity = account_keys(identity_root_base64)?;
+    let owner = account_of(owner_account)?;
+    let text: BookingPageText = from_js(text, "booking page")?;
+    let content = booking_content(&identity, &owner, &text)?;
+    let secret = owner_booking_secret(&identity, &owner, page_id, owner_secret_base64)?;
+    Ok(STANDARD.encode(
+        calendar_booking::seal_booking_page(&secret, page_id, &content).map_err(crypto_error)?,
+    ))
+}
+
+/// The owner shows a page's link again: its secret from the owner's copy.
+#[wasm_bindgen(js_name = bookingPageUrlSecret)]
+pub fn booking_page_url_secret(
+    identity_root_base64: &str,
+    owner_account: &str,
+    page_id: &str,
+    owner_secret_base64: &str,
+) -> Result<String, JsValue> {
+    let identity = account_keys(identity_root_base64)?;
+    let owner = account_of(owner_account)?;
+    Ok(owner_booking_secret(&identity, &owner, page_id, owner_secret_base64)?.to_url())
+}
+
+/// What a page's visitor shows the server (base64url), from the URL's secret.
+#[wasm_bindgen(js_name = bookingAccessProof)]
+pub fn booking_access_proof(url_secret: &str, page_id: &str) -> Result<String, JsValue> {
+    let secret = calendar_booking::BookingSecret::from_url(url_secret).map_err(crypto_error)?;
+    calendar_booking::booking_access_proof_text(&secret, page_id).map_err(crypto_error)
+}
+
+/// A visitor (or the owner) opens a page's text from the URL's secret.
+#[wasm_bindgen(js_name = openBookingPage)]
+pub fn open_booking_page(
+    url_secret: &str,
+    page_id: &str,
+    sealed_content_base64: &str,
+) -> Result<JsValue, JsValue> {
+    let secret = calendar_booking::BookingSecret::from_url(url_secret).map_err(crypto_error)?;
+    let sealed = decode_b64(sealed_content_base64, "booking page")?;
+    let content =
+        calendar_booking::open_booking_page(&secret, page_id, &sealed).map_err(crypto_error)?;
+    to_js(&BookingPageText {
+        title: content.title,
+        description: content.description,
+        location: content.location,
+    })
+}
+
+/// A visitor's request (`{ name, email, note, start, end, timeZone }`),
+/// sealed to the owner's key from the page's content, which it opens again
+/// here: the key is never taken from anywhere else.
+#[wasm_bindgen(js_name = sealBookingRequest)]
+pub fn seal_booking_request(
+    url_secret: &str,
+    page_id: &str,
+    sealed_content_base64: &str,
+    request: JsValue,
+) -> Result<String, JsValue> {
+    let secret = calendar_booking::BookingSecret::from_url(url_secret).map_err(crypto_error)?;
+    let sealed = decode_b64(sealed_content_base64, "booking page")?;
+    let content =
+        calendar_booking::open_booking_page(&secret, page_id, &sealed).map_err(crypto_error)?;
+    let mut value: serde_json::Value = from_js(request, "booking request")?;
+    if let Some(fields) = value.as_object_mut() {
+        fields.insert("v".into(), calendar_booking::BOOKING_REQUEST_VERSION.into());
+    }
+    let bytes =
+        serde_json::to_vec(&value).map_err(|_| js_error("a booking request is an object"))?;
+    let request = calendar_booking::BookingRequestV1::decode(&bytes).map_err(crypto_error)?;
+    Ok(STANDARD.encode(
+        calendar_booking::seal_booking_request(&content, page_id, &request)
+            .map_err(crypto_error)?,
+    ))
+}
+
+/// The owner opens a request posted for the slot starting at `start` (Unix
+/// seconds); refused for any other page or slot.
+#[wasm_bindgen(js_name = openBookingRequest)]
+pub fn open_booking_request(
+    identity_root_base64: &str,
+    page_id: &str,
+    start: f64,
+    sealed_request_base64: &str,
+) -> Result<JsValue, JsValue> {
+    let identity = account_keys(identity_root_base64)?;
+    if !start.is_finite() || start.fract() != 0.0 || start.abs() > 1e15 {
+        return Err(js_error("a slot start is whole seconds"));
+    }
+    let sealed = decode_b64(sealed_request_base64, "booking request")?;
+    let request = calendar_booking::open_booking_request(&identity, page_id, start as i64, &sealed)
+        .map_err(crypto_error)?;
+    to_js(&request)
+}
+
+/// A page's rules (`BookingRulesV1`), checked as the server checks them;
+/// answers them as they will be stored.
+#[wasm_bindgen(js_name = bookingRulesCheck)]
+pub fn booking_rules_check(rules: JsValue) -> Result<JsValue, JsValue> {
+    let value: serde_json::Value = from_js(rules, "booking rules")?;
+    let bytes = serde_json::to_vec(&value).map_err(|_| js_error("booking rules are an object"))?;
+    let rules = kutup_crypto::calendar_booking_slots::BookingRulesV1::decode(&bytes)
+        .map_err(crypto_error)?;
+    to_js(&rules)
+}
+
+/// The slots `rules` offer in `[from, to)` at `now` (Unix seconds), as the
+/// server cuts them before busy times are taken out: `[{ start, end }]`.
+#[wasm_bindgen(js_name = bookingOfferedSlots)]
+pub fn booking_offered_slots(
+    rules: JsValue,
+    from: f64,
+    to: f64,
+    now: f64,
+) -> Result<JsValue, JsValue> {
+    let value: serde_json::Value = from_js(rules, "booking rules")?;
+    let bytes = serde_json::to_vec(&value).map_err(|_| js_error("booking rules are an object"))?;
+    let rules = kutup_crypto::calendar_booking_slots::BookingRulesV1::decode(&bytes)
+        .map_err(crypto_error)?;
+    let whole = |value: f64| -> Result<i64, JsValue> {
+        if !value.is_finite() || value.fract() != 0.0 || value.abs() > 1e15 {
+            return Err(js_error("a time is whole seconds"));
+        }
+        Ok(value as i64)
+    };
+    #[derive(Serialize)]
+    struct Slot {
+        start: i64,
+        end: i64,
+    }
+    let slots = rules
+        .offered(whole(from)?, whole(to)?, whole(now)?)
+        .map_err(crypto_error)?;
+    to_js(
+        &slots
+            .into_iter()
+            .map(|(start, end)| Slot { start, end })
+            .collect::<Vec<_>>(),
+    )
 }

@@ -356,6 +356,12 @@ export interface AdminSettings {
   /** Calendars from a URL (docs/plans/calendar.md, E5a). */
   calendarFeedRefreshHours: number
   calendarRevisionsPage: number
+  /** Booking pages (docs/plans/calendar-booking-pages.md §4). */
+  calendarBookingPages: number
+  calendarBookingRequestsPerDay: number
+  calendarBookingHorizonDays: number
+  calendarBookingRanges: number
+  calendarBookingOpenRequests: number
   calendarFeedsPerAccount: number
   calendarFeedMaxBytes: number
   calendarFeedMaxEvents: number

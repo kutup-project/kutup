@@ -1594,6 +1594,43 @@ if (build !== 'crypto-calendar') {
   viaLink(made2.urlSecret, made2.passphrases[0].sealed, s.keyGeneration, link2).free()
   assert.throws(() => crypto.createCalendarLink(s.ownerIdentityRoot, s.ownerAccount, s.calendarId, link2, []))
 
+  // Booking pages (docs/plans/calendar-booking-pages.md §3): the content
+  // opens from the URL's secret, the proof is exact, the owner's copy opens
+  // with the owner's key only, a request opens for its page and slot only;
+  // a page made here works alike.
+  {
+    const b = JSON.parse(await readFile(`${root}/crates/kutup-crypto/tests/vectors/calendar-booking-v1.json`, 'utf8'))
+    const content = JSON.parse(b.content)
+    const text = { title: content.title, description: content.description ?? '', location: content.location ?? '' }
+    assert.deepEqual(crypto.openBookingPage(b.urlSecret, b.pageId, b.sealedContent), text)
+    assert.equal(crypto.bookingAccessProof(b.urlSecret, b.pageId), b.accessProof)
+    assert.equal(crypto.bookingPageUrlSecret(b.ownerIdentityRoot, b.ownerAccount, b.pageId, b.ownerSecret), b.urlSecret)
+    assert.throws(() => crypto.bookingPageUrlSecret(s.memberIdentityRoot, s.memberAccount, b.pageId, b.ownerSecret))
+    assert.throws(() => crypto.calendarLinkUrlSecret(b.ownerIdentityRoot, b.ownerAccount, b.pageId, b.ownerSecret))
+    assert.deepEqual(crypto.openBookingRequest(b.ownerIdentityRoot, b.pageId, b.requestStart, b.sealedRequest), JSON.parse(b.request))
+    for (const refused of b.refused) {
+      const open = refused.kind === 'content'
+        ? () => crypto.openBookingPage(b.urlSecret, refused.pageId, refused.sealed)
+        : () => crypto.openBookingRequest(b.ownerIdentityRoot, refused.pageId, refused.start, refused.sealed)
+      assert.throws(open, undefined, refused.why)
+    }
+    const page2 = '6e4f0a3b-1c5d-4e8f-9a0b-4c5d6e7f8a9b'
+    const made = crypto.createBookingPage(b.ownerIdentityRoot, b.ownerAccount, page2, { title: 'Kahve', description: '', location: 'Kadıköy' })
+    assert.equal(crypto.bookingPageUrlSecret(b.ownerIdentityRoot, b.ownerAccount, page2, made.ownerSecret), made.urlSecret)
+    assert.equal(made.accessProof, crypto.bookingAccessProof(made.urlSecret, page2))
+    assert.deepEqual(crypto.openBookingPage(made.urlSecret, page2, made.sealedContent), { title: 'Kahve', description: '', location: 'Kadıköy' })
+    const resealed = crypto.resealBookingPage(b.ownerIdentityRoot, b.ownerAccount, page2, made.ownerSecret, { title: 'Çay', description: 'Yarım saat', location: '' })
+    assert.deepEqual(crypto.openBookingPage(made.urlSecret, page2, resealed), { title: 'Çay', description: 'Yarım saat', location: '' })
+    const ask = { name: 'Deniz', email: 'deniz@example.org', note: '', start: 1790003600, end: 1790005400, timeZone: 'Europe/Istanbul' }
+    const sealedAsk = crypto.sealBookingRequest(made.urlSecret, page2, made.sealedContent, ask)
+    const { note: _empty, ...asked } = ask
+    assert.deepEqual(crypto.openBookingRequest(b.ownerIdentityRoot, page2, ask.start, sealedAsk), { v: 1, ...asked })
+    assert.throws(() => crypto.openBookingRequest(b.ownerIdentityRoot, page2, ask.start + 60, sealedAsk))
+    assert.throws(() => crypto.openBookingRequest(s.memberIdentityRoot, page2, ask.start, sealedAsk))
+    assert.throws(() => crypto.sealBookingRequest(made.urlSecret, page2, made.sealedContent, { ...ask, email: 'not an address' }))
+    assert.throws(() => crypto.sealBookingRequest(made.urlSecret, b.pageId, made.sealedContent, ask))
+  }
+
   // A rotation: generation 3, the member's share and the link carried over;
   // the old generation's link copy stays as it was, for older events.
   const rotated = crypto.rotateCalendar(...owner, s.ownerIdentityRoot, s.ownerAccount, s.calendarId, s.keyGeneration, s.ownShare, {
