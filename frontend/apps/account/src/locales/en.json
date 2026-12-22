@@ -952,7 +952,13 @@
         "accountSetRateLimit": "{{admin}} set {{limit}} to {{value}} for {{target}}",
         "accountSetRateLimitReset": "{{admin}} gave {{target}} the server's {{limit}} again",
         "accountSetEntitlement": "{{admin}} set {{limit}} to {{value}} for {{target}}",
-        "accountSetEntitlementReset": "{{admin}} gave {{target}} the server's {{limit}} again"
+        "accountSetEntitlementReset": "{{admin}} gave {{target}} the server's {{limit}} again",
+        "mailAliasTrace": "{{admin}} looked up a mail alias of {{target}}",
+        "mailAliasTraceNobody": "{{admin}} looked up a mail alias that belongs to nobody",
+        "mailAliasStop": "{{admin}} stopped a mail alias of {{target}}",
+        "mailAliasAllow": "{{admin}} let a mail alias of {{target}} go on",
+        "mailAliasStopAll": "{{admin}} stopped all mail aliases of {{target}}",
+        "mailAliasAllowAll": "{{admin}} let the mail aliases of {{target}} go on"
       }
     },
     "settings": {
@@ -2127,6 +2133,30 @@
       "remove": "Remove",
       "saved": "Holiday calendars saved.",
       "saveFailed": "The holiday calendars couldn't be saved."
+    },
+    "mailAliases": {
+      "title": "Mail aliases",
+      "cardHint": "Addresses that hide this one. Counts only: what each is for is encrypted.",
+      "traceTitle": "Whose alias is this?",
+      "traceHint": "For an alias that was reported for abuse. Every lookup is written to the activity log, and the account sees in its security log that an administrator opened its details.",
+      "address": "Alias address",
+      "trace": "Look up",
+      "notFound": "No account here has that alias.",
+      "belongsTo": "belongs to {{name}}",
+      "isStopped": "Stopped",
+      "isDeleted": "Deleted",
+      "counts": "{{received}} received, {{sent}} sent, made {{date}}",
+      "stop": "Stop this alias",
+      "allow": "Let it go on",
+      "stopped": "Alias stopped",
+      "allowed": "The alias can be used again",
+      "count": "Aliases",
+      "received": "Received",
+      "sent": "Sent",
+      "stopAll": "Stop all aliases",
+      "allowAll": "Let them go on",
+      "allStopped": "All of its aliases are stopped, and it can't make new ones",
+      "allAllowed": "Its aliases can be used again"
     }
   },
   "groupMembership": {

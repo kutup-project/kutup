@@ -952,7 +952,13 @@
         "accountSetRateLimit": "{{admin}}, {{target}} için {{limit}} sınırını {{value}} yaptı",
         "accountSetRateLimitReset": "{{admin}}, {{target}} için {{limit}} sınırını yeniden sunucunun değerine döndürdü",
         "accountSetEntitlement": "{{admin}}, {{target}} için {{limit}} ayarını {{value}} yaptı",
-        "accountSetEntitlementReset": "{{admin}}, {{target}} için {{limit}} ayarını yeniden sunucunun değerine döndürdü"
+        "accountSetEntitlementReset": "{{admin}}, {{target}} için {{limit}} ayarını yeniden sunucunun değerine döndürdü",
+        "mailAliasTrace": "{{admin}}, {{target}} hesabının bir takma adresini sorguladı",
+        "mailAliasTraceNobody": "{{admin}}, kimseye ait olmayan bir takma adresi sorguladı",
+        "mailAliasStop": "{{admin}}, {{target}} hesabının bir takma adresini durdurdu",
+        "mailAliasAllow": "{{admin}}, {{target}} hesabının bir takma adresine yeniden izin verdi",
+        "mailAliasStopAll": "{{admin}}, {{target}} hesabının tüm takma adreslerini durdurdu",
+        "mailAliasAllowAll": "{{admin}}, {{target}} hesabının takma adreslerine yeniden izin verdi"
       }
     },
     "settings": {
@@ -2127,6 +2133,30 @@
       "remove": "Kaldır",
       "saved": "Tatil takvimleri kaydedildi.",
       "saveFailed": "Tatil takvimleri kaydedilemedi."
+    },
+    "mailAliases": {
+      "title": "Takma adresler",
+      "cardHint": "Bu adresi gizleyen adresler. Yalnızca sayılar: her birinin ne için olduğu şifrelidir.",
+      "traceTitle": "Bu takma adres kimin?",
+      "traceHint": "Kötüye kullanım nedeniyle bildirilen takma adresler için. Her sorgu etkinlik günlüğüne yazılır ve hesap, güvenlik günlüğünde bir yöneticinin ayrıntılarını açtığını görür.",
+      "address": "Takma adres",
+      "trace": "Sorgula",
+      "notFound": "Buradaki hiçbir hesabın böyle bir takma adresi yok.",
+      "belongsTo": "{{name}} hesabına ait",
+      "isStopped": "Durduruldu",
+      "isDeleted": "Silindi",
+      "counts": "{{received}} alındı, {{sent}} gönderildi, {{date}} tarihinde oluşturuldu",
+      "stop": "Bu takma adresi durdur",
+      "allow": "Yeniden izin ver",
+      "stopped": "Takma adres durduruldu",
+      "allowed": "Takma adres yeniden kullanılabilir",
+      "count": "Takma adres",
+      "received": "Alınan",
+      "sent": "Gönderilen",
+      "stopAll": "Tüm takma adresleri durdur",
+      "allowAll": "Yeniden izin ver",
+      "allStopped": "Hesabın tüm takma adresleri durduruldu; yenisini de oluşturamaz",
+      "allAllowed": "Takma adresleri yeniden kullanılabilir"
     }
   },
   "groupMembership": {

@@ -445,6 +445,7 @@ jobs:
       # off in Administration and back on (tests/e2e/README.md).
       ADMIN_ACCOUNT: "admin:Bootstrap*Temporary123"
       MAIL_OUTSIDE_SENDING: "on"
+      MAIL_ALIAS_DOMAIN: relay.test
       # SQL against the stack's database, for the specs that need the stack's
       # owner: 157 (a rolled-back account head) and 162 (an account from
       # before X-Wing keys). tests/e2e/README.md.
@@ -594,6 +595,7 @@ jobs:
       # off in Administration and back on (tests/e2e/README.md).
       ADMIN_ACCOUNT: "admin:Bootstrap*Temporary123"
       MAIL_OUTSIDE_SENDING: "on"
+      MAIL_ALIAS_DOMAIN: relay.test
       # SQL against the stack's database, for the specs that need the stack's
       # owner: 157 (a rolled-back account head) and 162 (an account from
       # before X-Wing keys). tests/e2e/README.md.

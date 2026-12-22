@@ -15,6 +15,7 @@ import { apiErrorMessage } from '@kutup/ui/lib/apiError'
 import { toast } from 'sonner'
 import { adminKey } from './api'
 import { LimitsDialog, SendingState } from './MailSending'
+import { TraceAlias } from './MailAliases'
 import { sendersKey, useUpdateMailSending, type MailSender } from './mailSendingApi'
 
 type Policy = 'off' | 'admins' | 'on'
@@ -86,6 +87,7 @@ export function MailSendingPage() {
     <PageBody>
       <PageHeader title={t('admin.mailSending.title')} description={t('admin.mailSending.description')} />
       <OutsidePolicy />
+      <TraceAlias />
       <label className="mb-4 flex items-center gap-2 text-sm">
         <Checkbox checked={attention} onCheckedChange={(on) => setAttention(on === true)} />
         {t('admin.mailSending.attentionOnly')}
