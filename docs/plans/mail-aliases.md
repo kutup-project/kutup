@@ -48,10 +48,11 @@ read each alias's name and note; Kutup's server cannot (§3).
   for. It does see the address itself, prefix included; the form says so.
 - **The server knows whose alias it is**: it has to deliver the mail and
   apply the limits. The promise is towards everyone else.
-- **Off** refuses mail and can be turned on again. **Delete** is final: the
-  address is kept as a tombstone and never given out again, also after its
-  owner's account is deleted; its key stays with the owner, so old mail
-  still opens.
+- **Off** refuses mail and can be turned on again. **Delete** puts the alias
+  in a trash, as Proton's: it refuses mail and can be restored; deleting it
+  there is final. The address is kept as a tombstone and never given out
+  again, also after its owner's account is deleted; its key stays with the
+  owner, so old mail still opens.
 
 ## 4. Keys that don't name the owner
 
@@ -114,8 +115,14 @@ address of the account, except as a recipient.
 - Stalwart gets the alias domain through the reconciler that already runs
   custom domains, with its own DKIM keys.
 - Site settings, each per account too: aliases per account (**50**, decided),
-  made per hour (10), contacts kept per alias. An administrator sees an
-  account's number of aliases, never the addresses, and can stop its aliases.
+  made per hour (10), contacts kept per alias.
+- **Moderation** (the user's requirement, 2026-12-22): an administrator who
+  has a reported alias looks its address up and gets the account it belongs
+  to, also for a deleted alias (the tombstone keeps the account until that
+  account is deleted), then stops that alias, all of the account's aliases,
+  or the account. An account's page shows how many aliases it has and its
+  counts of mail sent from them. Each lookup is written to the admin audit
+  log. Names, sites and notes stay unreadable: matching never needs them.
 
 ## 8. DNS, before it goes live
 
@@ -141,7 +148,7 @@ domains and offers no aliases until they pass.
    for the owner's address, username, account id and key.
 2. **Mail:** Settings → Aliases (list, make, copy, off, delete, contacts),
    the From picker, "via" labels, the §6 rules; browser specs.
-3. **Administration, self-hosting docs, DNS checks**, then the DNS records and
+3. **Administration (moderation above), self-hosting docs, DNS checks**, then the DNS records and
    the release.
 
 Later: aliases on your own domains, and offering one from Kutup Pass in
