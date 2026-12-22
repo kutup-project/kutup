@@ -147,7 +147,9 @@ test('an alias takes mail, answers without naming its owner, and stops', async (
 
   // The mail it received still opens.
   await read(adaMail, 'Your order')
-  await expect(messageText(adaMail, 'It is on its way.')).toBeVisible({ timeout: 60_000 })
+  // Her draft, the newest, is the open one: unfold Bob's.
+  await adaMail.getByRole('button', { name: bob.username }).filter({ hasNotText: 'More about' }).first().click()
+  await expect(adaMail.frameLocator('iframe[title="Message"]').first().getByText('It is on its way.').first()).toBeVisible({ timeout: 60_000 })
 })
 
 test('an administrator finds whose a reported alias is, and stops it', async ({ browser }) => {
