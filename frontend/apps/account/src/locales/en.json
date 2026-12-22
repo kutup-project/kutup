@@ -1085,6 +1085,16 @@
         "calendarFeedRefreshHoursHint": "How often the server fetches each calendar from a URL again.",
         "calendarRevisionsPage": "Calendar search: changes per request",
         "calendarRevisionsPageHint": "How many events one request lists when a browser checks which of a calendar's events changed for its search index.",
+        "calendarBookingPages": "Booking pages per account",
+        "calendarBookingPagesHint": "How many booking pages one account keeps.",
+        "calendarBookingRequestsPerDay": "Bookings per page a day",
+        "calendarBookingRequestsPerDayHint": "How many bookings one booking page takes in a day; each lands in its owner's Calendar.",
+        "calendarBookingHorizonDays": "Booking pages: days ahead",
+        "calendarBookingHorizonDaysHint": "The furthest ahead a booking page may offer times.",
+        "calendarBookingRanges": "Booking pages: ranges per page",
+        "calendarBookingRangesHint": "How many weekly and one-off ranges one booking page has.",
+        "calendarBookingOpenRequests": "Open bookings per account",
+        "calendarBookingOpenRequestsHint": "How many bookings may wait for the owner's Kutup at once, across all of an account's pages.",
         "calendarFeedsPerAccount": "Calendars from a URL per account",
         "calendarFeedsPerAccountHint": "How many calendars from a URL one account may add.",
         "calendarFeedMaxBytes": "Largest calendar feed",
@@ -1815,7 +1825,9 @@
             "writes": "Calendar changes",
             "busy": "Busy-times questions",
             "link_fetches": "Public calendar link fetches",
-            "link_fetches_per_link": "Fetches of one calendar link"
+            "link_fetches_per_link": "Fetches of one calendar link",
+            "booking_fetches": "Booking page fetches",
+            "booking_requests": "Bookings asked for"
           }
         },
         "server": {
@@ -1938,7 +1950,9 @@
             "writes": "Calendar changes: calendars made or changed and event syncs.",
             "busy": "Busy-times questions about other people.",
             "link_fetches": "Fetches of public calendar links, which need no account.",
-            "link_fetches_per_link": "Fetches of one public calendar link, from every address together."
+            "link_fetches_per_link": "Fetches of one public calendar link, from every address together.",
+            "booking_fetches": "Fetches of public booking pages and their free times, which need no account.",
+            "booking_requests": "Bookings asked for on public booking pages, from one address."
           }
         },
         "server": {

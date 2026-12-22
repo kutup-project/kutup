@@ -1020,7 +1020,57 @@ pub const CALENDAR_REVISIONS_PAGE: NumericSetting = NumericSetting {
     unit: SettingUnit::Count,
     per_account: false,
 };
-pub const CALENDAR_SETTINGS: [NumericSetting; 38] = [
+/// Booking pages one account keeps (docs/plans/calendar-booking-pages.md §4).
+pub const CALENDAR_BOOKING_PAGES: NumericSetting = NumericSetting {
+    key: "calendar.booking.pages",
+    field: "calendarBookingPages",
+    default: 20,
+    min: 0,
+    max: 1_000,
+    unit: SettingUnit::Count,
+    per_account: true,
+};
+/// Bookings one page takes in a day (each lands in its owner's Calendar).
+pub const CALENDAR_BOOKING_REQUESTS_PER_DAY: NumericSetting = NumericSetting {
+    key: "calendar.booking.requests_per_day",
+    field: "calendarBookingRequestsPerDay",
+    default: 50,
+    min: 0,
+    max: 10_000,
+    unit: SettingUnit::Count,
+    per_account: true,
+};
+/// The furthest ahead a booking page may offer slots, in days.
+pub const CALENDAR_BOOKING_HORIZON_DAYS: NumericSetting = NumericSetting {
+    key: "calendar.booking.horizon_days",
+    field: "calendarBookingHorizonDays",
+    default: 90,
+    min: 1,
+    max: 366,
+    unit: SettingUnit::Days,
+    per_account: true,
+};
+/// The most ranges (weekly and one-off together) a booking page has.
+pub const CALENDAR_BOOKING_RANGES: NumericSetting = NumericSetting {
+    key: "calendar.booking.ranges",
+    field: "calendarBookingRanges",
+    default: 200,
+    min: 1,
+    max: 270,
+    unit: SettingUnit::Count,
+    per_account: true,
+};
+/// Open (not yet completed) bookings one account holds at once.
+pub const CALENDAR_BOOKING_OPEN_REQUESTS: NumericSetting = NumericSetting {
+    key: "calendar.booking.open_requests",
+    field: "calendarBookingOpenRequests",
+    default: 200,
+    min: 0,
+    max: 10_000,
+    unit: SettingUnit::Count,
+    per_account: true,
+};
+pub const CALENDAR_SETTINGS: [NumericSetting; 43] = [
     CALENDARS_PER_ACCOUNT,
     CALENDAR_EVENTS_PER_CALENDAR,
     CALENDAR_SYNC_BATCH,
@@ -1059,6 +1109,11 @@ pub const CALENDAR_SETTINGS: [NumericSetting; 38] = [
     CALENDAR_FEED_TIMEOUT_SECONDS,
     CALENDAR_FEED_BATCH,
     CALENDAR_REVISIONS_PAGE,
+    CALENDAR_BOOKING_PAGES,
+    CALENDAR_BOOKING_REQUESTS_PER_DAY,
+    CALENDAR_BOOKING_HORIZON_DAYS,
+    CALENDAR_BOOKING_RANGES,
+    CALENDAR_BOOKING_OPEN_REQUESTS,
 ];
 
 /// How long a Chat link token, and the provisioning socket of the device

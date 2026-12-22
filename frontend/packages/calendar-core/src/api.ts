@@ -338,7 +338,7 @@ export const calendarsKey = ['calendar', 'calendars'] as const
 const unlocked = new Map<string, Promise<UnlockedCalendar>>()
 
 /** The signed-in account as its calendars' shares name it. */
-async function calendarAccount(session: Session): Promise<CalendarAccount> {
+export async function calendarAccount(session: Session): Promise<CalendarAccount> {
   return { identityRoot: session.roots.identityRoot, account: await ownAccount(session) }
 }
 

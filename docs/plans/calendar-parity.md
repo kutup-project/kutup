@@ -43,9 +43,9 @@ against; not counted). "Planned" names the phase or plan that covers a gap;
 | Import, export and other calendars | 4 | 0 | 0 |
 | Video calls | 1 | 0 | 0 |
 | Search and shortcuts | 3 | 0 | 0 |
-| Booking pages | 0 | 0 | 1 |
+| Booking pages | 1 | 0 | 0 |
 | Other apps and platforms | 4 | 0 | 1 |
-| **All** | **99** | **1** | **6** |
+| **All** | **100** | **1** | **5** |
 
 ## Views and navigation
 
@@ -230,7 +230,7 @@ All planned in E4 (`calendar-e4.md`, slices E4a–E4e) unless said.
 
 | Feature | Proton | Kutup | Notes / where |
 |---|---|---|---|
-| Booking pages: weekly and one-off ranges, a public page where others pick a slot, the booking added to the calendar | `cal/containers/bookings/` (`BookingSidebar.tsx`, `BookingsPageManagement.tsx`, `DisplayRecurringRanges.tsx`), `cal/containers/calendar/sidebar/Bookings.tsx` | ❌ | not planned |
+| Booking pages: weekly and one-off ranges, a public page where others pick a slot, the booking added to the calendar | `cal/containers/bookings/` (`BookingSidebar.tsx`, `BookingsPageManagement.tsx`, `DisplayRecurringRanges.tsx`), `cal/containers/calendar/sidebar/Bookings.tsx` | ✅ | [`calendar-booking-pages.md`](calendar-booking-pages.md): weekly and one-off hours, conflict calendars, a public page without an account, the owner's Kutup making the event and inviting the visitor; content and who booked encrypted (Proton's server sees the visitor's email). Hours edited per weekday, not drawn on a grid |
 
 ## Other apps and platforms
 
@@ -273,7 +273,7 @@ What people hit first, then what blocks moving from Proton or Google:
 11. **Busy-only members**, a busy default for new calendars, members on
     other servers (after E5).
 12. **Holiday calendars** (after E5, D-4).
-13. **Booking pages** (Proton's newest; its own plan when taken up).
+13. ~~Booking pages~~: done ([`calendar-booking-pages.md`](calendar-booking-pages.md)).
 14. **Calendar beside Mail and Drive** (a side panel in the other apps).
 
 ## Out of scope / decided not to do

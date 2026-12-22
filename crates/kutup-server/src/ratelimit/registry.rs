@@ -244,6 +244,8 @@ pub enum Limit {
     CalendarBusy,
     CalendarLinkFetches,
     CalendarLinkFetchesPerLink,
+    CalendarBookingFetches,
+    CalendarBookingRequests,
     // Calls and maps.
     CallLinks,
     CallLinkPolls,
@@ -1079,6 +1081,26 @@ pub static SPECS: &[Spec] = &[
         Link,
         Calendar,
         "Fetches of one public calendar link, from every address together."
+    ),
+    spec!(
+        CalendarBookingFetches,
+        "calendar.rate.booking_fetches",
+        Some("RATE_LIMIT_CALENDAR_BOOKING_PER_MIN"),
+        30,
+        Events(MINUTE),
+        Address,
+        Calendar,
+        "Fetches of public booking pages and their free slots, which need no account."
+    ),
+    spec!(
+        CalendarBookingRequests,
+        "calendar.rate.booking_requests",
+        Some("RATE_LIMIT_CALENDAR_BOOKING_REQUESTS_PER_HOUR"),
+        10,
+        Events(HOUR),
+        Address,
+        Calendar,
+        "Bookings asked for on public booking pages, from one address."
     ),
     spec!(
         CallLinks,

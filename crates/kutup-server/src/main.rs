@@ -18,6 +18,7 @@ mod audit_log;
 mod auth_check;
 mod blob_purge;
 mod calendar_alarms;
+mod calendar_booking;
 mod calendar_busy;
 mod calendar_reminders;
 mod calls;
@@ -1482,6 +1483,34 @@ fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/calendar/links/:id/calendar.ics",
             get(handlers::calendar_links::feed),
+        )
+        .route(
+            "/api/v1/calendar/booking-pages",
+            get(calendar_booking::list_pages).post(calendar_booking::create_page),
+        )
+        .route(
+            "/api/v1/calendar/booking-pages/:id",
+            put(calendar_booking::change_page).delete(calendar_booking::delete_page),
+        )
+        .route(
+            "/api/v1/calendar/booking-requests",
+            get(calendar_booking::list_requests),
+        )
+        .route(
+            "/api/v1/calendar/booking-requests/:id",
+            delete(calendar_booking::delete_request),
+        )
+        .route(
+            "/api/v1/calendar/booking/:id",
+            get(calendar_booking::public_page_view),
+        )
+        .route(
+            "/api/v1/calendar/booking/:id/slots",
+            get(calendar_booking::public_slots),
+        )
+        .route(
+            "/api/v1/calendar/booking/:id/requests",
+            post(calendar_booking::public_request),
         )
         .route(
             "/api/v1/contacts/delete",
