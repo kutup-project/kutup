@@ -169,6 +169,9 @@ Mail, and sets it back to "Everyone"; no restart is needed, since the stored
 setting wins over the variable after the first start. CI's `Mail browser
 specs` job on master runs the Mail and Contacts lines on a stack of its own.
 
+Spec 248 (aliases) needs `MAIL_ALIAS_DOMAIN` (CI: `relay.test`). Without
+`MAIL_HOSTNAME` the server doesn't check that domain's DNS.
+
 ## OPAQUE setup rotation
 
 Spec 156's rotation test restarts the server under a newer OPAQUE setup key

@@ -2265,7 +2265,9 @@ rate-limited. `GET /.well-known/openpgpkey/policy` returns an empty policy.
 The advanced method answers the same at
 `/.well-known/openpgpkey/:domain/hu/:hash?l=` and
 `/.well-known/openpgpkey/:domain/policy`, for `domain` equal to the server
-name (served on `openpgpkey.<server name>`); any other domain is `404`.
+name (served on `openpgpkey.<server name>`) or the alias domain; any other
+domain is `404`. The direct method answers for the alias domain when that is
+the request's `Host`.
 
 ---
 

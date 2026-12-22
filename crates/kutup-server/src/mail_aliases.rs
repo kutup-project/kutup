@@ -9,7 +9,9 @@
 //! key's, and a key-list signer drawn for it alone, so [`lookup`] answers
 //! with a chain that names no account, as a shared mailbox's does.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -22,6 +24,7 @@ use kutup_crypto::mail_key::{self, FLAG_NOT_OBSOLETE};
 use kutup_crypto::primitives::{self, Suite};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
+use tokio::sync::Mutex;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -30,6 +33,7 @@ use crate::error::{AppError, AppResult};
 use crate::handlers::calendar::coded;
 use crate::handlers::mail_keys::{MailKeyLookup, PublicMailKey, SignedKeyList};
 use crate::handlers::trusted_uuid;
+use crate::mail::domains::records::{self, Lookup, Resolver};
 use crate::middleware::{AdminAccount, AuthAccount};
 use crate::site_settings::{MAIL_ALIASES_PER_ACCOUNT, MAIL_ALIAS_CONTACTS};
 use crate::AppState;
@@ -120,6 +124,85 @@ fn domain(state: &AppState) -> AppResult<&str> {
     })
 }
 
+/// The alias domain's DNS records that are missing or wrong: aliases last,
+/// so none is made before mail reaches them and theirs is believed. DKIM is
+/// not among them (Stalwart names its selectors):
+/// `scripts/check-mail-ready.sh` checks it.
+async fn dns_problems(
+    resolver: &dyn Resolver,
+    domain: &str,
+    mx_host: &str,
+    backup_mx: Option<&str>,
+) -> Vec<&'static str> {
+    let mut problems = Vec::new();
+    let mx = resolver.mx(domain).await;
+    if !matches!(
+        records::mx_state(&mx, mx_host, backup_mx),
+        Some(records::mx::GOOD | records::mx::BACKUP)
+    ) {
+        problems.push("MX");
+    }
+    let spf = match resolver.txt(domain).await {
+        Lookup::Found(txt) => txt
+            .iter()
+            .filter(|record| {
+                let record = record.trim().to_ascii_lowercase();
+                record == "v=spf1" || record.starts_with("v=spf1 ")
+            })
+            .count(),
+        _ => 0,
+    };
+    if spf != 1 {
+        problems.push("SPF");
+    }
+    if !matches!(
+        records::dmarc_state(&resolver.txt(&format!("_dmarc.{domain}")).await),
+        Some(records::dmarc::GOOD | records::dmarc::RELAXED)
+    ) {
+        problems.push("DMARC");
+    }
+    problems
+}
+
+/// Whether new aliases may be offered on `domain`: its DNS was right once
+/// since the server started (one that goes wrong later stops nobody, and
+/// aliases already made never depend on it). Asked again at most once a
+/// minute. A server without a mail host sends and receives nothing: there
+/// is no DNS to check.
+async fn dns_ready(state: &AppState, domain: &str) -> AppResult<bool> {
+    static GOOD: AtomicBool = AtomicBool::new(false);
+    static ASKED: Mutex<Option<Instant>> = Mutex::const_new(None);
+    if state.config.mail_hostname.is_empty() || GOOD.load(Ordering::Relaxed) {
+        return Ok(true);
+    }
+    // One asks; the others wait for its answer.
+    let mut asked = ASKED.lock().await;
+    if GOOD.load(Ordering::Relaxed) {
+        return Ok(true);
+    }
+    if asked.is_some_and(|at| at.elapsed() < Duration::from_secs(60)) {
+        return Ok(false);
+    }
+    let problems = dns_problems(
+        crate::handlers::mail_domains::resolver(state)?,
+        domain,
+        &state.config.mail_hostname,
+        state.config.mail_backup_mx.as_deref(),
+    )
+    .await;
+    *asked = Some(Instant::now());
+    if problems.is_empty() {
+        GOOD.store(true, Ordering::Relaxed);
+        return Ok(true);
+    }
+    tracing::warn!(
+        domain,
+        records = problems.join(", "),
+        "no aliases are offered: the alias domain's DNS records are missing or wrong"
+    );
+    Ok(false)
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AliasSuffix {
@@ -164,6 +247,12 @@ pub async fn options(
 ) -> AppResult<Json<AliasOptions>> {
     let owner = trusted_uuid(&user.account_id)?;
     let domain = domain(&state)?;
+    if !dns_ready(&state, domain).await? {
+        return Err(coded(
+            AppError::not_found("aliases are not set up on this server yet"),
+            "aliasesOff",
+        ));
+    }
     let expires = OffsetDateTime::now_utc().unix_timestamp() + SUFFIX_SECONDS;
     let suffixes = (0..SUFFIXES_OFFERED)
         .map(|_| {
@@ -1242,6 +1331,48 @@ pub async fn stop_all(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mail::domains::records::fake::FakeResolver;
+
+    #[tokio::test]
+    async fn aliases_wait_for_their_domains_records() {
+        const DOMAIN: &str = "relay.kutup.dev";
+        let problems = |dns: FakeResolver| async move {
+            dns_problems(&dns, DOMAIN, "mail.kutup.dev", None).await
+        };
+        let right = || {
+            let mut dns = FakeResolver::default();
+            dns.mx.insert(
+                DOMAIN.into(),
+                Lookup::Found(vec![(10, "mail.kutup.dev".into())]),
+            );
+            dns.txt.insert(
+                DOMAIN.into(),
+                Lookup::Found(vec!["other=1".into(), "v=spf1 ip4:192.0.2.1 -all".into()]),
+            );
+            dns.txt.insert(
+                format!("_dmarc.{DOMAIN}"),
+                Lookup::Found(vec!["v=DMARC1; p=none".into()]),
+            );
+            dns
+        };
+        assert!(problems(right()).await.is_empty());
+        assert_eq!(
+            problems(FakeResolver::default()).await,
+            ["MX", "SPF", "DMARC"]
+        );
+        let mut elsewhere = right();
+        elsewhere.mx.insert(
+            DOMAIN.into(),
+            Lookup::Found(vec![(10, "mx.example.org".into())]),
+        );
+        assert_eq!(problems(elsewhere).await, ["MX"]);
+        let mut twice = right();
+        twice.txt.insert(
+            DOMAIN.into(),
+            Lookup::Found(vec!["v=spf1 -all".into(), "v=spf1 mx -all".into()]),
+        );
+        assert_eq!(problems(twice).await, ["SPF"]);
+    }
 
     const SECRET: &str = "a-test-secret-of-32-bytes-or-more";
 

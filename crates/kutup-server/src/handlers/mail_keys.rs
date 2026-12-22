@@ -977,11 +977,40 @@ pub struct WkdQuery {
 
 /// `GET /.well-known/openpgpkey/hu/{hash}?l={local part}` — Web Key
 /// Directory, direct method: the binary keys an outside OpenPGP client may
-/// encrypt to (not obsolete), primary first.
+/// encrypt to (not obsolete), primary first. On the alias domain's own host
+/// name, an alias's (docs/plans/mail-aliases.md).
 pub async fn wkd_key(
     State(state): State<AppState>,
     Path(hash): Path<String>,
     Query(query): Query<WkdQuery>,
+    headers: HeaderMap,
+) -> AppResult<Response> {
+    let host = headers
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok())
+        .map(|host| host.split(':').next().unwrap_or(host));
+    let domain = served_domain(&state, host).unwrap_or(state.config.chat_server_name.as_str());
+    wkd_answer(&state, domain, &hash, query).await
+}
+
+/// The domain of this server's addresses that `name` is: the server name or
+/// the alias domain.
+fn served_domain<'a>(state: &'a AppState, name: Option<&str>) -> Option<&'a str> {
+    let name = name?;
+    [
+        Some(state.config.chat_server_name.as_str()),
+        state.config.mail_alias_domain.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|domain| domain.eq_ignore_ascii_case(name))
+}
+
+async fn wkd_answer(
+    state: &AppState,
+    domain: &str,
+    hash: &str,
+    query: WkdQuery,
 ) -> AppResult<Response> {
     let Some(local) = query.l.map(|local| local.to_lowercase()) else {
         return Err(AppError::not_found("not found"));
@@ -989,10 +1018,23 @@ pub async fn wkd_key(
     if wkd_hash(&local) != hash {
         return Err(AppError::not_found("not found"));
     }
-    let address = crate::mail::typed_address(&format!("{local}@{}", state.config.chat_server_name))
+    let address = crate::mail::typed_address(&format!("{local}@{domain}"))
         .ok_or_else(|| AppError::not_found("not found"))?;
     let mut body = Vec::new();
-    match public_keys(&state, &address).await? {
+    if crate::mail_aliases::on_domain(state, &address) {
+        let found = crate::mail_aliases::lookup(state, &address).await?;
+        for key in found.iter().flat_map(|found| &found.keys) {
+            if key.flags as u32 & FLAG_NOT_OBSOLETE != 0 {
+                body.extend(
+                    STANDARD
+                        .decode(&key.public_key)
+                        .map_err(|_| AppError::internal("stored key"))?,
+                );
+            }
+        }
+        return wkd_response(body);
+    }
+    match public_keys(state, &address).await? {
         Some((_, _, keys)) => {
             // A key not to encrypt to (the address forwards outside Kutup,
             // docs/plans/mail-forwarding.md) isn't offered to outside senders.
@@ -1014,6 +1056,10 @@ pub async fn wkd_key(
             }
         }
     }
+    wkd_response(body)
+}
+
+fn wkd_response(body: Vec<u8>) -> AppResult<Response> {
     if body.is_empty() {
         return Err(AppError::not_found("not found"));
     }
@@ -1042,25 +1088,25 @@ pub async fn wkd_policy() -> Response {
 /// `GET /.well-known/openpgpkey/{domain}/hu/{hash}?l=` — WKD, advanced
 /// method, served on `openpgpkey.<server name>`. GnuPG and Proton ask here
 /// first whenever that name resolves (a wildcard record makes it), so it
-/// answers the same as the direct method, for the server name only.
+/// answers the same as the direct method, for the server name and the alias
+/// domain only.
 pub async fn wkd_advanced_key(
-    state: State<AppState>,
+    State(state): State<AppState>,
     Path((domain, hash)): Path<(String, String)>,
-    query: Query<WkdQuery>,
+    Query(query): Query<WkdQuery>,
 ) -> AppResult<Response> {
-    if !domain.eq_ignore_ascii_case(&state.config.chat_server_name) {
-        return Err(AppError::not_found("not found"));
-    }
-    wkd_key(state, Path(hash), query).await
+    let domain =
+        served_domain(&state, Some(&domain)).ok_or_else(|| AppError::not_found("not found"))?;
+    wkd_answer(&state, domain, &hash, query).await
 }
 
 /// `GET /.well-known/openpgpkey/{domain}/policy` — the advanced method's
-/// policy file, for the server name only.
+/// policy file, for the server name and the alias domain only.
 pub async fn wkd_advanced_policy(
     State(state): State<AppState>,
     Path(domain): Path<String>,
 ) -> AppResult<Response> {
-    if !domain.eq_ignore_ascii_case(&state.config.chat_server_name) {
+    if served_domain(&state, Some(&domain)).is_none() {
         return Err(AppError::not_found("not found"));
     }
     Ok(wkd_policy().await)

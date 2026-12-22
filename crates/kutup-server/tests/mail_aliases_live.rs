@@ -256,6 +256,31 @@ fn an_alias_is_made_looked_up_and_ended_without_naming_its_owner() {
         assert_eq!(ask(&address), ask(&nowhere), "{path}");
     }
 
+    // Outside programs find its key at its own domain, and only there.
+    let (local, domain) = address.split_once('@').unwrap();
+    let wkd = |host: &str, path: String| {
+        let hash = wkd_hash(local);
+        let r = c
+            .get(format!(
+                "{base}/.well-known/openpgpkey/{path}hu/{hash}?l={local}"
+            ))
+            .header("host", host)
+            .send()
+            .unwrap();
+        (r.status(), r.bytes().unwrap().to_vec())
+    };
+    let published = b64_decode(found["keys"][0]["publicKey"].as_str().unwrap());
+    assert_eq!(
+        wkd(domain, String::new()),
+        (StatusCode::OK, published.clone())
+    );
+    assert_eq!(
+        wkd("openpgpkey.example", format!("{domain}/")),
+        (StatusCode::OK, published)
+    );
+    let own_domain = ada.account.split_once('@').unwrap().1;
+    assert_eq!(wkd(own_domain, String::new()).0, StatusCode::NOT_FOUND);
+
     // Ada's own addresses, and so her default one, are as they were.
     assert_eq!(own(&ada), before);
     assert_eq!(options(&c, &base, &ada)["used"], 1);
@@ -896,4 +921,20 @@ fn through_a_real_mail_server() {
         "ALIAS-OWNER {} {} {} {}",
         ada.username, ada.id, ada.binding, adas.address
     );
+}
+
+/// The Web Key Directory hash of a local part (SHA-1 in z-base-32).
+fn wkd_hash(local: &str) -> String {
+    use sha1::Digest as _;
+    let bits: String = sha1::Sha1::digest(local.to_lowercase().as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:08b}"))
+        .collect();
+    bits.as_bytes()
+        .chunks(5)
+        .map(|five| {
+            let index = usize::from_str_radix(std::str::from_utf8(five).unwrap(), 2).unwrap();
+            b"ybndrfg8ejkmcpqxot1uwisza345h769"[index] as char
+        })
+        .collect()
 }

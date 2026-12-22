@@ -143,8 +143,10 @@ address of the account, except as a recipient.
 
 For `relay.kutup.dev`: MX to `mail.kutup.dev`, SPF, DKIM (two keys, printed
 by the server) and DMARC. Today it has only an address record. The exact
-lines come with the release; the server checks them as it checks custom
-domains and offers no aliases until they pass.
+lines come with the release. The server offers no aliases until MX, SPF and
+DMARC are right, and logs which are not; Stalwart names its own DKIM
+selectors, so `scripts/check-mail-ready.sh` checks those
+(docs/self-hosting.md, "Aliases").
 
 ## 9. What changed since October
 

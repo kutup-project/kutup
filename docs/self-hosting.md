@@ -1659,6 +1659,41 @@ administrators' choice wins, and changing the variable does nothing. Keep it
 off until SPF, DKIM, DMARC and the PTR are in place; receivers judge a new
 address by its first messages. Mail between Kutup users always goes.
 
+**Aliases ("hide my email").** People can give out addresses that hide their
+own (docs/plans/mail-aliases.md) once the server has a second domain for them,
+`MAIL_ALIAS_DOMAIN`. Choose it with care: every alias stays on the domain it
+was made on, so changing it later leaves the old ones behind, and a domain
+that lapses hands its aliases' mail to whoever buys it next. Best is a domain
+of its own (its sending reputation stays apart, and its name says nothing of
+yours); a name under yours (`relay.example.org`) works too.
+
+1. Set `MAIL_ALIAS_DOMAIN` in `.env` and start with the mail file as above:
+   `stalwart-setup` adds the domain to Stalwart, which makes its DKIM keys.
+2. Publish, for the alias domain (`alias.example`):
+
+   | Record | Value |
+   |---|---|
+   | MX on `alias.example` | `10 mail.example.org` (your `MAIL_HOSTNAME`) |
+   | SPF: TXT on `alias.example` | `v=spf1 ip4:<the IPv4 address> -all` |
+   | DKIM: TXT records | the ones Stalwart generated for this domain, read as for the main one |
+   | DMARC: TXT on `_dmarc.alias.example` | `v=DMARC1; p=none`, tightened like the main one's |
+
+3. Kutup offers no aliases until MX, SPF and DMARC are right; its log names
+   what is missing. It can't check DKIM, whose selectors Stalwart names: run
+   `scripts/check-mail-ready.sh alias.example --host mail.example.org
+   --dkim-selector <selector> --after`.
+4. Optional: point the alias domain itself at the server over HTTPS (with its
+   certificate) and outside OpenPGP programs find aliases' keys there, as in
+   "Email addresses and their keys".
+
+`postmaster@` and `abuse@` exist on the main domain only. For an alias
+reported for abuse, Administration → Mail sending → "Whose alias is this?"
+names the account and can stop it; an account's page stops all of its. Each
+lookup is in the activity log, and the account sees in its security log that
+an administrator opened its details. Names, sites and notes are encrypted and
+shown to nobody else. Limits are in
+Administration → Server settings.
+
 **Checking a domain.** `scripts/check-mail-ready.sh example.org
 --dkim-selector <selector> --address you@example.org` prints one line per
 check (A, PTR, MX, SPF, DKIM, DMARC, port 25 with STARTTLS and its

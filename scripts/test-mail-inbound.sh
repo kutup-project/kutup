@@ -54,6 +54,18 @@ export KUTUP_MAIL_KEYS_DIR
 KUTUP_MAIL_DNS_DIR="$(mktemp -d)"
 chmod a+rx "$KUTUP_MAIL_DNS_DIR"
 export KUTUP_MAIL_DNS_DIR
+# The alias domain's records: no alias is offered without them.
+cat > "$KUTUP_MAIL_DNS_DIR/$MAIL_ALIAS_DOMAIN.zone" <<ZONE
+\$ORIGIN $MAIL_ALIAS_DOMAIN.
+\$TTL 1
+@ IN SOA ns.$MAIL_ALIAS_DOMAIN. admin.$MAIL_ALIAS_DOMAIN. 1 1 1 1 1
+@ IN NS ns.$MAIL_ALIAS_DOMAIN.
+ns IN A 127.0.0.1
+@ IN MX 10 $MAIL_HOSTNAME.
+@ IN TXT "v=spf1 -all"
+_dmarc IN TXT "v=DMARC1; p=reject"
+ZONE
+chmod a+r "$KUTUP_MAIL_DNS_DIR/$MAIL_ALIAS_DOMAIN.zone"
 # The scoped Stalwart key custom domains are managed with (stalwart-setup
 # makes its account; the backend holds the same secret).
 MAIL_STALWART_DOMAINS_TOKEN="$(openssl rand -hex 32)"
