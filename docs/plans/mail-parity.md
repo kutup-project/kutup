@@ -55,7 +55,7 @@ reference only where Proton has nothing.
 | Docked, minimised, maximised composer | `ComposerModeCards.tsx` | ✅ (dimmed when maximised) |
 | Insert and paste images, inline or attached, emoji | `ComposerInsertImageModal.tsx`, `EditorCustomPastePlugin.ts` | ✅ Insert image, paste or drop: asked Inline or Attachment (Proton's); inline images travel as `cid:` parts in `multipart/related`, kept in the draft and shown again when it opens, and are not listed as files; emoji-mart's picker, as Proton's (spec 106) |
 | Signatures per address, display name | `PMSignatureField.tsx`, `IdentitySection.tsx` | ✅ each enabled address (custom-domain ones too): Mail → Settings → Identity and addresses (rich signature, display name); a shared mailbox's signature there too, set by its owners and managers, which writing as it starts with (Kutup's own) |
-| From picker (addresses, shared mailboxes, aliases) | `SelectSender.tsx` | ✅ every enabled address of the account and shared mailboxes; ❌ aliases (not built) |
+| From picker (addresses, shared mailboxes, aliases) | `SelectSender.tsx` | ✅ every enabled address of the account, shared mailboxes, and aliases that are on |
 | Contact groups as recipients, drag between To/Cc/Bcc | `AddressesGroupItem.tsx`, `useAddressesInputDrag.ts` | ✅ contact groups among the suggestions ("Contact group · N members"), adding each member's addresses as recipients of their own (Proton keeps one group chip); recipients dragged between To, Cc and Bcc (spec 107) |
 | Pre-send warnings (keys, recipients) | `SendWithWarningsModal.tsx`, `useSendVerifications.tsx` | ✅ per-recipient locks and refusals; Proton's questions before a send, each with Send anyway: a no-reply recipient (with Don't show again, kept in the browser), a missing subject, an attachment mentioned in what you wrote (not the quote or signature) with none added, in English (Proton's phrases) and Turkish (Kutup's) whatever the app's language (spec 173) |
 | Encrypt and sign: per contact, "Sign external messages" | `ContactEmailSettingsModal.tsx`, `ExternalPGPSettingsSection.tsx` | ✅ Contacts → Email settings: Encrypt, Sign, PGP scheme per address; "Sign outside mail" in General |
@@ -97,7 +97,7 @@ reference only where Proton has nothing.
 | Key transparency, address verification | `KTToggle.tsx` | ❌ |
 | Post-quantum keys | `PostQuantumKeysOptInSection.tsx` | ❌ waiting on rPGP ([`mail-pq-openpgp.md`](mail-pq-openpgp.md), user 2026-10-19); v6 keys in a key list are listed and kept, never used |
 | Distribution lists, shared mailboxes | (business: groups) | ✅ |
-| Aliases (hide-my-email) | Pass aliases | ❌ not built: plan in `docs/roadmap.md` (relay.<domain>); `feat/mail-aliases` holds only A0 and is not merged |
+| Aliases (hide-my-email) | Pass aliases | ✅ Mail → Settings → Aliases ([`mail-aliases.md`](mail-aliases.md)), where the server has `MAIL_ALIAS_DOMAIN`; ❌ on your own domains, and offered by Kutup Pass in sign-up forms |
 | Dots, dashes, capitals and `+tags` ignored | `CANONICALIZE_SCHEME.PROTON` | ✅ arrival folds `.`, `_`, `-` and case (`names::fold_address`) and drops a `+tag`, on the server's domain and custom domains |
 | Several addresses per account, default address | `AddressesSection.tsx` | ✅ Settings → Identity and addresses: addresses on the account's custom domains; order with the first enabled one as default ("Set as default", Proton's `PUT addresses/order`); disable, enable, delete; each with its own keys ([`mail-address-keys.md`](mail-address-keys.md)) |
 | Custom domains (MX, SPF, DKIM, DMARC checks), catch-all | `DomainModal.tsx`, `CatchAllSection.tsx` | ✅ [`mail-custom-domains.md`](mail-custom-domains.md) (#286): Settings → Domains, a wizard with the DNS records and their checks (verification, MX, SPF, DKIM, DMARC), re-checked by the server; catch-all to one address per domain; administrators' domain list and overrides in the Account app's admin area; one domain shared by several accounts comes with organizations |
@@ -135,7 +135,7 @@ reference only where Proton has nothing.
 Each is its own plan and pull request, Proton first. P1–P6 are done
 except the rows above still marked ❌ or 🔶.
 
-1. **Aliases** A0–A3 (not started; `feat/mail-aliases` has only A0).
+1. **Aliases**: done ([`mail-aliases.md`](mail-aliases.md)).
 2. **P1 organising:** folders, labels, filters, block lists
    ([`mail-filters.md`](mail-filters.md) F1–F3), with the Mail → Settings
    area they need, auto-empty Spam and Trash, Empty folder, Almost all mail.

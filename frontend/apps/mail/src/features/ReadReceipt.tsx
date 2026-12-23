@@ -1,7 +1,7 @@
 import { Bell, Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { usePinnedKeys, useSendReceipt, type MailAccount, type MailMessage } from '@kutup/mail-core/api'
+import { answeringFor, usePinnedKeys, useSendReceipt, type MailAccount, type MailMessage } from '@kutup/mail-core/api'
 import type { ParsedMessage } from '@kutup/mail-core/mime'
 import { Button } from '@kutup/ui/components/button'
 import { Tooltip } from '@kutup/ui/components/tooltip'
@@ -24,6 +24,8 @@ export function ReadReceipt({ account, message, parsed }: { account: MailAccount
       </p>
     )
   }
+  const writer = answeringFor(account, message)
+  if (!writer) return null
   const subject = parsed.subject || message.subject
   const sentOn = parsed.date ?? new Date(message.receivedAt)
   return (
@@ -36,7 +38,7 @@ export function ReadReceipt({ account, message, parsed }: { account: MailAccount
           onClick={() =>
             send.mutate(
               {
-                account,
+                account: writer,
                 message,
                 parsed,
                 pinned: pinned ?? (() => undefined),

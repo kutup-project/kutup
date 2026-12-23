@@ -39,6 +39,8 @@ const ACTIONS = new Set([
   'maps.updateSettings',
   'mail.updateSending',
   'mail.updateOutsideSending',
+  'mailAlias.trace',
+  'mailAlias.stop',
   'federation.updatePolicy',
   'federation.setRule',
   'federation.deleteRule',
@@ -114,5 +116,10 @@ export function activitySentence(e: AdminActivityEntry, t: TFunction): string {
   // A limit set to none is reset: `<key>Reset`.
   const resets = ['clientVersionSetMinimum', 'settingsSetRateLimit', 'accountSetRateLimit', 'accountSetEntitlement']
   if (key && resets.includes(key) && values.value === '') return t(`admin.activity.actions.${key}Reset`, values)
+  // An alias's lookup that found nobody, and what was stopped or let go on.
+  if (key === 'mailAliasTrace' && e.payload.found !== true) return t('admin.activity.actions.mailAliasTraceNobody', values)
+  if (key === 'mailAliasStop') {
+    return t(`admin.activity.actions.mailAlias${e.payload.stopped ? 'Stop' : 'Allow'}${e.payload.all ? 'All' : ''}`, values)
+  }
   return key ? t(`admin.activity.actions.${key}`, values) : t('admin.activity.actions.unknown', values)
 }

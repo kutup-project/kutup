@@ -952,7 +952,13 @@
         "accountSetRateLimit": "{{admin}} set {{limit}} to {{value}} for {{target}}",
         "accountSetRateLimitReset": "{{admin}} gave {{target}} the server's {{limit}} again",
         "accountSetEntitlement": "{{admin}} set {{limit}} to {{value}} for {{target}}",
-        "accountSetEntitlementReset": "{{admin}} gave {{target}} the server's {{limit}} again"
+        "accountSetEntitlementReset": "{{admin}} gave {{target}} the server's {{limit}} again",
+        "mailAliasTrace": "{{admin}} looked up a mail alias of {{target}}",
+        "mailAliasTraceNobody": "{{admin}} looked up a mail alias that belongs to nobody",
+        "mailAliasStop": "{{admin}} stopped a mail alias of {{target}}",
+        "mailAliasAllow": "{{admin}} let a mail alias of {{target}} go on",
+        "mailAliasStopAll": "{{admin}} stopped all mail aliases of {{target}}",
+        "mailAliasAllowAll": "{{admin}} let the mail aliases of {{target}} go on"
       }
     },
     "settings": {
@@ -1254,6 +1260,10 @@
         "accountRecordsContactGroupsHint": "How many contact groups one account keeps.",
         "accountRecordsCalendarSettings": "Calendar settings per account",
         "accountRecordsCalendarSettingsHint": "How many calendars' own colour and display settings one account keeps; one per calendar it belongs to.",
+        "accountRecordsCalendarEventColours": "Calendars with event colours of one's own",
+        "accountRecordsCalendarEventColoursHint": "How many calendars an account may keep its own event colours for.",
+        "accountRecordsMailAliases": "Mail alias details",
+        "accountRecordsMailAliasesHint": "How many aliases' names, sites and notes an account keeps, deleted aliases' included. They are encrypted: only the owner reads them.",
         "accountRecordsJoinedMeetings": "Joined meetings per account",
         "accountRecordsJoinedMeetingsHint": "How many joined meetings one account's list keeps; adding one past this removes the oldest.",
         "accountRecordsBatchItems": "Changes per save",
@@ -1265,7 +1275,11 @@
       },
       "mailLimits": {
         "mailKeysPerAddress": "Keys per address",
-        "mailKeysPerAddressHint": "Each address keeps its current key and older ones to read old mail. Lists that already hold more keep them."
+        "mailKeysPerAddressHint": "Each address keeps its current key and older ones to read old mail. Lists that already hold more keep them.",
+        "mailAliasesPerAccount": "Aliases per account",
+        "mailAliasesPerAccountHint": "How many Mail aliases one account has at a time, those in its trash included.",
+        "mailAliasContacts": "Contacts kept per alias",
+        "mailAliasContactsHint": "How many of an alias's correspondents are listed. Past it the one longest unheard of goes, never a blocked one."
       },
       "passLimits": {
         "passArgon2MinMemoryMib": "Least Argon2 memory (MiB)",
@@ -1801,6 +1815,7 @@
         "mail": {
           "rate": {
             "domain_checks": "Custom domain checks",
+            "aliases": "Aliases made",
             "images": "Remote images through the proxy",
             "image_bytes": "Remote image bytes",
             "images_at_once": "Remote images at once",
@@ -1926,6 +1941,7 @@
         "mail": {
           "rate": {
             "domain_checks": "A custom domain's \"Refresh status\" (uncached lookups).",
+            "aliases": "Mail aliases made by one account.",
             "images": "Remote images fetched through the image proxy.",
             "image_bytes": "Remote image bytes fetched through the proxy.",
             "images_at_once": "Remote images one account fetches at once.",
@@ -2117,6 +2133,30 @@
       "remove": "Remove",
       "saved": "Holiday calendars saved.",
       "saveFailed": "The holiday calendars couldn't be saved."
+    },
+    "mailAliases": {
+      "title": "Mail aliases",
+      "cardHint": "Addresses that hide this one. Counts only: what each is for is encrypted.",
+      "traceTitle": "Whose alias is this?",
+      "traceHint": "For an alias that was reported for abuse. Every lookup is written to the activity log, and the account sees in its security log that an administrator opened its details.",
+      "address": "Alias address",
+      "trace": "Look up",
+      "notFound": "No account here has that alias.",
+      "belongsTo": "belongs to {{name}}",
+      "isStopped": "Stopped",
+      "isDeleted": "Deleted",
+      "counts": "{{received}} received, {{sent}} sent, made {{date}}",
+      "stop": "Stop this alias",
+      "allow": "Let it go on",
+      "stopped": "Alias stopped",
+      "allowed": "The alias can be used again",
+      "count": "Aliases",
+      "received": "Received",
+      "sent": "Sent",
+      "stopAll": "Stop all aliases",
+      "allowAll": "Let them go on",
+      "allStopped": "All of its aliases are stopped, and it can't make new ones",
+      "allAllowed": "Its aliases can be used again"
     }
   },
   "groupMembership": {

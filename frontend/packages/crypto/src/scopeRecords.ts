@@ -10,7 +10,7 @@ import { getCryptoWasm } from './rustWasm'
 // hashes plain ids into record ids under the account's object-id key.
 
 /** The scopes whose records are JSON plaintexts. */
-export type JsonRecordScope = 'contactGroups' | 'calendarSettings' | 'calendarEventColours'
+export type JsonRecordScope = 'contactGroups' | 'calendarSettings' | 'calendarEventColours' | 'mailAliases'
 
 /** A contact group (`ContactGroupV1`). Spread an opened one to keep a newer client's fields. */
 export interface ContactGroupRecord {
@@ -37,6 +37,19 @@ export interface CalendarEventColoursRecord {
   v?: number
   /** An event's UID to `#rrggbb` (lowercase). */
   colours: Record<string, string>
+  [field: string]: unknown
+}
+
+/** What a Mail alias is for, and its key-list signing seed (`MailAliasV1`; docs/plans/mail-aliases.md). */
+export interface MailAliasRecord {
+  v?: number
+  address: string
+  /** The sender name on mail from the alias. */
+  name?: string
+  site?: string
+  note?: string
+  /** Base64 of 32 bytes. */
+  signer: string
   [field: string]: unknown
 }
 

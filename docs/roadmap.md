@@ -929,30 +929,11 @@ arrival, and direct sending. Phases, each with its own plan before code:
   settings (as Proton's); leaving a group from there is not built (only
   owners and managers change members today, and a shared mailbox needs its
   key rotated when someone leaves).
-- **Aliases ("hide my email"), next after groups G1**, modelled on Proton's
-  (SimpleLogin, now Proton Pass aliases; `WebClients/packages/pass`, alias
-  types and settings), with Apple's Hide My Email and Firefox Relay as the
-  simpler cases:
-  - an alias is a prefix the person picks plus a suffix the server offers
-    and signs (`netflix.x7f2@<alias domain>`), so nobody can claim another's
-    suffix; random aliases too; on a separate alias domain, decided
-    2026-10-20: `relay.<domain>` (`relay.kutup.dev` on kutup.dev), with its
-    own MX, SPF and DKIM, so aliases cannot be guessed from usernames and
-    their sending reputation stays apart; later the person's custom domains;
-  - each alias has a display name, a note, the site it was made for, an
-    on/off switch (off refuses at RCPT) and counts of forwarded, replied and
-    blocked mail;
-  - it delivers to the owner's mailbox (Proton: one or more verified
-    mailboxes, outside ones included; Kutup: the account's own, encrypted on
-    arrival, labelled with the alias; outside mailboxes later);
-  - alias contacts: each address that writes to an alias becomes a contact
-    of it, which can be blocked; replying, or starting a conversation
-    ("reverse alias"), sends From the alias so the other side never learns
-    the real address;
-  - per-account limits; a browser extension or password manager offering an
-    alias inside sign-up forms comes later.
-  Built on the address records groups introduce (an address owned by an
-  account or a group). Its own plan before code.
+- **Aliases ("hide my email")**: built
+  ([`plans/mail-aliases.md`](plans/mail-aliases.md)); live once the server has
+  `MAIL_ALIAS_DOMAIN` and its DNS records. Later: aliases on a person's own
+  domains, delivery to an outside mailbox, and Kutup Pass offering one in
+  sign-up forms.
 - **Custom domains** (moved up, decided 2026-10-20): your own domain for
   Mail addresses, following Proton: add the domain, verify ownership and its
   MX, SPF, DKIM and DMARC records, addresses on it with their own keys,

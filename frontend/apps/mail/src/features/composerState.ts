@@ -16,6 +16,8 @@ export type ComposerTarget = (
   fromGroup?: string
   /** Write from this address of the account's (its id) while it can send. */
   fromAddressId?: string
+  /** The alias the conversation goes through, for a draft saved from another address. */
+  conversationAliasId?: string
 }
 
 let target: ComposerTarget | null = null

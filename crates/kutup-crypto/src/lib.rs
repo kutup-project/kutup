@@ -109,6 +109,7 @@ pub mod live_location;
 pub mod local_chain_pin;
 pub mod local_state;
 pub mod mail_address;
+pub mod mail_alias;
 #[cfg(feature = "mail")]
 pub mod mail_forwarding;
 #[cfg(feature = "mail")]

@@ -1,0 +1,1 @@
+{"@type":"upsert","object":"Domain","matchOn":["name"],"value":{"aliases":{"name":"@MAIL_ALIAS_DOMAIN@","allowRelaying":true,"subAddressing":{"@type":"Disabled"},"reportAddressUri":null}}}

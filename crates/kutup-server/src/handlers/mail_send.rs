@@ -147,6 +147,9 @@ struct Sender {
     address_id: Uuid,
     address: String,
     key_id: [u8; 8],
+    /// A Mail alias: nothing that leaves may name its owner
+    /// (docs/plans/mail-aliases.md §6).
+    alias: bool,
 }
 
 /// Sending as a shared mailbox (docs/plans/mail-groups.md, G1b): the group's
@@ -191,6 +194,7 @@ async fn group_sender(
             address_id,
             address,
             key_id,
+            alias: false,
         },
         group,
     ))
@@ -201,7 +205,7 @@ async fn group_sender(
 async fn from_old_address(state: &AppState, user_id: Uuid, key_id: [u8; 8]) -> AppResult<bool> {
     let keys: Vec<Vec<u8>> = sqlx::query_scalar(
         "SELECT k.public_key FROM mail_address_keys k JOIN mail_addresses a ON a.id = k.address_id
-          WHERE a.account_id = $1 AND a.state <> 'active' AND NOT k.is_forwarding",
+          WHERE a.account_id = $1 AND a.state NOT IN ('active', 'alias') AND NOT k.is_forwarding",
     )
     .bind(user_id)
     .fetch_all(&state.pool)
@@ -249,6 +253,7 @@ async fn sender(state: &AppState, user_id: Uuid) -> AppResult<Sender> {
         address_id,
         address,
         key_id,
+        alias: false,
     })
 }
 
@@ -260,17 +265,26 @@ async fn sender_for(state: &AppState, user_id: Uuid, from: Option<&str>) -> AppR
     };
     let address_id = Uuid::parse_str(from)
         .map_err(|_| AppError::bad_request("fromAddress must be an address id"))?;
-    let row: Option<(String, Vec<u8>, Option<Uuid>, bool)> = sqlx::query_as(
-        "SELECT a.address, k.public_key, a.domain_id, a.disabled_at IS NOT NULL
+    // An alias too (docs/plans/mail-aliases.md §6): off, in the trash or
+    // stopped, it is disabled; deleted, it is no address of theirs.
+    #[allow(clippy::type_complexity)]
+    let row: Option<(String, Vec<u8>, Option<Uuid>, bool, bool)> = sqlx::query_as(
+        "SELECT a.address, k.public_key, a.domain_id,
+                a.disabled_at IS NOT NULL
+                    OR COALESCE(NOT l.enabled OR l.trashed_at IS NOT NULL
+                                OR l.stopped_at IS NOT NULL, false),
+                a.state = 'alias'
            FROM mail_addresses a
            JOIN mail_address_keys k ON k.address_id = a.id AND k.is_primary
-          WHERE a.id = $1 AND a.account_id = $2 AND a.state = 'active'",
+           LEFT JOIN mail_aliases l ON l.address_id = a.id
+          WHERE a.id = $1 AND a.account_id = $2 AND a.state IN ('active', 'alias')
+            AND l.deleted_at IS NULL",
     )
     .bind(address_id)
     .bind(user_id)
     .fetch_optional(&state.pool)
     .await?;
-    let Some((address, public_key, domain_id, disabled)) = row else {
+    let Some((address, public_key, domain_id, disabled, alias)) = row else {
         return Err(AppError::not_found("no such address of yours")
             .with_details(json!({ "code": "notYourAddress" })));
     };
@@ -299,6 +313,7 @@ async fn sender_for(state: &AppState, user_id: Uuid, from: Option<&str>) -> AppR
         address_id,
         address,
         key_id,
+        alias,
     })
 }
 
@@ -306,7 +321,7 @@ async fn sender_for(state: &AppState, user_id: Uuid, from: Option<&str>) -> AppR
 async fn own_key_ids(state: &AppState, user_id: Uuid) -> AppResult<Vec<[u8; 8]>> {
     let keys: Vec<Vec<u8>> = sqlx::query_scalar(
         "SELECT k.public_key FROM mail_address_keys k JOIN mail_addresses a ON a.id = k.address_id
-          WHERE a.account_id = $1 AND a.state = 'active' AND a.disabled_at IS NULL
+          WHERE a.account_id = $1 AND a.state IN ('active', 'alias') AND a.disabled_at IS NULL
             AND k.is_primary",
     )
     .bind(user_id)
@@ -362,7 +377,7 @@ fn check_meta(meta: &MailMeta, sender: &Sender, server_name: &str) -> AppResult<
     let message_id = headers::message_id(&meta.message_id)
         .filter(|id| {
             id.rsplit_once('@').is_some_and(|(_, domain)| {
-                domain.eq_ignore_ascii_case(server_name)
+                (domain.eq_ignore_ascii_case(server_name) && !sender.alias)
                     || sender_domain.is_some_and(|own| domain.eq_ignore_ascii_case(own))
             })
         })
@@ -1172,7 +1187,11 @@ pub(crate) async fn deliver(
         let own_domain = domain.eq_ignore_ascii_case(server_name);
         // An address on a custom domain held here is a Kutup address too:
         // its mail stays end-to-end (docs/plans/mail-custom-domains.md §5).
-        if !own_domain && !crate::mail::domains::held_here(&state, domain).await? {
+        // So is an alias (docs/plans/mail-aliases.md §4).
+        if !own_domain
+            && !crate::mail_aliases::on_domain(&state, &mailbox.address)
+            && !crate::mail::domains::held_here(&state, domain).await?
+        {
             external.push(mailbox.address.clone());
             continue;
         }
@@ -1341,6 +1360,24 @@ pub(crate) async fn deliver(
             Some(mime)
         }
     };
+    // The browser builds an alias's mail without its owner in it; what the
+    // server can read of it is checked too.
+    if sender.alias {
+        let owners = crate::mail_aliases::owners_addresses(&state.pool, sender.address_id).await?;
+        let readable_copies = mime
+            .into_iter()
+            .chain(packages.iter().map(|(_, mime)| *mime));
+        if readable_copies
+            .into_iter()
+            .any(|copy| crate::mail_aliases::names_owner(copy, &owners))
+        {
+            return Err(AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "mail from an alias names its owner's address in its headers",
+            )
+            .with_details(json!({ "code": "aliasNamesOwner" })));
+        }
+    }
     // Copies outside Kutup cannot be deleted later (Proton asks for a
     // password-protected message there).
     if meta.expires_at.is_some() && !external.is_empty() {
@@ -1483,6 +1520,10 @@ pub(crate) async fn deliver(
         let mut results = Vec::new();
         // Copies a recipient's block list dropped: their objects go after the commit.
         let mut blocked: Vec<String> = Vec::new();
+        if sender.alias {
+            let to: Vec<&str> = all.iter().map(|m| m.address.as_str()).collect();
+            crate::mail_aliases::sent(&mut tx, sender.address_id, &to).await?;
+        }
         // Copies delivered: answered after the commit when their auto-reply is on.
         let mut delivered = Vec::new();
         // Copies delivered: forwarded after the commit (docs/plans/mail-forwarding.md),
@@ -1917,6 +1958,7 @@ mod tests {
             address_id: Uuid::nil(),
             address: "alice@kutup.test".into(),
             key_id: [0; 8],
+            alias: false,
         }
     }
 
@@ -2072,6 +2114,15 @@ mod tests {
         own.message_id = "abc@customer.test".into();
         assert!(check_meta(&own, &custom, "kutup.test").is_ok());
         assert!(check_meta(&own, &sender(), "kutup.test").is_err());
+        // An alias only its own: the server's would say where it lives.
+        let alias = Sender {
+            address: "shop.k7f2q@relay.test".into(),
+            alias: true,
+            ..sender()
+        };
+        assert!(check_meta(&meta(), &alias, "kutup.test").is_err());
+        own.message_id = "abc@relay.test".into();
+        assert!(check_meta(&own, &alias, "kutup.test").is_ok());
         let mut bad = meta();
         bad.to[0].address = "Bob <bob@kutup.test>".into();
         assert!(check_meta(&bad, &sender(), "kutup.test").is_err());

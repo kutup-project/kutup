@@ -142,7 +142,8 @@
     "from": "Kimden",
     "date": "Tarih",
     "embeddedBlocked": "Bu iletide gömülü görseller var.",
-    "loadEmbedded": "Gömülü görselleri yükle"
+    "loadEmbedded": "Gömülü görselleri yükle",
+    "viaAlias": "{{address}} takma adresiniz üzerinden"
   },
   "actions": {
     "archive": "Arşivle",
@@ -545,7 +546,8 @@
     "autoReply": "Otomatik yanıt",
     "appearance": "Görünüm",
     "forwarding": "Yönlendirme",
-    "domains": "Alan adları"
+    "domains": "Alan adları",
+    "aliases": "Takma adresler"
   },
   "emptyFolder": {
     "action": "Tümünü sil",
@@ -1359,6 +1361,14 @@
     "noAttachment": {
       "title": "Ek bulunamadı",
       "body": "“{{detail}}” yazdınız, ancak hiç ek eklenmedi. İletinizi yine de göndermek istiyor musunuz?"
+    },
+    "namesYou": {
+      "title": "Bu ileti sizi ele veriyor",
+      "body": "İletide başka bir adresiniz olan {{detail}} geçiyor. İletiyi alan, takma adresin kime ait olduğunu anlayabilir. Yine de gönderilsin mi?"
+    },
+    "notAlias": {
+      "title": "Takma adresten gönderilmiyor",
+      "body": "Bu yazışma bir takma adresiniz üzerinden yürüyor. {{detail}} adresinden gönderirseniz bu adresi görürler. Yine de gönderilsin mi?"
     }
   },
   "sieve": {
@@ -1417,5 +1427,64 @@
     "progress": "{{total}} iletiden {{done}}",
     "done": "Postalarınız indirildi.",
     "failed": "Dışa aktarma durdu. Yeniden deneyin."
+  },
+  "aliases": {
+    "title": "Takma adresler",
+    "description": "Kendi adresiniz yerine verebileceğiniz adresler. Takma adrese gelen postalar bu posta kutusuna ulaşır ve kimse adresten kime ait olduğunu anlayamaz. Adlar, siteler ve notlar şifrelidir: yalnızca siz okuyabilirsiniz. Kötüye kullanım durdurulabilsin diye sunucu, takma adresin hangi hesaba ait olduğunu bilir.",
+    "make": "Takma adres oluştur",
+    "used": "{{limit}} takma adresin {{used}} tanesi kullanılıyor",
+    "active": "Takma adresler",
+    "trash": "Çöp kutusu",
+    "empty": "Henüz takma adres yok",
+    "emptyHint": "Üye olduğunuz her mağaza veya site için bir tane oluşturun, istenmeyen posta getirirse kapatın.",
+    "emptyTrash": "Çöp kutusunda takma adres yok",
+    "copy": "Adresi kopyala",
+    "copied": "Adres kopyalandı",
+    "off": "Kapalı",
+    "stopped": "Bir yönetici durdurdu",
+    "unknown": "Ayrıntıları bu cihazda okunamıyor, bu yüzden yalnızca posta alır",
+    "counts": "{{received}} alındı, {{sent}} gönderildi, {{blocked}} engellendi",
+    "turnOff": "Kapat",
+    "turnOn": "Aç",
+    "turnedOff": "Takma adres kapatıldı. Yeni postalar reddedilir.",
+    "turnedOn": "Takma adres açıldı",
+    "edit": "Ayrıntıları düzenle",
+    "contacts": "Gönderenler",
+    "more": "{{address}} için diğer işlemler",
+    "toTrash": "Çöp kutusuna taşı",
+    "trashed": "Takma adres çöp kutusuna taşındı. Yeni postalar reddedilir.",
+    "restore": "Geri yükle",
+    "restored": "Takma adres geri yüklendi",
+    "deleteForever": "Kalıcı olarak sil",
+    "deleteTitle": "Bu takma adres kalıcı olarak silinsin mi?",
+    "deleteBody": "{{address}} kalıcı olarak kapanır ve bu adresi siz dahil kimse bir daha kullanamaz. Aldığı postalar kalır.",
+    "deleted": "Takma adres silindi",
+    "prefix": "Başlangıç",
+    "prefixHint": "Harf, rakam, - ve _. Kendi adınızı yazmayın.",
+    "random": "Rastgele",
+    "suffix": "Bitiş",
+    "name": "Gönderen adı",
+    "nameHint": "Bu takma adresten yazdığınız kişilere görünür. Boşsa yalnızca adres görünür.",
+    "site": "Site",
+    "note": "Not",
+    "create": "Takma adresi oluştur",
+    "created": "{{address}} hazır",
+    "save": "Kaydet",
+    "saved": "Ayrıntılar kaydedildi",
+    "contactsTitle": "{{address}} adresine yazanlar",
+    "contactsHint": "Engellenen gönderenin postaları silinir ve kendisine haber verilmez.",
+    "noContacts": "Bu takma adrese henüz kimse yazmadı",
+    "block": "Engelle",
+    "unblock": "Engeli kaldır",
+    "blocked": "Engellendi",
+    "errors": {
+      "aliasTaken": "Bu adres daha önce kullanılmış. Başka bir başlangıç veya bitiş deneyin.",
+      "aliasLimit": "Çöp kutusundakiler dahil {{max}} takma adres sınırınıza ulaştınız.",
+      "aliasPrefix": "Başlangıç 1-30 harf, rakam, - veya _ olmalı; harf veya rakamla başlayıp bitmelidir.",
+      "aliasSuffix": "Bu bitişin süresi doldu. Başka birini seçin.",
+      "aliasStopped": "Bunu bir yönetici durdurdu.",
+      "failed": "İşlem yapılamadı. Yeniden deneyin."
+    },
+    "emptyTrashHint": "Sildiğiniz takma adresler, geri yükleyene veya kalıcı olarak silene kadar burada bekler."
   }
 }

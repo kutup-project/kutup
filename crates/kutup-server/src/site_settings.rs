@@ -1748,7 +1748,33 @@ pub const MAIL_KEYS_PER_ADDRESS: NumericSetting = NumericSetting {
     unit: SettingUnit::Count,
     per_account: false,
 };
-pub const MAIL_SETTINGS: [NumericSetting; 1] = [MAIL_KEYS_PER_ADDRESS];
+/// Mail aliases one account has at a time, those in its trash included
+/// (docs/plans/mail-aliases.md §7).
+pub const MAIL_ALIASES_PER_ACCOUNT: NumericSetting = NumericSetting {
+    key: "mail.aliases_per_account",
+    field: "mailAliasesPerAccount",
+    default: 50,
+    min: 0,
+    max: 10_000,
+    unit: SettingUnit::Count,
+    per_account: true,
+};
+/// The contacts one alias keeps: past it the longest unheard-of one that is
+/// not blocked goes.
+pub const MAIL_ALIAS_CONTACTS: NumericSetting = NumericSetting {
+    key: "mail.alias_contacts",
+    field: "mailAliasContacts",
+    default: 1000,
+    min: 10,
+    max: 100_000,
+    unit: SettingUnit::Count,
+    per_account: false,
+};
+pub const MAIL_SETTINGS: [NumericSetting; 3] = [
+    MAIL_KEYS_PER_ADDRESS,
+    MAIL_ALIASES_PER_ACCOUNT,
+    MAIL_ALIAS_CONTACTS,
+];
 
 /// The weakest key derivation Kutup Pass lets a vault be set to
 /// (docs/plans/pass-gaps-2.md, P2). A vault already below them still opens,
@@ -1868,6 +1894,18 @@ pub const ACCOUNT_RECORDS_CALENDAR_EVENT_COLOURS: NumericSetting = NumericSettin
     unit: SettingUnit::Count,
     per_account: true,
 };
+/// One record per Mail alias (its name, site, note and signing key;
+/// docs/plans/mail-aliases.md): above the aliases an account may have, as
+/// deleted ones keep theirs.
+pub const ACCOUNT_RECORDS_MAIL_ALIASES: NumericSetting = NumericSetting {
+    key: "mail.records.aliases",
+    field: "accountRecordsMailAliases",
+    default: 1000,
+    min: 1,
+    max: 10_000,
+    unit: SettingUnit::Count,
+    per_account: true,
+};
 /// The meetings an account's list keeps; a device adding one past it
 /// removes the oldest in the same batch.
 pub const ACCOUNT_RECORDS_JOINED_MEETINGS: NumericSetting = NumericSetting {
@@ -1910,7 +1948,7 @@ pub const ACCOUNT_RECORDS_TOMBSTONE_DAYS: NumericSetting = NumericSetting {
     unit: SettingUnit::Days,
     per_account: false,
 };
-pub const ACCOUNT_RECORDS_SETTINGS: [NumericSetting; 12] = [
+pub const ACCOUNT_RECORDS_SETTINGS: [NumericSetting; 13] = [
     ACCOUNT_RECORDS_PASS_SECRETS,
     ACCOUNT_RECORDS_CHAT_GROUPS,
     ACCOUNT_RECORDS_CHAT_CONTACTS,
@@ -1919,6 +1957,7 @@ pub const ACCOUNT_RECORDS_SETTINGS: [NumericSetting; 12] = [
     ACCOUNT_RECORDS_CONTACT_GROUPS,
     ACCOUNT_RECORDS_CALENDAR_SETTINGS,
     ACCOUNT_RECORDS_CALENDAR_EVENT_COLOURS,
+    ACCOUNT_RECORDS_MAIL_ALIASES,
     ACCOUNT_RECORDS_JOINED_MEETINGS,
     ACCOUNT_RECORDS_BATCH_ITEMS,
     ACCOUNT_RECORDS_PAGE,

@@ -952,7 +952,13 @@
         "accountSetRateLimit": "{{admin}}, {{target}} için {{limit}} sınırını {{value}} yaptı",
         "accountSetRateLimitReset": "{{admin}}, {{target}} için {{limit}} sınırını yeniden sunucunun değerine döndürdü",
         "accountSetEntitlement": "{{admin}}, {{target}} için {{limit}} ayarını {{value}} yaptı",
-        "accountSetEntitlementReset": "{{admin}}, {{target}} için {{limit}} ayarını yeniden sunucunun değerine döndürdü"
+        "accountSetEntitlementReset": "{{admin}}, {{target}} için {{limit}} ayarını yeniden sunucunun değerine döndürdü",
+        "mailAliasTrace": "{{admin}}, {{target}} hesabının bir takma adresini sorguladı",
+        "mailAliasTraceNobody": "{{admin}}, kimseye ait olmayan bir takma adresi sorguladı",
+        "mailAliasStop": "{{admin}}, {{target}} hesabının bir takma adresini durdurdu",
+        "mailAliasAllow": "{{admin}}, {{target}} hesabının bir takma adresine yeniden izin verdi",
+        "mailAliasStopAll": "{{admin}}, {{target}} hesabının tüm takma adreslerini durdurdu",
+        "mailAliasAllowAll": "{{admin}}, {{target}} hesabının takma adreslerine yeniden izin verdi"
       }
     },
     "settings": {
@@ -1254,6 +1260,10 @@
         "accountRecordsContactGroupsHint": "Bir hesabın tutabileceği en fazla kişi grubu sayısı.",
         "accountRecordsCalendarSettings": "Hesap başına takvim ayarı",
         "accountRecordsCalendarSettingsHint": "Bir hesabın, üyesi olduğu her takvim için tuttuğu renk ve görünürlük ayarlarının en fazla sayısı.",
+        "accountRecordsCalendarEventColours": "Kendi etkinlik renkleri olan takvimler",
+        "accountRecordsCalendarEventColoursHint": "Bir hesabın kaç takvim için kendi etkinlik renklerini tutabileceği.",
+        "accountRecordsMailAliases": "Posta takma adı ayrıntıları",
+        "accountRecordsMailAliasesHint": "Bir hesabın, silinenler dahil kaç takma ad için ad, site ve not tuttuğu. Şifrelidir: yalnızca sahibi okuyabilir.",
         "accountRecordsJoinedMeetings": "Hesap başına katılınan toplantı",
         "accountRecordsJoinedMeetingsHint": "Bir hesabın katıldığı toplantılar listesinde tutulan en fazla toplantı sayısı; fazlası eklenince en eskisi silinir.",
         "accountRecordsBatchItems": "Kayıt başına değişiklik",
@@ -1265,7 +1275,11 @@
       },
       "mailLimits": {
         "mailKeysPerAddress": "Adres başına anahtar",
-        "mailKeysPerAddressHint": "Her adres güncel anahtarını ve eski postaları okumak için eskilerini tutar. Zaten daha çok anahtar tutan listeler onları korur."
+        "mailKeysPerAddressHint": "Her adres güncel anahtarını ve eski postaları okumak için eskilerini tutar. Zaten daha çok anahtar tutan listeler onları korur.",
+        "mailAliasesPerAccount": "Hesap başına takma ad",
+        "mailAliasesPerAccountHint": "Bir hesabın aynı anda kaç posta takma adı olabileceği; çöptekiler dahil.",
+        "mailAliasContacts": "Takma ad başına tutulan kişi",
+        "mailAliasContactsHint": "Bir takma adla yazışan kaç kişinin listeleneceği. Sınır aşılınca en uzun süredir ses çıkmayan silinir; engellenenler silinmez."
       },
       "passLimits": {
         "passArgon2MinMemoryMib": "En az Argon2 belleği (MiB)",
@@ -1801,6 +1815,7 @@
         "mail": {
           "rate": {
             "domain_checks": "Özel alan adı denetimleri",
+            "aliases": "Oluşturulan takma adlar",
             "images": "Vekil üzerinden uzak görseller",
             "image_bytes": "Uzak görsel baytları",
             "images_at_once": "Aynı anda uzak görseller",
@@ -1926,6 +1941,7 @@
         "mail": {
           "rate": {
             "domain_checks": "Bir özel alan adının \"Durumu yenile\" işlemi (önbelleksiz sorgular).",
+            "aliases": "Bir hesabın oluşturduğu posta takma adları.",
             "images": "Görsel vekili üzerinden alınan uzak görseller.",
             "image_bytes": "Vekil üzerinden alınan uzak görsel baytları.",
             "images_at_once": "Bir hesabın aynı anda aldığı uzak görseller.",
@@ -2117,6 +2133,30 @@
       "remove": "Kaldır",
       "saved": "Tatil takvimleri kaydedildi.",
       "saveFailed": "Tatil takvimleri kaydedilemedi."
+    },
+    "mailAliases": {
+      "title": "Takma adresler",
+      "cardHint": "Bu adresi gizleyen adresler. Yalnızca sayılar: her birinin ne için olduğu şifrelidir.",
+      "traceTitle": "Bu takma adres kimin?",
+      "traceHint": "Kötüye kullanım nedeniyle bildirilen takma adresler için. Her sorgu etkinlik günlüğüne yazılır ve hesap, güvenlik günlüğünde bir yöneticinin ayrıntılarını açtığını görür.",
+      "address": "Takma adres",
+      "trace": "Sorgula",
+      "notFound": "Buradaki hiçbir hesabın böyle bir takma adresi yok.",
+      "belongsTo": "{{name}} hesabına ait",
+      "isStopped": "Durduruldu",
+      "isDeleted": "Silindi",
+      "counts": "{{received}} alındı, {{sent}} gönderildi, {{date}} tarihinde oluşturuldu",
+      "stop": "Bu takma adresi durdur",
+      "allow": "Yeniden izin ver",
+      "stopped": "Takma adres durduruldu",
+      "allowed": "Takma adres yeniden kullanılabilir",
+      "count": "Takma adres",
+      "received": "Alınan",
+      "sent": "Gönderilen",
+      "stopAll": "Tüm takma adresleri durdur",
+      "allowAll": "Yeniden izin ver",
+      "allStopped": "Hesabın tüm takma adresleri durduruldu; yenisini de oluşturamaz",
+      "allAllowed": "Takma adresleri yeniden kullanılabilir"
     }
   },
   "groupMembership": {

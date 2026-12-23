@@ -3226,6 +3226,13 @@ async fn clear_account_values(
               WHERE account_id = $1 AND domain_id IS NOT NULL AND state = 'active')",
         "UPDATE mail_addresses SET state = 'closed'
           WHERE account_id = $1 AND domain_id IS NOT NULL AND state = 'active'",
+        // Aliases end for good (docs/plans/mail-aliases.md §7): their keys and
+        // what they were for were sealed under the old master key. The rows
+        // stay, so no one else is ever given their addresses.
+        "UPDATE mail_aliases SET enabled = false, trashed_at = COALESCE(trashed_at, now()),
+                deleted_at = COALESCE(deleted_at, now()) WHERE account_id = $1",
+        "UPDATE mail_address_keys SET is_primary = false, flags = flags & ~2 WHERE address_id IN
+            (SELECT address_id FROM mail_aliases WHERE account_id = $1)",
         "UPDATE account_names SET incarnation_id = NULL WHERE account_id = $1 AND state = 'current'",
     ] {
         sqlx::query(statement)

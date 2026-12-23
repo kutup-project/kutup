@@ -12,6 +12,7 @@ import { FiltersSettingsPage } from './features/FiltersSettingsPage'
 import { ForwardingSettingsPage } from './features/ForwardingSettingsPage'
 import { DomainsSettingsPage } from './features/domains/DomainsSettingsPage'
 import { GeneralSettingsPage } from './features/GeneralSettingsPage'
+import { AliasesSettingsPage } from './features/AliasesSettingsPage'
 import { AppearanceSettingsPage } from './features/AppearanceSettingsPage'
 import { AutoReplySettingsPage } from './features/AutoReplySettingsPage'
 import { IdentitySettingsPage } from './features/IdentitySettingsPage'
@@ -53,6 +54,7 @@ export function App() {
                 <Route path="filters" element={<FiltersSettingsPage />} />
                 <Route path="forwarding" element={<ForwardingSettingsPage />} />
                 <Route path="domains" element={<DomainsSettingsPage />} />
+                <Route path="aliases" element={<AliasesSettingsPage />} />
                 <Route path="senders" element={<SendersSettingsPage />} />
               </Route>
               {/* A shared mailbox (docs/plans/mail-groups.md). */}

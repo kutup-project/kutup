@@ -26,8 +26,15 @@ if [ -n "$MAIL_STALWART_DOMAINS_TOKEN" ] \
   exit 1
 fi
 export STALWART_URL STALWART_USER STALWART_PASSWORD
+# Mail aliases (docs/plans/mail-aliases.md §7): a second domain of the
+# server's own, which Stalwart makes DKIM keys for as for the first.
+MAIL_ALIAS_DOMAIN="${MAIL_ALIAS_DOMAIN:-}"
+if [ -n "$MAIL_ALIAS_DOMAIN" ] && [ "$MAIL_ALIAS_DOMAIN" = "$MAIL_DOMAIN" ]; then
+  echo "MAIL_ALIAS_DOMAIN must not be the server's own domain" >&2
+  exit 1
+fi
 
-for name in "$MAIL_DOMAIN" "$MAIL_HOSTNAME"; do
+for name in "$MAIL_DOMAIN" "$MAIL_HOSTNAME" ${MAIL_ALIAS_DOMAIN:+"$MAIL_ALIAS_DOMAIN"}; do
   if ! printf '%s' "$name" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'; then
     echo "not a lowercase DNS name: $name" >&2
     exit 1
@@ -49,7 +56,8 @@ done
 {
   cat "$dir/plan.ndjson"
   if [ -n "$MAIL_STALWART_DOMAINS_TOKEN" ]; then cat "$dir/plan-domains.ndjson"; fi
-} | sed -e "s/@MAIL_DOMAIN@/$MAIL_DOMAIN/g" -e "s/@MAIL_HOSTNAME@/$MAIL_HOSTNAME/g" \
+  if [ -n "$MAIL_ALIAS_DOMAIN" ]; then cat "$dir/plan-aliases.ndjson"; fi
+} | sed -e "s/@MAIL_DOMAIN@/$MAIL_DOMAIN/g" -e "s/@MAIL_ALIAS_DOMAIN@/$MAIL_ALIAS_DOMAIN/g" -e "s/@MAIL_HOSTNAME@/$MAIL_HOSTNAME/g" \
   -e "s/@MAIL_SUBMISSION_SECRET@/$MAIL_INBOUND_TOKEN/g" \
   -e "s/@MAIL_STALWART_DOMAINS_TOKEN@/$MAIL_STALWART_DOMAINS_TOKEN/g" | apply
 # The TLS certificate for port 25 comes from the ACME files when they are
@@ -135,7 +143,7 @@ if ! listening 25 || ! listening 2587; then
     sleep 1
   done
 fi
-echo "Stalwart is configured for $MAIL_DOMAIN as $MAIL_HOSTNAME"
+echo "Stalwart is configured for $MAIL_DOMAIN${MAIL_ALIAS_DOMAIN:+ and $MAIL_ALIAS_DOMAIN} as $MAIL_HOSTNAME"
 
 if [ "${STALWART_WATCH_CERTIFICATES:-0}" = 1 ]; then
   # Let's Encrypt renews a month before expiry; a daily look picks the new

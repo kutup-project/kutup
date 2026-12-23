@@ -319,7 +319,9 @@ async fn answer(state: &AppState, delivered: Delivered) -> anyhow::Result<()> {
            JOIN accounts u ON u.id = a.account_id
            JOIN mail_addresses cur ON cur.account_id = u.id AND cur.state = 'active'
            LEFT JOIN mail_identities i ON i.address_id = cur.id
-          WHERE m.id = $1 AND m.account_id = $2 AND m.direction = 'inbound'",
+          WHERE m.id = $1 AND m.account_id = $2 AND m.direction = 'inbound'
+            -- An answer would come from the real address (docs/plans/mail-aliases.md §6).
+            AND a.state <> 'alias'",
     )
     .bind(delivered.message)
     .bind(delivered.account_id)

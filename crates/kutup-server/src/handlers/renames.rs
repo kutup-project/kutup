@@ -507,7 +507,7 @@ pub async fn rename(
     .await?;
     sqlx::query(
         "DELETE FROM mail_identities
-          WHERE address_id IN (SELECT id FROM mail_addresses WHERE account_id = $1 AND state <> 'active')",
+          WHERE address_id IN (SELECT id FROM mail_addresses WHERE account_id = $1 AND state NOT IN ('active', 'alias'))",
     )
     .bind(user_id)
     .execute(&mut *tx)

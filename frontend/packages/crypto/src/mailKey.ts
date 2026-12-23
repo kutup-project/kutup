@@ -56,6 +56,29 @@ export async function generateMailAddressKey(
   return (await getMailCryptoWasm()).generateMailAddressKey(masterKeys, binding, address, seconds)
 }
 
+/** A new Mail alias's keys (docs/plans/mail-aliases.md §4). */
+export interface MailAliasKeys {
+  publicKey: string
+  envelope: string
+  fingerprint: string
+  /** The seed of its own key-list signer: for its encrypted record only. */
+  signer: string
+  signerPublicKey: string
+  data: string
+  signature: string
+}
+
+/** Keys for the alias `address`: its key sealed under the master key, and a signer of its own that names no account. */
+export async function makeMailAliasKeys(masterKeys: MasterKeys, binding: string, address: string, now: Date = new Date()): Promise<MailAliasKeys> {
+  const issuedAt = `${now.toISOString().slice(0, 19)}Z`
+  return (await getMailCryptoWasm()).makeMailAliasKeys(masterKeys, binding, address, Math.floor(now.getTime() / 1000), issuedAt)
+}
+
+/** What an alias's key lists must be signed by, from the seed its record keeps. */
+export async function mailAliasSignerPublicKey(signer: string): Promise<string> {
+  return (await getMailCryptoWasm()).mailAliasSignerPublicKey(signer)
+}
+
 /** Shortest passphrase an exported key may be locked with (kutup-crypto `MIN_EXPORT_PASSPHRASE_CHARS`). */
 export const MIN_MAIL_KEY_PASSPHRASE = 8
 

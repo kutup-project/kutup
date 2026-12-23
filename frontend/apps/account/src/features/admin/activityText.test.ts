@@ -50,3 +50,12 @@ describe('Accounts in the activity log', () => {
     expect(activitySentence(entry('mailDomain.approve', { domain: 'example.org' }), t)).toBe('admin: mailDomain.approve')
   })
 })
+
+describe('Mail aliases in the activity log', () => {
+  it('says what was looked up, stopped or let go on', () => {
+    expect(activitySentence(entry('mailAlias.trace', { aliasId: 'x', found: true }), t)).toBe('admin looked up a mail alias of bob')
+    expect(activitySentence(entry('mailAlias.trace', { aliasId: null, found: false }, null), t)).toBe('admin looked up a mail alias that belongs to nobody')
+    expect(activitySentence(entry('mailAlias.stop', { aliasId: 'x', all: false, stopped: true }), t)).toBe('admin stopped a mail alias of bob')
+    expect(activitySentence(entry('mailAlias.stop', { aliasId: null, all: true, stopped: false }), t)).toBe('admin let the mail aliases of bob go on')
+  })
+})

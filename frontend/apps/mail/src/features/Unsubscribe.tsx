@@ -2,7 +2,7 @@ import { MailMinus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { emptyDraft, sendDraft, useMailRefresh, usePinnedKeys, useUnsubscribe, type MailAccount, type MailMessage } from '@kutup/mail-core/api'
+import { answeringFor, emptyDraft, sendDraft, useMailRefresh, usePinnedKeys, useUnsubscribe, type MailAccount, type MailMessage } from '@kutup/mail-core/api'
 import { unsubscribeMethods } from '@kutup/mail-core/unsubscribe'
 import { Button } from '@kutup/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@kutup/ui/components/dialog'
@@ -24,6 +24,9 @@ export function UnsubscribeBanner({ account, message, raw, group }: { account: M
   const [sending, setSending] = useState(false)
   if (!methods || message.direction !== 'inbound') return null
   const done = message.unsubscribed === true
+  // By mail: from the alias it came through, never the account's own address.
+  const writer = answeringFor(account, message)
+  if (!done && !methods.oneClick && !methods.http && !writer) return null
 
   async function confirm() {
     if (!methods) return
@@ -36,9 +39,9 @@ export function UnsubscribeBanner({ account, message, raw, group }: { account: M
         window.open(methods.http, '_blank', 'noopener,noreferrer')
         await unsubscribe.mutateAsync({ id: message.id })
         toast.success(t('unsubscribe.done'))
-      } else if (methods.mailto) {
-        const draft = emptyDraft(account, { to: [{ address: methods.mailto.to, name: '' }], subject: methods.mailto.subject, text: methods.mailto.body, html: `<p>${methods.mailto.body.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)}</p>` })
-        await sendDraft(account, draft, [], pinned ?? (() => undefined))
+      } else if (methods.mailto && writer) {
+        const draft = emptyDraft(writer, { to: [{ address: methods.mailto.to, name: '' }], subject: methods.mailto.subject, text: methods.mailto.body, html: `<p>${methods.mailto.body.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)}</p>` })
+        await sendDraft(writer, draft, [], pinned ?? (() => undefined))
         await unsubscribe.mutateAsync({ id: message.id })
         refresh()
         toast.success(t('unsubscribe.done'))
@@ -66,7 +69,7 @@ export function UnsubscribeBanner({ account, message, raw, group }: { account: M
             <DialogHeader>
               <DialogTitle>{t('unsubscribe.title')}</DialogTitle>
               <DialogDescription>
-                {methods.oneClick ? t('unsubscribe.oneClick') : methods.http ? t('unsubscribe.http') : t('unsubscribe.mailto', { address: account.address })}
+                {methods.oneClick ? t('unsubscribe.oneClick') : methods.http ? t('unsubscribe.http') : t('unsubscribe.mailto', { address: (writer ?? account).address })}
               </DialogDescription>
             </DialogHeader>
             {!methods.oneClick && methods.http ? <code className="block break-all rounded-md border border-border bg-muted/40 p-3 text-sm">{methods.http}</code> : null}

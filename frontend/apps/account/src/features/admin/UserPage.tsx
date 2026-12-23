@@ -36,6 +36,7 @@ import {
 } from './api'
 import { OneUseSecret } from '@kutup/session/reauth'
 import { bytesToGib, generateTempPassword, gibToBytes } from './helpers'
+import { MailAliasesCard } from './MailAliases'
 import { MailDomainOverridesCard } from './MailDomainOverrides'
 import { MailSendingCard } from './MailSending'
 import { AccountLimits } from './AccountLimits'
@@ -454,6 +455,10 @@ export function UserPage() {
 
       <Section title={t('admin.mailSending.title')} description={t('admin.mailSending.cardHint')}>
         <MailSendingCard accountId={user.id} />
+      </Section>
+
+      <Section title={t('admin.mailAliases.title')} description={t('admin.mailAliases.cardHint')}>
+        <MailAliasesCard accountId={user.id} />
       </Section>
 
       <Section title={t('admin.mailDomains.overrides.title')}>

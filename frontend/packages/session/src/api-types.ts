@@ -419,6 +419,8 @@ export interface AdminSettings {
   healthProbeTimeoutSeconds: number
   /** The most keys one mail address's signed list may hold. */
   mailKeysPerAddress: number
+  mailAliasesPerAccount: number
+  mailAliasContacts: number
   /** The account-records store (site_settings::ACCOUNT_RECORDS_SETTINGS). */
   accountRecordsPassSecrets: number
   accountRecordsChatGroups: number
@@ -427,6 +429,8 @@ export interface AdminSettings {
   accountRecordsChatAttachments: number
   accountRecordsContactGroups: number
   accountRecordsCalendarSettings: number
+  accountRecordsCalendarEventColours: number
+  accountRecordsMailAliases: number
   accountRecordsJoinedMeetings: number
   accountRecordsBatchItems: number
   accountRecordsPage: number

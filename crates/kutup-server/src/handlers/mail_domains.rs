@@ -266,6 +266,14 @@ pub async fn add(
     let user_id = trusted_uuid(&user.account_id)?;
     let name = name::normalize(&input.name, &state.config.chat_server_name)
         .map_err(|refusal| coded(AppError::bad_request("not a domain to add"), refusal.code()))?;
+    // The server's alias domain is nobody's: whoever held it would read
+    // every alias's mail (docs/plans/mail-aliases.md).
+    if state.config.mail_alias_domain.as_deref() == Some(name.as_str()) {
+        return Err(coded(
+            AppError::bad_request("this domain belongs to this server"),
+            "serverDomain",
+        ));
+    }
     let mut site = Settings::load(&state.pool).await?;
     // Without Stalwart's management key, a domain could never take mail.
     if !crate::mail::domains::sweep::configured(&state) {

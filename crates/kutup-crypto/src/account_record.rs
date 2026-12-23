@@ -247,7 +247,7 @@ pub enum AccountRecordPurpose {
     /// A device's Chat store key (`chat_store`), never sent to a server: the
     /// key its SQLCipher or IndexedDB store's records are sealed under.
     ChatStoreKey = 21,
-    // Mail: 23–26 (26 spare).
+    // Mail: 23–26.
     /// A mail address's OpenPGP secret key (`mail_key`).
     MailAddressPrivateKey = 23,
     /// A mail folder's, label's or filter's name (`mail_names`); its object
@@ -256,6 +256,10 @@ pub enum AccountRecordPurpose {
     /// A device's mail-search store key (`mail_search`), never sent to a
     /// server: one per account.
     MailSearchStoreKey = 25,
+    /// What one Mail alias is for and its key-list signing seed
+    /// (`mail_alias`, the `mailAliases` records scope); its object is
+    /// [`hashed_object`] of the alias's address.
+    MailAlias = 26,
     // Pass: 27–28 (28 spare).
     /// A Kutup Pass vault's password and key file (`pass_vault`).
     PassVaultSecret = 27,
@@ -515,6 +519,13 @@ impl AccountRecordPurpose {
                 max_len: crate::calendar_settings::MAX_PLAIN_LEN + 1,
                 chained: false,
             },
+            Self::MailAlias => PurposePolicy {
+                object: ObjectPolicy::Required(32),
+                length: Length::Bucket(256),
+                mutable: true,
+                max_len: bucketed(crate::mail_alias::MAX_PLAIN_LEN),
+                chained: false,
+            },
             Self::CalendarEventColours => PurposePolicy {
                 object: ObjectPolicy::Required(32),
                 length: Length::Bucket(256),
@@ -534,7 +545,7 @@ impl AccountRecordPurpose {
     }
 
     /// Every purpose, for tests and vectors.
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::PasswordMasterKey,
         Self::RecoveryMasterKey,
         Self::MasterKeyKeyring,
@@ -565,6 +576,7 @@ impl AccountRecordPurpose {
         Self::PhotosLibrary,
         Self::OrganizationPrivateKey,
         Self::CalendarEventColours,
+        Self::MailAlias,
     ];
 }
 
@@ -603,6 +615,7 @@ impl TryFrom<u16> for AccountRecordPurpose {
             34 => Ok(Self::PhotosLibrary),
             36 => Ok(Self::OrganizationPrivateKey),
             38 => Ok(Self::CalendarEventColours),
+            26 => Ok(Self::MailAlias),
             // Code point 0 is reserved (crypto-agility.md): corrupt, not newer.
             0 => Err(CryptoError::InvalidInput("reserved code point 0".into())),
             _ => Err(CryptoError::NewerThanMe(format!(

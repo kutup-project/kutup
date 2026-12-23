@@ -96,6 +96,9 @@ admin_actions! {
     LegalPublish = "legal.publish" ["documentId", "kind", "version", "language", "requiredAtSignup"],
     MailUpdateSending = "mail.updateSending" ["perHour", "perDay", "paused", "clearFlag"],
     MailUpdateOutsideSending = "mail.updateOutsideSending" ["from", "to"],
+    // A reported alias traced to its account, and stopped (docs/plans/mail-aliases.md §7).
+    MailAliasTrace = "mailAlias.trace" ["aliasId", "found"],
+    MailAliasStop = "mailAlias.stop" ["aliasId", "all", "stopped"],
     MailDomainUpdateSettings = "mailDomain.updateSettings" ["settings"],
     MailDomainApprove = "mailDomain.approve" ["domain"],
     MailDomainDeactivate = "mailDomain.deactivate" ["domain"],

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { emptyDraft, openMessage, sendDraft, useMailAccount, useMailRefresh, usePinnedKeys, useUnsubscribe, type MailMessage } from '@kutup/mail-core/api'
+import { answeringFor, emptyDraft, openMessage, sendDraft, useMailAccount, useMailRefresh, usePinnedKeys, useUnsubscribe, type MailMessage } from '@kutup/mail-core/api'
 import { unsubscribeMethods } from '@kutup/mail-core/unsubscribe'
 import api from '@kutup/session/client'
 import { useGroupScope, useMailboxScope } from './mailboxScope'
@@ -102,13 +102,14 @@ export function useQuietUnsubscribe() {
       try {
         const opened = await openMessage(me, message, pinned ?? (() => undefined), scope ?? undefined)
         const methods = unsubscribeMethods(opened.raw)
+        const writer = answeringFor(me, message)
         if (methods?.oneClick) {
           await unsubscribe.mutateAsync({ id: message.id, oneClickUrl: methods.oneClick })
           result.done++
-        } else if (methods?.mailto) {
+        } else if (methods?.mailto && writer) {
           const { to, subject, body } = methods.mailto
           const html = `<p>${body.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)}</p>`
-          await sendDraft(me, emptyDraft(me, { to: [{ address: to, name: '' }], subject, text: body, html }), [], pinned ?? (() => undefined))
+          await sendDraft(writer, emptyDraft(writer, { to: [{ address: to, name: '' }], subject, text: body, html }), [], pinned ?? (() => undefined))
           await unsubscribe.mutateAsync({ id: message.id })
           result.done++
         } else result.manual++

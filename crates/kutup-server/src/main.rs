@@ -62,6 +62,7 @@ mod legal;
 mod link_password;
 mod live_locations;
 mod mail;
+mod mail_aliases;
 mod maps;
 mod middleware;
 mod models;
@@ -1523,6 +1524,19 @@ fn build_router(state: AppState) -> Router {
             put(handlers::contacts::update).delete(handlers::contacts::delete),
         )
         .route(
+            "/api/v1/mail/aliases",
+            get(mail_aliases::list).post(mail_aliases::create),
+        )
+        .route("/api/v1/mail/aliases/options", get(mail_aliases::options))
+        .route(
+            "/api/v1/mail/aliases/:id",
+            patch(mail_aliases::change).delete(mail_aliases::delete),
+        )
+        .route(
+            "/api/v1/mail/aliases/:id/contacts",
+            get(mail_aliases::contacts).put(mail_aliases::block_contact),
+        )
+        .route(
             "/api/v1/mail/addresses/:id/keys",
             post(handlers::mail_keys::add_key),
         )
@@ -2767,6 +2781,18 @@ fn build_router(state: AppState) -> Router {
                     "/api/v1/admin/mail/groups/:id",
                     patch(handlers::mail_groups::admin_update)
                         .delete(handlers::mail_groups::admin_delete),
+                )
+                .route(
+                    "/api/v1/admin/mail/aliases/trace",
+                    post(mail_aliases::trace),
+                )
+                .route(
+                    "/api/v1/admin/mail/aliases/:id",
+                    put(mail_aliases::stop_one),
+                )
+                .route(
+                    "/api/v1/admin/accounts/:id/mail-aliases",
+                    get(mail_aliases::account_aliases).put(mail_aliases::stop_all),
                 )
                 .route(
                     "/api/v1/admin/accounts/:id/mail-sending",

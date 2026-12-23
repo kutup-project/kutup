@@ -828,7 +828,7 @@ const mailVectors = JSON.parse(
 // OpenPGP (docs/plans/crypto-wasm-split.md): only in `crypto-mail` and
 // `crypto-calendar`; the base `crypto` carries none of it.
 if (build === 'crypto') {
-  for (const name of ['generateMailAddressKey', 'exportMailAddressKey', 'importMailAddressKey', 'inspectMailAddressPublicKey', 'openMailMessage', 'encryptMailMessage', 'generateMailGroupKey', 'openMailGroupMessage', 'encryptMailMessageUnsigned', 'encryptMailPgpUnsigned', 'signMailDetached', 'signMailCleartext', 'signMailCleartextAsGroup', 'signMailDetachedAsGroup', 'encryptMailMessageAsGroup', 'encryptMailPgpAsGroup', 'inspectExternalMailKey', 'describeExternalMailKey', 'describeExternalMailKeyDetails', 'encryptMailPgp', 'verifyMailDetachedSignature', 'verifyMailCleartext', 'armorMailPublicKey', 'verifyMailKeyList', 'verifyMailGroupKeyChain', 'reshareMailGroupSigner', 'newMailGroupSigner', 'makeMailForwarding', 'acceptMailForwarding', 'openForwardedMailMessage']) {
+  for (const name of ['generateMailAddressKey', 'makeMailAliasKeys', 'mailAliasSignerPublicKey', 'exportMailAddressKey', 'importMailAddressKey', 'inspectMailAddressPublicKey', 'openMailMessage', 'encryptMailMessage', 'generateMailGroupKey', 'openMailGroupMessage', 'encryptMailMessageUnsigned', 'encryptMailPgpUnsigned', 'signMailDetached', 'signMailCleartext', 'signMailCleartextAsGroup', 'signMailDetachedAsGroup', 'encryptMailMessageAsGroup', 'encryptMailPgpAsGroup', 'inspectExternalMailKey', 'describeExternalMailKey', 'describeExternalMailKeyDetails', 'encryptMailPgp', 'verifyMailDetachedSignature', 'verifyMailCleartext', 'armorMailPublicKey', 'verifyMailKeyList', 'verifyMailGroupKeyChain', 'reshareMailGroupSigner', 'newMailGroupSigner', 'makeMailForwarding', 'acceptMailForwarding', 'openForwardedMailMessage']) {
     assert.equal(crypto[name], undefined, `${name} is in the base crypto build`)
   }
 } else {
@@ -862,6 +862,21 @@ if (build === 'crypto') {
   assert.equal(resigned.data, firstList.data)
   assert.equal(resigned.signature, firstList.signature)
   // A fresh key: sealed in WASM, never returned in clear.
+  // A Mail alias's keys (docs/plans/mail-aliases.md §4): a list that
+  // verifies under the alias's own signer, which its seed gives again.
+  {
+    const address = 'shop.k7f2q@relay.kutup.dev'
+    const make = () => crypto.makeMailAliasKeys(masterKeySet(mailVectors.masterKey), mailVectors.binding, address, 1_790_000_000, '2026-12-22T12:00:00Z')
+    const alias = make()
+    assert.equal(crypto.mailAliasSignerPublicKey(alias.signer), alias.signerPublicKey)
+    const id = '5b0e7f3a-1d2c-4b8e-9f6a-7c3d2e1f0a9b'
+    const chain = crypto.verifyMailGroupKeyChain(id, alias.signerPublicKey, [{ data: alias.data, signature: alias.signature }], [])
+    assert.equal(chain.newest.address, address)
+    assert.equal(chain.newest.keys[0].fingerprint, alias.fingerprint)
+    const other = make()
+    assert.notEqual(other.signerPublicKey, alias.signerPublicKey)
+    assert.throws(() => crypto.verifyMailGroupKeyChain(id, other.signerPublicKey, [{ data: alias.data, signature: alias.signature }], []))
+  }
   const fresh = crypto.generateMailAddressKey(masterKeySet(mailVectors.masterKey), mailVectors.binding, 'carol@kutup.dev', 1_790_000_000)
   assert.deepEqual(Object.keys(fresh).sort(), ['envelope', 'fingerprint', 'publicKey', 'sha256Fingerprint'])
   assert.equal(crypto.inspectMailAddressPublicKey(fresh.publicKey, 'carol@kutup.dev').fingerprint, fresh.fingerprint)

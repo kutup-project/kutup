@@ -174,6 +174,12 @@ KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
 KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
   cargo test -p kutup-server --test calendar_booking_live -- --nocapture --test-threads 1
 
+# Mail aliases (docs/plans/mail-aliases.md): made and looked up without
+# naming their owner, off, trash and deletion, an address never given twice.
+KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \
+  KUTUP_LIVE_ADMIN="$test_admin_username:$test_admin_password" \
+  cargo test -p kutup-server --test mail_aliases_live -- --nocapture
+
 # The collaboration log over HTTP (the CLI's way in): kept like a socket's
 # frame, and every bad frame refused alike on both paths.
 KUTUP_LIVE_SERVER="http://127.0.0.1:$port" \

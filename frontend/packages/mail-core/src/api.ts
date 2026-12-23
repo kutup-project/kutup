@@ -36,6 +36,7 @@ import { checkedAddresses, OwnKeyListRolledBack, type CheckedKey } from './keyLi
 import { sanitizeSignature } from './sanitize'
 import { searchText } from './searchText'
 import { attachmentPart, buildBody, buildInlineMessage, buildMessage, buildPgpMessage, buildSignedMessage, describePart, inlineContentId, newMessageId, parseMessage, partContent, type Mailbox, type ParsedMessage, type Receipt } from './mime'
+import { aliasIsOn, loadAliases, type Alias } from './aliases'
 import { autocryptKey, openPgp } from './pgp'
 import { KeyLookupFailed, PinnedKeyConflict, PinnedKeyUnusable, pgpKey, protectionFor } from './protection'
 import { everyone as allRecipients, kutupTargets, pgpGroups, SendPlanError, splitRecipients, type KutupLookup, type KutupRecipient } from './sendPlan'
@@ -101,6 +102,9 @@ export interface MailMessage {
   expiresAt?: string | null
   /** The distribution list or shared mailbox it came through. */
   groupAddress: string | null
+  /** The alias of yours it came through, or you sent it from (docs/plans/mail-aliases.md). */
+  aliasAddress: string | null
+  aliasId: string | null
   /** A shared mailbox's sent mail: the member who sent it. */
   sentBy: string | null
   /** Listed by conversation: the thread this row stands for, in the place listed (Proton's conversation grouping). */
@@ -170,6 +174,8 @@ export interface MailSender {
   signature: string
   publicKey: string
   key: SealedMailKey
+  /** An alias: mail from it names nothing else of the account's (docs/plans/mail-aliases.md §6). */
+  alias?: boolean
 }
 
 export interface MailAccount {
@@ -206,8 +212,12 @@ export interface MailAccount {
   ownPublicKeys: string[]
   /** Whether `address` is one of the account's, in any spelling (compared folded). */
   isOwnAddress: (address: string | null | undefined) => boolean
-  /** Every address it can send from, the default first (the composer's From). */
+  /** Every address it can send from, the default first, aliases last (the composer's From). */
   senders: MailSender[]
+  /** Writing as an alias now ({@link asSender}). */
+  alias?: boolean
+  /** Whether `address` is an alias of the account's, on or off. */
+  isAlias?: (address: string | null | undefined) => boolean
   /**
    * What opens this account's shares of shared mailboxes' keys: the account
    * (its server and id) and its account-level HPKE private key (base64).
@@ -451,6 +461,54 @@ export function asSender(account: MailAccount, sender: MailSender): MailAccount 
     signature: sender.signature,
     publicKey: sender.publicKey,
     key: sender.key,
+    alias: sender.alias ?? false,
+    // What the address it wrote as before sealed (a draft's files) still opens.
+    olderKeys: sender.addressId === account.addressId ? account.olderKeys : [account.key, ...account.olderKeys],
+  }
+}
+
+/**
+ * Who answers `message` when Kutup writes for the reader (a read receipt, an
+ * unsubscribe by mail): the alias it came through, else the account. Null
+ * when that alias can't send now: the account's own address would tell the
+ * sender whose the alias is.
+ */
+export function answeringFor(account: MailAccount, message: Pick<MailMessage, 'aliasId'>): MailAccount | null {
+  if (!message.aliasId) return account
+  const sender = account.senders.find((s) => s.addressId === message.aliasId)
+  return sender ? asSender(account, sender) : null
+}
+
+/** {@link answeringFor}, by the address that was written to (a calendar answer's attendee). */
+export function answeringAs(account: MailAccount, address: string): MailAccount | null {
+  if (!account.isAlias?.(address)) return account
+  const sender = account.senders.find((s) => s.alias && s.address === address.toLowerCase())
+  return sender ? asSender(account, sender) : null
+}
+
+/**
+ * The account with its aliases: those that are on, and whose own signer
+ * vouches for their key, send; every one's keys open the mail it received.
+ * An alias has no signature of the account's: that often holds a real name.
+ */
+export function withAliases(account: MailAccount, aliases: readonly Alias[], fold: (address: string) => string | null): MailAccount {
+  if (!aliases.length) return account
+  const folded = new Set(aliases.filter((alias) => !alias.deleted).map((alias) => fold(alias.address)))
+  const isAlias = (address: string | null | undefined) => !!address && folded.has(fold(address))
+  return {
+    ...account,
+    senders: [
+      ...account.senders,
+      ...aliases.flatMap((alias): MailSender[] =>
+        alias.key && aliasIsOn(alias)
+          ? [{ addressId: alias.id, address: alias.address, name: alias.name, signature: '', publicKey: alias.key.publicKey, key: alias.key.sealed, alias: true }]
+          : [],
+      ),
+    ],
+    olderKeys: [...account.olderKeys, ...aliases.flatMap((alias) => alias.allKeys)],
+    ownPublicKeys: [...account.ownPublicKeys, ...aliases.flatMap((alias) => (alias.key ? [alias.key.publicKey] : []))],
+    isOwnAddress: (address) => account.isOwnAddress(address) || isAlias(address),
+    isAlias,
   }
 }
 
@@ -499,7 +557,10 @@ export function useMailAccount() {
           ]),
         ),
       ) as Record<string, Pick<MailIdentity, 'displayName' | 'signature'>>
-      return mailAccountOf(checked, identity, session, await addressFolder(), { server: me.server, accountId: me.accountId, domain: me.server }, identities)
+      const fold = await addressFolder()
+      const own = mailAccountOf(checked, identity, session, fold, { server: me.server, accountId: me.accountId, domain: me.server }, identities)
+      // Without them Mail still works: their mail just doesn't open.
+      return withAliases(own, await loadAliases(session).catch(() => []), fold)
     },
   })
 }
