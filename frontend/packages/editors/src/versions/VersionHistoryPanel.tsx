@@ -12,9 +12,11 @@ interface Props {
   onRestore?: (versionId: string) => void
   /** View-only access: no naming, keeping or restoring. */
   readOnly?: boolean
+  /** Changes with each save made here: the list is read again. */
+  saves?: number
 }
 
-export default function VersionHistoryPanel({ doc, onRestore, readOnly = false }: Props) {
+export default function VersionHistoryPanel({ doc, onRestore, readOnly = false, saves = 0 }: Props) {
   const { t } = useTranslation()
   const store = useDocumentStore()
   const [versions, setVersions] = useState<DocumentVersion[]>([])
@@ -23,12 +25,12 @@ export default function VersionHistoryPanel({ doc, onRestore, readOnly = false }
 
   useEffect(() => {
     let alive = true
-    setLoading(true)
-    setFailed(false)
     void (async () => {
       try {
         const v = await store.versions(doc)
-        if (alive) setVersions(v)
+        if (!alive) return
+        setVersions(v)
+        setFailed(false)
       } catch {
         if (alive) setFailed(true)
       } finally {
@@ -36,7 +38,7 @@ export default function VersionHistoryPanel({ doc, onRestore, readOnly = false }
       }
     })()
     return () => { alive = false }
-  }, [store, doc])
+  }, [store, doc, saves])
 
   if (loading) {
     return (

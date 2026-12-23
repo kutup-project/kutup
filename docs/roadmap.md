@@ -1651,11 +1651,10 @@ download re-inlines; Go-CLI parity reached). What remains around the CLI:
   - `trashRetentionDays` in `GET /api/v1/auth/settings` — lets `kutup trash ls`
     show an accurate EXPIRES column on any server config (currently omitted
     rather than hardcoding 30).
-- **Web: seeding after a lost claim.** An editor that loses `claim-seed`
-  waits for the winner's seed; if the winner never sends it, the document
-  opens empty. The seed is the same Yjs item wherever it is made, so the
-  editor could send it whenever the log is empty and no version exists, as
-  the CLI does (docs/plans/cli-yjs-sync.md, *As built*).
+- **`claim-seed` can go.** The web no longer asks for it: every editor sends
+  a never-saved note's first content while its log is empty (identical items,
+  so they merge). Only the CLI still calls it, best effort, and ignores the
+  answer; the routes and `drive_files.seed_committed` can be removed.
 - **Place lists: shared JSON vector.** The CLI writes `.kutupmap` files in the
   web's layout (`encodeListJson`), but no checked-in vector pins the bytes
   between the two. Places added in the same millisecond are ordered by

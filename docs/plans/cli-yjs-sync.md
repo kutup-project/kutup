@@ -137,13 +137,13 @@ upload, which the first editor turns into a deterministic seed
     from different content (say an older and a newer upload, before any
     frame exists) make different ones, so at worst both texts land side by
     side, and no peer ever keeps different content under the same id.
-  - Unlike a tab, the CLI sends it whether or not its `claim-seed` won. A
+  - The CLI sends it whether or not its `claim-seed` won (tabs too, since
+    2026-12-23, without asking for the claim). A
     seed the same as the winner's merges into it and adds nothing; one from
     different content is a separate item, as above. Holding it back instead
     would leave a journaled edit made on top of it that could only be sent
     without it. The seed and the edit are journaled first, so a later run
-    resends the same bytes; the claim is still made, best effort, and stays
-    the normal path for tabs.
+    resends the same bytes; the claim is still made, best effort.
 - **Crash safety.** No run ever makes the same edit twice as new operations:
   - **Before sending,** a local edit is recorded: the base becomes the state
     the file held, and the update bytes are kept as pending. A later run sends

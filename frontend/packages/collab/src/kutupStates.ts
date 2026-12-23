@@ -9,7 +9,7 @@ import { manifestSignerOf, newRevisionId, openDriveObject, sealDriveFile } from 
 import api from '@kutup/session/client'
 import { QuotaExceededError } from '@kutup/session/errors'
 import { getSession } from '@kutup/session/store'
-import { claimSeed, createVersion, listVersions, localBase, newestYjsVersion, patchVersion, type VersionRow } from './api'
+import { createVersion, listVersions, localBase, newestYjsVersion, patchVersion, type VersionRow } from './api'
 import type { CollabStates } from './states'
 
 /** The file's next metadata, sealed, naming a state (drive-core `stateCommitter`). */
@@ -122,10 +122,6 @@ export function kutupStates(options: KutupStatesOptions): CollabStates {
 
     async labelVersion(versionId, patch) {
       await patchVersion(fileId, versionId, patch, base)
-    },
-
-    async claimSeed() {
-      return (await claimSeed(fileId, base)).committed
     },
 
     isQuotaExceeded: (error) => error instanceof QuotaExceededError,

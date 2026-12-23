@@ -169,6 +169,8 @@ export default function TextCollabEditor({
   const [savingPlain, setSavingPlain] = useState(false)
   const [justSaved, setJustSaved] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  // Versions saved here, so an open history shows them.
+  const [saves, setSaves] = useState(0)
   // One side panel at a time: history or the outline.
   const [outlineOpen, setOutlineOpen] = useState(false)
   const previewRef = useRef<HTMLDivElement | null>(null)
@@ -438,7 +440,10 @@ export default function TextCollabEditor({
           preRestore: () => t('editor.preRestoreLabel', { time: new Date().toLocaleString() }),
           restored: () => t('editor.restoredLabel', { time: new Date().toLocaleString() }),
         },
-        onSnapshot: (versionId, explicit) => thumbnails?.saved(versionId, explicit, ytext?.toJSON() ?? ''),
+        onSnapshot: (versionId, explicit) => {
+          setSaves((n) => n + 1)
+          thumbnails?.saved(versionId, explicit, ytext?.toJSON() ?? '')
+        },
         // A full storage is said once (the trigger disarms itself after a
         // 413); other autosave failures are only logged, not to spam users
         // on flaky networks.
@@ -709,8 +714,7 @@ export default function TextCollabEditor({
       senders.close()
     }
     // Not every value read here is a dep: re-running would tear down and
-    // recreate the socket for no reason, and on a second mount the
-    // claimSeed call would lose, leaving the seed un-inserted.
+    // recreate the socket for no reason.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileId, filename, fileKey, username])
 
@@ -1077,6 +1081,7 @@ export default function TextCollabEditor({
                 doc={doc}
                 onRestore={(vid) => setPendingRestoreVersionId(vid)}
                 readOnly={readOnly}
+                saves={saves}
               />
             </div>
           </aside>

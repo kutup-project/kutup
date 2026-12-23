@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '../fixtures/test'
 import { newAccount, openDrive, registerAccount } from '../fixtures/apps'
-import { createNote, noteText, openNote, typeAtEnd } from '../fixtures/drive'
+import { createNote, noteLive, noteText, openNote, typeAtEnd } from '../fixtures/drive'
 
 const PASSWORD = 'Deneme123*NoteCollabPassword'
 
@@ -47,6 +47,8 @@ async function freshNote(browser: import('@playwright/test').Browser, prefix: st
   await registerAccount(context, newAccount(prefix, PASSWORD))
   const drive = await openDrive(context)
   await createNote(drive)
+  await noteLive(drive)
+  await expect.poll(async () => (await noteText(drive)).trim(), { timeout: 30_000 }).not.toBe('')
   const url = drive.url()
   // The seed heading's words, without its `#` (drawn or not).
   const seed = (await noteText(drive)).split('\n')[0].replace(/^#+\s*/, '').trim()
@@ -64,6 +66,22 @@ test('a fresh note keeps its seed once, however often it is reopened', async ({ 
     expect(seedCount(await noteText(page), seed), `open ${open}`).toBe(1)
     await page.close()
   }
+  await context.close()
+})
+
+test('a note whose first tab closed before it could send anything still opens with its text', async ({ browser }) => {
+  const context = await browser.newContext()
+  await registerAccount(context, newAccount('noteearly', PASSWORD))
+  const drive = await openDrive(context)
+  // The editor opens in this tab, and its relay socket never connects.
+  await drive.routeWebSocket(/\/collab\//, () => undefined)
+  await createNote(drive)
+  const url = drive.url()
+  await drive.waitForTimeout(2_000)
+  await drive.close()
+
+  const page = await openNote(context, url)
+  await expect.poll(async () => (await noteText(page)).trim(), { timeout: 15_000 }).not.toBe('')
   await context.close()
 })
 

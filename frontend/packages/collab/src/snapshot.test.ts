@@ -123,4 +123,51 @@ describe('SnapshotTrigger', () => {
     expect(opts).toEqual({ label: undefined, keepForever: false, position: { seq: 12, docKeyId: 4 } })
     t.destroy()
   })
+
+  it('a named save during an autosave follows it instead of being dropped', async () => {
+    const states = fakeStates()
+    const stored: ((v: { id: string; seqAtSnapshot: number }) => void)[] = []
+    states.saveState.mockImplementation(() => new Promise((resolve) => stored.push(resolve)))
+    const ydoc = new Y.Doc()
+    const t = new SnapshotTrigger({ ydoc, states, getPosition: at(1) })
+    ydoc.getText('c').insert(0, 'x')
+    const first = t.forceSave()
+    await vi.waitFor(() => expect(stored).toHaveLength(1))
+    // Typed while the first is on its way: not in it.
+    ydoc.getText('c').insert(1, 'y')
+    const named = t.forceSave('Milestone', true)
+    stored[0]({ id: 'v1', seqAtSnapshot: 1 })
+    expect(await first).toBe(true)
+    await vi.waitFor(() => expect(stored).toHaveLength(2))
+    stored[1]({ id: 'v2', seqAtSnapshot: 2 })
+    expect(await named).toBe(true)
+    expect(states.saveState.mock.calls[1][1]).toMatchObject({ label: 'Milestone', keepForever: true })
+    expect(states.saveState.mock.calls[1][0]).toEqual(Y.encodeStateAsUpdateV2(ydoc))
+    t.destroy()
+  })
+
+  it('edits made during a save are still to be saved', async () => {
+    const states = fakeStates()
+    const ydoc = new Y.Doc()
+    states.saveState.mockImplementationOnce(() => {
+      ydoc.getText('c').insert(0, 'during')
+      return Promise.resolve({ id: 'v1', seqAtSnapshot: 1 })
+    })
+    const t = new SnapshotTrigger({ ydoc, states, getPosition: at(1) })
+    ydoc.getText('c').insert(0, 'before')
+    await t.forceSave()
+    await t.forceSave()
+    expect(states.saveState).toHaveBeenCalledTimes(2)
+    await t.forceSave()
+    expect(states.saveState).toHaveBeenCalledTimes(2)
+    t.destroy()
+  })
+
+  it('says when a full storage kept nothing', async () => {
+    const states = fakeStates()
+    states.saveState.mockRejectedValueOnce(new Full())
+    const t = new SnapshotTrigger({ ydoc: new Y.Doc(), states, getPosition: at(0) })
+    expect(await t.forceSave('Before restoring')).toBe(false)
+    t.destroy()
+  })
 })

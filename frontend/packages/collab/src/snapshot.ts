@@ -38,7 +38,8 @@ export interface SnapshotOpts {
 export class SnapshotTrigger {
   private updatesSince = 0
   private idleTimer: ReturnType<typeof setTimeout> | null = null
-  private inflight = false
+  /** The save under way, if any: one at a time. */
+  private running: Promise<unknown> | null = null
   // Set once the storage is full (a 413 in Kutup). Subsequent updates won't schedule autosave;
   // only destroy() (page reload / navigation) clears it. Prevents the
   // "toast every IDLE_MS" UX a quota-exceeded user would otherwise hit.
@@ -59,8 +60,13 @@ export class SnapshotTrigger {
     }
   }
 
-  /** User-initiated "Save version" button. Always snapshots. */
-  forceSave(label?: string, keepForever = false): Promise<void> {
+  /**
+   * A save someone asked for: after the one under way, if any, never dropped.
+   * Whether everything up to now is stored (false: the storage is full, which
+   * `onError` was told); other failures throw.
+   */
+  async forceSave(label?: string, keepForever = false): Promise<boolean> {
+    while (this.running) await this.running.catch(() => undefined)
     return this.snapshot(label, keepForever, true)
   }
 
@@ -74,11 +80,20 @@ export class SnapshotTrigger {
     }
   }
 
-  private async snapshot(label?: string, keepForever = false, explicit = false): Promise<void> {
-    if (this.inflight) return
-    if (this.disarmed && !label) return // explicit forceSave can still try; autosave can't.
-    if (this.updatesSince === 0 && !label) return  // nothing to do (unless explicit label)
-    this.inflight = true
+  private async snapshot(label?: string, keepForever = false, explicit = false): Promise<boolean> {
+    if (this.running) return false
+    if (this.disarmed && !label) return false // a named save can still try; autosave can't.
+    if (this.updatesSince === 0 && !label) return true // nothing to do (unless named)
+    const run = this.store(label, keepForever, explicit)
+    this.running = run
+    try {
+      return await run
+    } finally {
+      this.running = null
+    }
+  }
+
+  private async store(label: string | undefined, keepForever: boolean, explicit: boolean): Promise<boolean> {
     try {
       // Naming unchanged content names the version that already holds it
       // (a pointer, as CryptPad's snapshots are) rather than storing a copy.
@@ -87,18 +102,21 @@ export class SnapshotTrigger {
         if (latest) {
           await this.opts.states.labelVersion(latest, { label, keepForever })
           this.opts.onSnapshot?.(latest, explicit)
-          return
+          return true
         }
       }
       // The state and the position it covers, read together: frames
       // applied after this are not in it.
       const position = this.opts.getPosition()
+      const covered = this.updatesSince
       const stateUpdate = Y.encodeStateAsUpdateV2(this.opts.ydoc)
       const recorded = await this.opts.states.saveState(stateUpdate, { label, keepForever, position })
       this.latestVersionId = recorded.id
 
-      this.updatesSince = 0
+      // Edits made while it was being stored are not in it.
+      this.updatesSince -= covered
       this.opts.onSnapshot?.(recorded.id, explicit)
+      return true
     } catch (err) {
       const full = this.opts.states.isQuotaExceeded(err)
       if (full) {
@@ -112,8 +130,7 @@ export class SnapshotTrigger {
       if (!full) {
         throw err
       }
-    } finally {
-      this.inflight = false
+      return false
     }
   }
 }

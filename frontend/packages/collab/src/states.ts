@@ -33,12 +33,6 @@ export interface CollabStates {
   /** The newest version's id (a named save of unchanged content names it); null when there is none. */
   newestVersionId(): Promise<string | null>
   labelVersion(versionId: string, patch: { label: string; keepForever: boolean }): Promise<void>
-  /**
-   * Whether this tab seeds a never-saved file's first content: true only for
-   * the first to ask, ever (every later caller, in any tab, gets false and
-   * waits for the relay to bring the content).
-   */
-  claimSeed(): Promise<boolean>
   /** Whether a failed save means the storage is full (autosave stops and says so). */
   isQuotaExceeded(error: unknown): boolean
 }
