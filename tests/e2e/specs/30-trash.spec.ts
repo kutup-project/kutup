@@ -30,6 +30,10 @@ test('file: move to trash, restore, then delete forever', async ({ browser }) =>
   await openSection(page, 'Trash')
   await itemAction(page, name, 'Delete forever')
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete forever', exact: true }).click()
+  // The rows behind the open dialog are hidden from role queries, so the count
+  // below is 0 before the delete is done, and the reload would cancel it. The
+  // dialog closes once the server has answered.
+  await expect(page.getByRole('alertdialog')).toBeHidden({ timeout: 30_000 })
   await expect(item(page, name)).toHaveCount(0, { timeout: 30_000 })
 
   await page.reload()

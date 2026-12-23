@@ -71,6 +71,24 @@ next failure on a runner tells the two causes apart: `radixHidden>0` or
 `bodyPointer=none` with no dialog open is a layer left behind;
 `itemButtons=0` with nothing hidden is a list not drawn.
 
+## Spec 30 (trash): a race in the test, fixed 2026-12-23
+
+Master run 51327843521 failed at `30-trash.spec.ts:37`: after "Delete
+forever" and a reload the file was still in the trash
+(`deletedStillListed=1`, no alert).
+
+The test clicked the dialog's button, waited for the row to be gone, and
+reloaded. While a dialog is open the rows behind it are `aria-hidden`, so a
+role query counts none of them: the wait passed at once, and on a slow runner
+the reload cancelled the `DELETE`. With that request delayed by 3 seconds the
+old test fails every time with the same diagnostic line, and passes once it
+waits for the dialog to close, which happens only after the server answered.
+
+**Rule for specs:** after confirming in a dialog, wait for the dialog to close
+(or for something that only the finished action shows) before checking that a
+row is gone, and before a reload. `toHaveCount(0)` on a role query proves
+nothing while a dialog is open.
+
 ## Next
 
 Read the first `E2E PAGE STATE` lines from master and fix the cause they
