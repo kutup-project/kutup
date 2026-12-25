@@ -496,6 +496,7 @@
       "enableHint": "Varsayılan olarak kapalı. Harita olmadan, paylaşılan bir yer koordinatlarıyla ve “Harita uygulamasında aç” bağlantısıyla görünür.",
       "noticeDirect": "Haritalar doğrudan {{provider}} üzerinden yüklenir. {{provider}} IP adresinizi ve baktığınız bölgeleri görür; bir arkadaşınızın paylaştığı konum ya da bir fotoğrafın yeri için bu, kabaca orasıdır.",
       "noticeRelay": "Haritalar {{provider}} üzerinden bu Kutup sunucusu aracılığıyla yüklenir. {{provider}} yalnızca bu sunucuyu görür; bu sunucu hangi bölgelere baktığınızı görür.",
+      "noticeOwnFile": "Haritalar {{provider}} üzerinden, bu sunucunun kendi depolamasındaki bir harita dosyasından yüklenir. Hiçbir harita sağlayıcısı adresinizi görmez; dosyayı tutan depolama hangi bölgelere baktığınızı görür.",
       "noticeEncrypted": "Yerlerin kendisi (paylaşılan yerler, canlı konumlar, fotoğraf konumları) uçtan uca şifreli kalır ve haritaya tarayıcınızda çizilir.",
       "provider": "Harita sağlayıcısı",
       "providerHint": "Bu sunucunun sunduğu sağlayıcılar.",
@@ -507,7 +508,8 @@
       "offForYou": "Haritalar sizin için kapalı.",
       "saved": "Harita ayarları kaydedildi",
       "saveFailed": "Harita ayarları kaydedilemedi.",
-      "relayOnly": "Bu sağlayıcının haritaları yalnızca bu sunucu üzerinden yüklenir: buradaki tarayıcılar onları doğrudan sağlayıcıdan yükleyemez."
+      "relayOnly": "Bu sağlayıcının haritaları yalnızca bu sunucu üzerinden yüklenir: buradaki tarayıcılar onları doğrudan sağlayıcıdan yükleyemez.",
+      "ownFile": "Bu harita doğrudan sunucunun kendi dosyasından okunur, aktarıcı üzerinden asla geçmez."
     },
     "storage": {
       "title": "Depolama alanı",
@@ -1456,17 +1458,19 @@
       "providerHint": {
         "openfreemap": "Ücretsiz vektör haritalar, API anahtarı yok.",
         "openstreetmap": "OpenStreetMap Vakfı'nın ücretsiz görüntü karoları, API anahtarı yok, karo kullanım politikasına tabi.",
-        "custom": "Sizin çalıştırdığınız bir karo sunucusu, ör. kendi OpenFreeMap ya da OpenStreetMap karo sunucunuz."
+        "custom": "Sizin çalıştırdığınız bir karo sunucusu (ör. kendi OpenFreeMap ya da OpenStreetMap karo sunucunuz) ya da kendi depolamanızdaki tek bir PMTiles harita dosyası."
       },
       "customName": "İnsanlara gösterilen ad",
       "customKind": "Tür",
       "kind": {
         "vector": "Vektör (stil URL'si)",
-        "raster": "Raster (görüntü karoları)"
+        "raster": "Raster (görüntü karoları)",
+        "pmtiles": "Tek bir PMTiles dosyası"
       },
       "customUrl": "Adres",
       "customUrlVector": "Stil JSON URL'si, ör. https://tiles.example.org/styles/liberty",
       "customUrlRaster": "{z}, {x} ve {y} içeren bir karo şablonu, ör. https://tiles.example.org/{z}/{x}/{y}.png",
+      "customUrlPmtiles": "Tek bir .pmtiles dosyasının https adresi, ör. https://maps.example.org/turkey.pmtiles. Tarayıcılar onu her zaman doğrudan okur (aktarıcı üzerinden asla), bu yüzden kaynağı KUTUP_MAP_DIRECT_ORIGINS içinde olmalı ve sunucusu bu sunucunun uygulamalarından gelen Range isteklerine izin vermeli (CORS).",
       "customAttribution": "Atıf",
       "relay": "Aktarıcı",
       "relayHint": "Aktarıcı üzerinden sağlayıcılar insanların adreslerini değil bu sunucuyu görür; sunucu ise hangi bölgelere bakıldığını görür.",

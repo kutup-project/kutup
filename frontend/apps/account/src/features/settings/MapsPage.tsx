@@ -59,6 +59,8 @@ function Choices({ config, onChange, busy }: { config: MapConfig; onChange: (nex
   const { preferences } = config
   const provider = config.providers.find((p) => p.id === preferences.provider) ?? config.providers[0]
   const relayed = usesRelay(config.proxy, preferences.viaProxy, provider)
+  // A PMTiles provider: the operator's own file, read directly, never relayed.
+  const ownFile = provider.kind === 'pmtiles'
 
   return (
     <div className="space-y-6">
@@ -81,9 +83,11 @@ function Choices({ config, onChange, busy }: { config: MapConfig; onChange: (nex
             <div data-testid="maps-notice">
             <Alert>
               <p>
-                {relayed
-                  ? t('settings.maps.noticeRelay', { provider: provider.name })
-                  : t('settings.maps.noticeDirect', { provider: provider.name })}
+                {ownFile
+                  ? t('settings.maps.noticeOwnFile', { provider: provider.name })
+                  : relayed
+                    ? t('settings.maps.noticeRelay', { provider: provider.name })
+                    : t('settings.maps.noticeDirect', { provider: provider.name })}
               </p>
               <p className="mt-2 flex items-start gap-2">
                 <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -110,7 +114,7 @@ function Choices({ config, onChange, busy }: { config: MapConfig; onChange: (nex
                 ))}
               </SelectContent>
             </Select>
-            {config.proxy === 'available' && provider.direct ? (
+            {config.proxy === 'available' && provider.direct && provider.proxyUrl !== null ? (
               <div className="flex items-start gap-3">
                 <Checkbox
                   id="maps-relay"
@@ -126,7 +130,13 @@ function Choices({ config, onChange, busy }: { config: MapConfig; onChange: (nex
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
-                {!provider.direct ? t('settings.maps.relayOnly') : config.proxy === 'enforced' ? t('settings.maps.relayEnforced') : t('settings.maps.relayOff')}
+                {ownFile
+                  ? t('settings.maps.ownFile')
+                  : !provider.direct
+                    ? t('settings.maps.relayOnly')
+                    : config.proxy === 'enforced'
+                      ? t('settings.maps.relayEnforced')
+                      : t('settings.maps.relayOff')}
               </p>
             )}
           </CardContent>
