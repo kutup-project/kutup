@@ -56,7 +56,7 @@
     "zipping": "Preparing download: {{done}} of {{count}}",
     "archiveName": "Photos",
     "downloadFailed": "The download did not finish. Try again.",
-    "tooLargeForBrowser": "This download is too large for this browser. Use Chrome or Edge, or download fewer at a time.",
+    "tooLargeForBrowser": "This download is too large for a private window or a browser that blocks background downloads. Use a normal window, or download fewer at a time.",
     "trashTitle_one": "Move {{count}} item to trash?",
     "trashTitle_other": "Move {{count}} items to trash?",
     "trashDescription_one": "It goes to the trash of the Drive folder it is in, and can be restored from there.",

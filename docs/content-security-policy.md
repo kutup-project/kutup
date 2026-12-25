@@ -44,9 +44,9 @@ Additions per app:
 
 | App | Adds | Why |
 | --- | --- | --- |
-| Drive | `frame-src <editor sandbox origin> blob:`; `style-src-attr 'unsafe-inline'` | Quick Look shows a decrypted PDF in a frame of its `blob:` URL; a hidden, read-only editor sandbox draws office files' previews ([`plans/drive-office-previews.md`](plans/drive-office-previews.md)); whiteboards (Excalidraw), mermaid diagrams and KaTeX write `style` attributes into the SVG and HTML they make |
-| Photos | `connect-src blob:` | the viewer reads a decrypted original back from its `blob:` URL to convert it |
-| Chat | `connect-src` the SFU (`CHAT_SFU_URL` as `wss://` and `https://`); `frame-src blob:` | group calls (LiveKit); PDF attachments |
+| Drive | `frame-src 'self' <editor sandbox origin> blob:`; `style-src-attr 'unsafe-inline'` | Quick Look shows a decrypted PDF in a frame of its `blob:` URL; a hidden, read-only editor sandbox draws office files' previews ([`plans/drive-office-previews.md`](plans/drive-office-previews.md)); whiteboards (Excalidraw), mermaid diagrams and KaTeX write `style` attributes into the SVG and HTML they make; `'self'` is the hidden frame a large download is saved from (`/sw/download/`, answered by the service worker) |
+| Photos | `connect-src blob:`; `frame-src 'self'` | the viewer reads a decrypted original back from its `blob:` URL to convert it; large downloads, as in Drive |
+| Chat | `connect-src` the SFU (`CHAT_SFU_URL` as `wss://` and `https://`); `frame-src 'self' blob:` | group calls (LiveKit); large downloads, as in Drive; PDF attachments |
 | Mail | `frame-src blob:`; `style-src-attr 'unsafe-inline'` | PDF attachments. The message body is a sandboxed `srcdoc` frame, which inherits this policy and adds its own (`img-src data: blob:`); messages keep their senders' (sanitized) `style` attributes |
 | Office | `frame-src <editor sandbox origin> blob:`; `style-src-attr 'unsafe-inline'` | documents and PDFs open in the OnlyOffice sandbox; whiteboards, diagrams and maths as in Drive |
 | Pass | `connect-src blob:` | site icons come back from the server as `blob:` URLs and are read again |

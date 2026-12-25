@@ -67,6 +67,13 @@ export default defineConfig({
       testMatch: suiteSpecs('webkit'),
       use: { ...devices['Desktop Safari'] },
     },
+    {
+      // Firefox, likewise: only suites/firefox.txt (downloads).
+      // `playwright install --with-deps firefox`.
+      name: 'firefox',
+      testMatch: suiteSpecs('firefox'),
+      use: { ...devices['Desktop Firefox'] },
+    },
   ],
 })
 

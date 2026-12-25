@@ -45,8 +45,8 @@ export async function downloadFile(folder: Folder, file: DriveFile): Promise<voi
       // what it must be: a version by its id, the file's own content by
       // what its metadata commits to.
       const opened = await openedContent(file, content)
-      for await (const { plain } of fetchDecryptedChunks(url, opened.fileKey, opened.expected, await freshAccessToken())) {
-        await sink.write(plain)
+      for await (const { plain, size } of fetchDecryptedChunks(url, opened.fileKey, opened.expected, await freshAccessToken())) {
+        await sink.write(plain, size)
       }
     }
     await sink.finalize()

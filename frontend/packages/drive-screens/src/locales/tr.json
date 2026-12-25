@@ -125,9 +125,9 @@
     "zipping": "ZIP hazırlanıyor…",
     "zipProgress": "Dosyalar ekleniyor: {{total}} dosyadan {{done}}",
     "zipEmpty": "Bu klasörde indirilecek dosya yok.",
-    "zipTooLarge": "Bu klasör 1 GB'tan büyük. ZIP olarak indirmek için Chrome ya da Edge kullanın ya da dosyaları tek tek indirin.",
+    "zipTooLarge": "Bu ZIP, gizli pencere ya da arka plan indirmelerini engelleyen bir tarayıcı için fazla büyük. Normal bir pencere kullanın ya da bir seferde daha az dosya indirin.",
     "downloadFailed": "İndirme başarısız oldu.",
-    "fileTooLargeForBrowser": "Bu dosya bu tarayıcıda indirilemeyecek kadar büyük. Chrome ya da Edge kullanın ya da Kutup CLI ile indirin.",
+    "fileTooLargeForBrowser": "Bu dosya, gizli pencere ya da arka plan indirmelerini engelleyen bir tarayıcı için fazla büyük. Normal bir pencere ya da Kutup CLI kullanın.",
     "dropHere": "{{name}} klasörüne yüklemek için bırakın"
   },
   "dialogs": {

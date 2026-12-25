@@ -30,8 +30,8 @@ export async function downloadPhoto(photo: Photo): Promise<void> {
   try {
     const url = `${await resolveApiBase()}${contentPath(fileLocation(folder), file.id)}`
     const current = await currentContentOf(file)
-    for await (const { plain } of fetchDecryptedChunks(url, current.fileKey, current.expected, await freshAccessToken())) {
-      await sink.write(plain)
+    for await (const { plain, size } of fetchDecryptedChunks(url, current.fileKey, current.expected, await freshAccessToken())) {
+      await sink.write(plain, size)
     }
     await sink.finalize()
   } catch (error) {

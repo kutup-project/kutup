@@ -501,7 +501,9 @@ copied.
 2. **Whole downloads** (`download/fetchDecrypt.ts` `fetchDecryptedChunks`)
    use the same reader: blocks in order, one fetched ahead, each handed to
    the save picker's file (File System Access) as it is verified. Without
-   the picker the Blob holds the whole file, refused above
+   the picker a file up to 64 MiB is saved from a Blob and a larger one is
+   streamed to disk by the service worker ("Downloads to disk" below); with
+   no worker either, the Blob holds it all, refused above
    `drive.stream.blob_fallback_max_bytes` (`BlobDownloadTooLarge`). ZIPs,
    editors, Photos' downloads and public links read this way too.
 3. **Service worker** `kutup-sw.js` at scope `/`, one script for every app
@@ -646,12 +648,29 @@ regressions, in the account suite: `190-stream-worker-stopped` (the worker
 stopped through CDP between two range requests; playback goes on) and
 `191-stream-worker-swapped` (a new worker script takes over mid-playback).
 
-**Downloads to disk** keep File System Access, with a Blob fallback. Proton
-also streams downloads through its worker (`/sw/{id}` with
-`Content-Disposition`, `download.ts`). That route is stateful (a
-`ReadableStream` handed to the worker) and needs a keep-alive ping; it would
-lift the Blob limit on Firefox and Safari. It is a follow-up on the same
-worker (open question 7).
+**Downloads to disk** use File System Access where the browser has it
+(Chrome, Edge). Elsewhere (Firefox, Safari, phones) a download is collected
+in memory up to 64 MiB, then the service worker takes it over, as Proton's
+does (`download.ts`, `downloadSW.ts`; built 2026-12-25,
+`files/src/download/workerDownload.ts`):
+
+- The page announces the download (`start_download`: a random id, the name,
+  the exact size if known) with a `MessagePort`, and opens
+  `/sw/download/{id}` in a hidden frame. The worker answers once per id, with
+  `Content-Disposition: attachment`, always as `application/octet-stream`.
+- The response's body asks the page for a block when the browser wants more,
+  so a slow disk or an open "where to save" question holds the reading back;
+  nothing piles up in memory.
+- An error ends the response in error, never as finished: the browser marks
+  the download failed. Cancelling it in the browser's own list stops the
+  page's reading.
+- This is the worker's one piece of state. The page pings it while a download
+  runs; a worker that stops answering fails the download. A download that
+  doesn't start (a worker of an older release) stays in memory, under the
+  Blob limit. The page must stay open: leaving it asks first.
+- `frame-src 'self'` in the strict policy of Drive, Photos and Chat is for
+  that frame. Office has no worker: its files are documents.
+- A ZIP over 2 GB is several ZIPs, each a download of its own.
 
 ## 5. Other clients
 
@@ -1108,7 +1127,8 @@ Each slice is a PR.
      Blob fallback, and the path is recorded. For the full test, on a host
      with WebKit's libraries (`playwright install --with-deps webkit`; the dev
      VM lacked them).
-   - Left: downloads through the worker (`/sw/{id}`, open question 7).
+   - Downloads through the worker (`/sw/download/{id}`, open question 7):
+     built 2026-12-25; spec 26 on Chromium, WebKit and Firefox.
 6. **Chat.** Built (2026-11-13).
    - Attachments: `ChatMediaSuiteId` 2 is the only suite the descriptor,
      the delivery offer, federation and the tus upload accept. The

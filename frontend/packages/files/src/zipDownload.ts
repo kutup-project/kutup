@@ -1,18 +1,18 @@
 import { Zip, ZipPassThrough } from 'fflate'
 import { fetchDecryptedChunks } from './download/fetchDecrypt'
+import { BlobDownloadTooLarge, openDownloadSink } from './download/streamDownload'
+import { driveStreamLimits } from './stream/limits'
+import { streamingAvailable } from './stream/page'
 import type { DriveObjectToOpen } from '@kutup/crypto'
 import { resolveApiBase } from '@kutup/session/apiBase'
 
 // 2 GB — ZIP32 max; Windows Explorer and most real-world readers cap here.
 const SPLIT_BYTES = 2 * 1024 * 1024 * 1024
-// On browsers without the File System Access API (Firefox / Safari) the ZIP
-// must be assembled fully in memory before `<a download>` can save it — so
-// it's capped. The FSA path streams to disk and have no cap.
-const BLOB_FALLBACK_LIMIT = 1 * 1024 * 1024 * 1024 // 1 GB
 
+/** This browser can only assemble the ZIP in memory (no save picker, no service worker) and it is too large for that. */
 export class FsaRequiredError extends Error {
   code = 'NO_FSA'
-  constructor() { super('File System Access API required for large downloads') }
+  constructor() { super('this browser cannot save a ZIP this large') }
 }
 
 export interface ZipFile {
@@ -104,37 +104,24 @@ async function pumpFileIntoZip(
   await flush()
 }
 
-// Blob path (no FSA): accumulate the whole archive in memory.
-async function buildPart(
-  files: ZipFile[],
-  partDone: number,
-  total: number,
-  onProgress: ProgressCallback,
-  partIdx: number,
-  parts: number,
-  base: string,
-  accessToken: string,
-  signal?: AbortSignal,
-): Promise<Uint8Array[]> {
-  const chunks: Uint8Array[] = []
-  const zip = new Zip((err, chunk) => {
-    if (err) throw err
-    chunks.push(chunk)
-  })
-  const flush = async () => {} // no streaming-to-disk here; chunks just accumulate
-  for (let i = 0; i < files.length; i++) {
-    signal?.throwIfAborted()
-    await pumpFileIntoZip(zip, files[i], base, accessToken, flush, signal)
-    onProgress(partDone + i + 1, total, partIdx + 1, parts)
-  }
-  zip.end()
-  return chunks
+/** Where a ZIP's bytes go: a picked file, or a download sink. */
+interface ZipTarget {
+  write(bytes: Uint8Array): Promise<void>
+  close(): Promise<void>
+  abort(): Promise<void>
 }
 
-// FSA path (Chrome / Edge): stream the ZIP straight to a FileSystemWritableFileStream.
-async function streamPartToWritable(
+const pickedFile = (writable: FileSystemWritableFileStream): ZipTarget => ({
+  write: (bytes) => writable.write(toBuffer(bytes)),
+  close: () => writable.close(),
+  // Not close(): that would leave a cut ZIP looking finished.
+  abort: () => writable.abort(),
+})
+
+// Streams one ZIP to its target as its files are read.
+async function streamPart(
   files: ZipFile[],
-  writable: FileSystemWritableFileStream,
+  target: ZipTarget,
   partDone: number,
   total: number,
   onProgress: ProgressCallback,
@@ -150,7 +137,7 @@ async function streamPartToWritable(
     pending.push(chunk)
   })
   const flush = async () => {
-    for (const c of pending) await writable.write(toBuffer(c))
+    for (const c of pending) await target.write(c)
     pending.length = 0
   }
   try {
@@ -161,22 +148,11 @@ async function streamPartToWritable(
     }
     zip.end()
     await flush()
-    await writable.close()
+    await target.close()
   } catch (e) {
-    await writable.close().catch(() => {})
+    await target.abort().catch(() => {})
     throw e
   }
-}
-
-function triggerBlobDownload(chunks: Uint8Array[], filename: string): void {
-  const blob = new Blob(chunks as BlobPart[], { type: 'application/zip' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
-  chunks.length = 0
 }
 
 export async function downloadAsZip(
@@ -193,15 +169,27 @@ export async function downloadAsZip(
   const groups = partition(files)
   const total = files.length
 
+  let partDone = 0
+
   if (!hasFSA()) {
-    if (totalSize > BLOB_FALLBACK_LIMIT) throw new FsaRequiredError()
-    // Small download — collect in memory and trigger a blob download.
-    const chunks = await buildPart(files, 0, total, onProgress, 0, 1, base, accessToken, signal)
-    triggerBlobDownload(chunks, `${folderName}.zip`)
+    // Firefox and Safari: each ZIP is a download of its own, collected in
+    // memory while small, then streamed to disk by the service worker.
+    const { blobFallbackMaxBytes } = await driveStreamLimits()
+    if (totalSize > blobFallbackMaxBytes && !(await streamingAvailable())) throw new FsaRequiredError()
+    for (let i = 0; i < groups.length; i++) {
+      signal?.throwIfAborted()
+      const filename = groups.length === 1 ? `${folderName}.zip` : `${folderName}_part${i + 1}.zip`
+      const sink = await openDownloadSink({ filename, mimeType: 'application/zip', blobFallbackMaxBytes })
+      try {
+        const target = { write: (bytes: Uint8Array) => sink.write(bytes), close: () => sink.finalize(), abort: () => sink.abort() }
+        await streamPart(groups[i], target, partDone, total, onProgress, i, groups.length, base, accessToken, signal)
+      } catch (error) {
+        throw error instanceof BlobDownloadTooLarge ? new FsaRequiredError() : error
+      }
+      partDone += groups[i].length
+    }
     return
   }
-
-  let partDone = 0
 
   if (groups.length === 1) {
     const handle = await (window as any).showSaveFilePicker({
@@ -209,7 +197,7 @@ export async function downloadAsZip(
       types: [{ description: 'ZIP archive', accept: { 'application/zip': ['.zip'] } }],
     })
     const writable = await handle.createWritable()
-    await streamPartToWritable(groups[0], writable, 0, total, onProgress, 0, 1, base, accessToken, signal)
+    await streamPart(groups[0], pickedFile(writable), 0, total, onProgress, 0, 1, base, accessToken, signal)
   } else {
     const dir = await (window as any).showDirectoryPicker({ mode: 'readwrite' })
     for (let i = 0; i < groups.length; i++) {
@@ -217,7 +205,7 @@ export async function downloadAsZip(
       const name = `${folderName}_part${i + 1}.zip`
       const handle = await dir.getFileHandle(name, { create: true })
       const writable = await handle.createWritable()
-      await streamPartToWritable(groups[i], writable, partDone, total, onProgress, i, groups.length, base, accessToken, signal)
+      await streamPart(groups[i], pickedFile(writable), partDone, total, onProgress, i, groups.length, base, accessToken, signal)
       partDone += groups[i].length
     }
   }

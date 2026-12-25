@@ -3,15 +3,19 @@
 //   fetchDecryptedChunks(url) → the plaintext (fetchDecrypt.ts, shared with
 //   the folder-as-ZIP path, ../zipDownload.ts)
 //     → showSaveFilePicker WritableStream (Chrome / Edge / Brave)
-//     OR Blob accumulator + <a download> (Firefox / Safari)
+//     OR a Blob + <a download> up to 64 MiB, and past that a download the
+//        service worker streams to disk (Firefox / Safari; workerDownload.ts)
 //
 // The object is read block by block (docs/plans/drive-block-format.md §4):
-// the save picker's file gets each 4 MiB block as it is verified. Without
-// the picker the Blob holds the whole file, so it is refused above
-// `drive.stream.blob_fallback_max_bytes` (`BlobDownloadTooLarge`).
+// the file on disk gets each 4 MiB block as it is verified. With neither the
+// picker nor a service worker (a private window) the Blob holds the whole
+// file, so it is refused above `drive.stream.blob_fallback_max_bytes`
+// (`BlobDownloadTooLarge`).
 
 import type { DriveObjectToOpen } from '@kutup/crypto'
+import { streamingAvailable } from '../stream/page'
 import { fetchDecryptedChunks } from './fetchDecrypt'
+import { openWorkerDownload, type WorkerDownload } from './workerDownload'
 
 export interface StreamDownloadOptions {
   /** Full URL — either a local file download or a verified federated
@@ -69,7 +73,7 @@ export async function streamDownload(opts: StreamDownloadOptions): Promise<void>
 
   let plainWritten = 0
   try {
-    for await (const { plain } of fetchDecryptedChunks(
+    for await (const { plain, size } of fetchDecryptedChunks(
       opts.url,
       opts.fileKey,
       opts.context,
@@ -77,7 +81,7 @@ export async function streamDownload(opts: StreamDownloadOptions): Promise<void>
       opts.signal,
       opts.headers,
     )) {
-      await sink.write(plain)
+      await sink.write(plain, size)
       plainWritten += plain.length
       opts.onProgress?.(plainWritten, opts.expectedPlainSize ?? plainWritten)
     }
@@ -89,7 +93,7 @@ export async function streamDownload(opts: StreamDownloadOptions): Promise<void>
 }
 
 // ---------------------------------------------------------------------------
-// Sink abstraction — FSA WritableStream OR growing Blob fallback.
+// Sink abstraction — FSA WritableStream, OR a Blob that becomes a worker download.
 // ---------------------------------------------------------------------------
 
 /** A download the browser can only assemble in memory, larger than the site allows for that. */
@@ -104,7 +108,8 @@ export class BlobDownloadTooLarge extends Error {
 }
 
 export interface DownloadSink {
-  write(plain: Uint8Array): Promise<void>
+  /** `size` is the whole content's exact size when it is known: the browser then shows how much is left. */
+  write(plain: Uint8Array, size?: number): Promise<void>
   finalize(): Promise<void>
   abort(): Promise<void>
 }
@@ -131,8 +136,9 @@ export async function openDownloadSink(
   const size = opts.expectedPlainSize
   const limit = opts.blobFallbackMaxBytes
   const max = typeof limit === 'function' ? await limit() : limit
-  if (size !== undefined && max !== undefined && size > max) throw new BlobDownloadTooLarge(size, max)
-  return openBlobSink(opts)
+  // Refused before anything is read, not after a gigabyte.
+  if (size !== undefined && max !== undefined && size > max && !(await streamingAvailable())) throw new BlobDownloadTooLarge(size, max)
+  return openMemorySink(opts, max)
 }
 
 interface FSAGlobals {
@@ -179,35 +185,56 @@ async function openFSASink(
   }
 }
 
-function openBlobSink(
+/** What a download holds in memory before the service worker takes it over. */
+export const MEMORY_DOWNLOAD_BYTES = 64 * 1024 * 1024
+
+/**
+ * Without the save picker: a small file is collected and saved as a Blob; one
+ * that grows past `MEMORY_DOWNLOAD_BYTES` is handed to the service worker,
+ * which streams it to disk. With no worker it stays in memory, up to `max`.
+ */
+function openMemorySink(
   opts: Pick<StreamDownloadOptions, 'filename' | 'mimeType'>,
+  max: number | undefined,
 ): DownloadSink {
-  const parts: Uint8Array[] = []
+  let parts: Uint8Array[] = []
   let total = 0
+  let worker: WorkerDownload | null = null
+  let tried = false
   return {
-    async write(plain) {
+    async write(plain, size) {
+      if (worker) return worker.write(plain)
       parts.push(plain)
       total += plain.length
+      if (total <= MEMORY_DOWNLOAD_BYTES) return
+      if (!tried) {
+        tried = true
+        worker = (await streamingAvailable()) ? await openWorkerDownload(opts.filename, size) : null
+        if (worker) {
+          const held = parts
+          parts = []
+          for (let part = held.shift(); part; part = held.shift()) await worker.write(part)
+          return
+        }
+      }
+      if (max !== undefined && total > max) throw new BlobDownloadTooLarge(size ?? total, max)
     },
     async finalize() {
+      if (worker) return worker.finalize()
       // Same ArrayBufferLike-vs-ArrayBuffer issue as the FSA path —
       // `Blob`'s BlobPart wants ArrayBuffer-backed views.
-      const blobParts: BlobPart[] = parts.map((p) => p.slice())
-      const blob = new Blob(blobParts, {
-        type: opts.mimeType ?? 'application/octet-stream',
-      })
+      const blob = new Blob(parts as BlobPart[], { type: opts.mimeType ?? 'application/octet-stream' })
+      parts = []
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
       a.download = opts.filename
       a.click()
       URL.revokeObjectURL(url)
-      // help the GC release the per-chunk arrays sooner
-      parts.length = 0
-      void total
     },
     async abort() {
-      parts.length = 0
+      parts = []
+      await worker?.abort()
     },
   }
 }

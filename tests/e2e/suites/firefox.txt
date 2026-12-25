@@ -1,0 +1,6 @@
+# project: firefox
+# Firefox: downloads, which have no save picker there and go through the
+# service worker once they are too large for memory
+# (docs/plans/drive-block-format.md §4). Not in PR CI: run it with
+# `scripts/gate.sh browser firefox` (tests/e2e/README.md, "Firefox").
+specs/26-streaming-download.spec.ts

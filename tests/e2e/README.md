@@ -104,7 +104,8 @@ artifacts to `test-results/`; both are ignored by Git.
 
 ## WebKit
 
-`suites/webkit.txt` lists the media streaming specs (190, 191, 192), which run
+`suites/webkit.txt` lists the media streaming specs (190, 191, 192) and the
+download spec (26), which run
 on WebKit as well as in the Chromium account suite, because Safari differs
 there: some WebKit builds give a media element an empty `destination`, the
 service worker refuses the request (it serves only media elements), and the
@@ -122,6 +123,13 @@ share one gate call. The `webkit` project itself also matches only those
 specs, so `npm exec -- playwright test` (every project) runs them on WebKit
 too, and nothing else. It is not in PR or master CI: it belongs to the
 pre-release full test.
+
+## Firefox
+
+`suites/firefox.txt` runs the download spec (26) on Firefox, which has no save
+picker: past 64 MiB a download goes through the service worker. Install it
+with `npx --prefix tests/e2e playwright install --with-deps firefox`, then
+`scripts/gate.sh browser firefox`. Like WebKit's, it is not in CI.
 
 On WebKit the players may stream or fall back. The specs assert that each one
 plays (its `currentTime` advances, then after a seek), and record the path it
