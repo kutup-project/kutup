@@ -346,7 +346,7 @@ goes beyond Signal parity.
    co-editing); 4c sharing a list from Maps, Drive integration, KML/GPX.
 5. **Photos' Places:** with the Photos app.
 
-## A PMTiles provider (proposed)
+## A PMTiles provider
 
 Step 4 of [`drive-source.md`](drive-source.md). A map drawn from one static
 file the operator keeps, with no tile server and no third party: the
@@ -369,8 +369,9 @@ is the same command again.
   URL is the file's (`https`, ending in `.pmtiles`). The relay does not serve
   it (`proxyUrl` is null): the file is the operator's own, so no third party
   sees anyone's map, and relaying `Range` reads of a large file would only
-  copy it into the tile cache. Like any direct provider, its origin must be
-  in `KUTUP_MAP_DIRECT_ORIGINS`, or be this server's own origin.
+  copy it into the tile cache. So its origin must be in
+  `KUTUP_MAP_DIRECT_ORIGINS` (the apps' policy allows only those), whatever
+  the relay mode.
 - **`@kutup/map`:**
   - the [`pmtiles`](https://github.com/protomaps/PMTiles) package (BSD-3-Clause)
     registers MapLibre's `pmtiles://` protocol once, in `maplibre.ts`;
@@ -380,7 +381,12 @@ is the same command again.
     app's theme;
   - the labels' fonts (Noto Sans, SIL OFL) and the icon sprites (MIT) ship
     with the web apps and load from the app's own origin, like the cities
-    list, so drawing the map asks nothing of Protomaps' servers.
+    list, so drawing the map asks nothing of Protomaps' servers:
+    `scripts/build-map-assets.py` copies them from Protomaps'
+    basemaps-assets at a fixed commit into
+    `frontend/packages/map/assets/basemap/` (about 11.6 MB in 780 small
+    files; a map loads only the ranges its labels need), and the build puts
+    them at `/map-assets/` in every app whose bundle holds the map.
 - **Admin page:** the custom provider's kind offers "One PMTiles file", with
   a line saying the file must allow `Range` requests and this origin (CORS).
 - **The person's notice:** for this provider it says that the map comes from
@@ -390,14 +396,9 @@ is the same command again.
 countries: one extract over a box that covers them); keeping a file inside
 Kutup's own storage (the operator's static hosting or bucket serves it).
 
-**Questions for review:**
-
-1. Direct only (no relay) for this kind, as above?
-2. Fonts and sprites from the app's origin (about 7 MB of small files in
-   the build, loaded only as labels need them), rather than from a URL the
-   admin sets?
-3. A separate kind on the custom provider, rather than a third built-in
-   provider?
+**Agreed in review (2026-12-25):** direct only, with no relay; the fonts and
+icons from the app's own origin; a kind on the custom provider rather than a
+third built-in provider.
 
 ## Open questions
 

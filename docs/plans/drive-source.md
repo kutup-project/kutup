@@ -30,7 +30,7 @@ contains anything that only the home drive needs.
    Office can pass them too.
 3e. **`CollabCrypto`**: frames, the sender check, devices, the socket.
 4. **A PMTiles provider type** in `@kutup/map` and its config
-   ([`maps.md`](maps.md#a-pmtiles-provider-proposed)).
+   ([`maps.md`](maps.md#a-pmtiles-provider)).
 
 ## This PR: the interface
 

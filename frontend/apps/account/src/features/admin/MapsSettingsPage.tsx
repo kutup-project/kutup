@@ -20,7 +20,12 @@ import { Choice } from './federation/Choice'
 const mapsKey = [...adminKey, 'maps'] as const
 const BUILT_IN: ProviderId[] = ['openfreemap', 'openstreetmap']
 const PROXY_MODES: readonly ProxyMode[] = ['off', 'available', 'enforced']
-const KINDS: readonly TileKind[] = ['vector', 'raster']
+const KINDS: readonly TileKind[] = ['vector', 'raster', 'pmtiles']
+const URL_HINTS = {
+  vector: 'admin.maps.customUrlVector',
+  raster: 'admin.maps.customUrlRaster',
+  pmtiles: 'admin.maps.customUrlPmtiles',
+} as const satisfies Record<TileKind, string>
 const EMPTY_CUSTOM: CustomProvider = { name: '', kind: 'vector', url: '', attribution: '' }
 const OSM_POLICY = 'https://operations.osmfoundation.org/policies/tiles/'
 
@@ -146,7 +151,7 @@ export function MapsSettingsPage() {
                   </Field>
                   <Field
                     label={t('admin.maps.customUrl')}
-                    description={custom.kind === 'vector' ? t('admin.maps.customUrlVector') : t('admin.maps.customUrlRaster')}
+                    description={t(URL_HINTS[custom.kind])}
                     className="sm:col-span-2"
                     required
                   >

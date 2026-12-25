@@ -161,6 +161,53 @@ function excalidrawFonts(): Plugin {
 }
 
 /**
+ * A PMTiles map (docs/plans/maps.md, "A PMTiles provider") draws its labels
+ * and icons with Protomaps' fonts and sprites, which @kutup/map keeps in
+ * `assets/basemap` (scripts/build-map-assets.py) and loads from this
+ * origin's `/map-assets/`, so no other site is asked for anything. An app
+ * whose bundle holds the map gets them; the dev server serves them.
+ */
+const MAP_ASSETS = 'map-assets'
+const MAP_ASSET_TYPES: Record<string, string> = {
+  '.pbf': 'application/x-protobuf',
+  '.json': 'application/json',
+  '.png': 'image/png',
+}
+
+function mapAssets(): Plugin {
+  const source = path.join(FRONTEND, 'packages/map/assets/basemap')
+  const prefix = `/${MAP_ASSETS}/`
+  let outDir = 'dist'
+  let used = false
+  return {
+    name: 'kutup-map-assets',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir)
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = decodeURIComponent((req.url ?? '').split('?')[0])
+        if (!url.startsWith(prefix)) return next()
+        const file = path.resolve(source, url.slice(prefix.length))
+        const type = MAP_ASSET_TYPES[path.extname(file)]
+        if (!type || !file.startsWith(source + path.sep) || !existsSync(file) || !statSync(file).isFile()) return next()
+        res.setHeader('Content-Type', type)
+        createReadStream(file).pipe(res)
+      })
+    },
+    generateBundle() {
+      used = [...this.getModuleIds()].some((id) => id.includes('/packages/map/src/basemap.ts'))
+    },
+    closeBundle() {
+      // Vitest runs this hook too, with a placeholder outDir: only builds copy.
+      if (process.env.VITEST || !used) return
+      if (!existsSync(source)) throw new Error(`the map's fonts and icons are missing at ${source} (scripts/build-map-assets.py)`)
+      cpSync(source, path.join(outDir, MAP_ASSETS), { recursive: true, filter: (from) => !from.endsWith('LICENSE.md') })
+    },
+  }
+}
+
+/**
  * Excalidraw 0.18 bundles an Emscripten build of woff2 (its font subsetting,
  * run when a whiteboard is exported or thumbnailed) whose embind glue builds
  * three kinds of functions from source with `new Function`, which the apps'
@@ -350,6 +397,7 @@ export function kutupApp(opts: {
       pageScripts(),
       excalidrawFonts(),
       excalidrawNoEval(),
+      mapAssets(),
       ...(opts.serviceWorker ? [kutupServiceWorker()] : []),
     ],
     worker: { format: 'es' },

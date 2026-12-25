@@ -496,6 +496,7 @@
       "enableHint": "Off by default. Without maps, a shared place shows its coordinates and an “Open in maps app” link.",
       "noticeDirect": "Maps load straight from {{provider}}. It sees your IP address and the areas you look at, which for a friend's shared location or a photo's place is roughly where that is.",
       "noticeRelay": "Maps load through this Kutup server from {{provider}}. {{provider}} sees only this server; this server sees which areas you look at.",
+      "noticeOwnFile": "Maps load from {{provider}}, a map file on this server's own storage. No map provider sees your address; the storage holding the file sees which areas you look at.",
       "noticeEncrypted": "The places themselves (shared places, live locations, photo locations) stay end-to-end encrypted and are drawn on the map in your browser.",
       "provider": "Map provider",
       "providerHint": "The providers this server offers.",
@@ -507,7 +508,8 @@
       "offForYou": "Maps are off for you.",
       "saved": "Map settings saved",
       "saveFailed": "The map settings could not be saved.",
-      "relayOnly": "Maps from this provider load through this server only: browsers here may not load them straight from it."
+      "relayOnly": "Maps from this provider load through this server only: browsers here may not load them straight from it.",
+      "ownFile": "This map is read straight from the server's own file, never through the relay."
     },
     "storage": {
       "title": "Storage",
@@ -1456,17 +1458,19 @@
       "providerHint": {
         "openfreemap": "Free vector maps, no API key.",
         "openstreetmap": "The OpenStreetMap Foundation's free image tiles, no API key, under its tile usage policy.",
-        "custom": "A tile server you run, e.g. your own OpenFreeMap or OpenStreetMap tile server."
+        "custom": "A tile server you run (e.g. your own OpenFreeMap or OpenStreetMap tile server), or one PMTiles map file on your own storage."
       },
       "customName": "Name shown to people",
       "customKind": "Kind",
       "kind": {
         "vector": "Vector (style URL)",
-        "raster": "Raster (image tiles)"
+        "raster": "Raster (image tiles)",
+        "pmtiles": "One PMTiles file"
       },
       "customUrl": "Address",
       "customUrlVector": "The style JSON URL, e.g. https://tiles.example.org/styles/liberty",
       "customUrlRaster": "A tile template with {z}, {x} and {y}, e.g. https://tiles.example.org/{z}/{x}/{y}.png",
+      "customUrlPmtiles": "An https URL of one .pmtiles file, e.g. https://maps.example.org/turkey.pmtiles. Browsers always read it directly (never through the relay), so its origin must be in KUTUP_MAP_DIRECT_ORIGINS, and its host must allow Range requests from this server's apps (CORS).",
       "customAttribution": "Attribution",
       "relay": "Relay",
       "relayHint": "Through the relay, providers see this server rather than people's addresses, and the server sees which areas are viewed.",
