@@ -14,7 +14,7 @@ import type { ComponentType, ReactNode } from 'react'
 import type { FileKind, ItemKind } from './kinds'
 import type { NewDocument } from './documents'
 import type { AskRestoreName } from './restore'
-import type { SearchFilters, SearchOrder, ServerSearch } from './search'
+import type { SearchFilters, SearchHitView, SearchOrder, ServerSearch } from './search'
 
 /** A folder as the screens show it. */
 export interface FolderView {
@@ -307,11 +307,31 @@ export type SearchCapability =
       /** Everything to search, by name, in the browser: the folder tree and every file the person can read. */
       useSearchIndex: (enabled: boolean) => SearchIndex
       useSearch?: never
+      findItems?: never
+      itemsById?: never
     }
   | {
       useSearchIndex?: never
       /** The source's server answers `query` with `filters` (`order.modifiedSince` in place of `filters.modified`), sorted and kind-filtered as `order` says. */
       useSearch: (query: string, filters: SearchFilters, order: SearchOrder) => ServerSearch
+      /**
+       * The first `limit` folders and files whose name has every word of
+       * `query`, best first (`kinds`: only these): what a note's `[[` picker
+       * and its switcher offer. With `inLocation` a word may also be in the
+       * item's location (an item with every word in its name first); with
+       * `filesFirst` files come before folders, before the cut at `limit`.
+       * An empty query: what the server offers first (none is fine).
+       */
+      findItems: (
+        query: string,
+        opts: { limit: number; kinds?: ReadonlySet<ItemKind>; inLocation?: boolean; filesFirst?: boolean; signal?: AbortSignal },
+      ) => Promise<SearchHitView[]>
+      /**
+       * The folders and files with these ids that the person can see; the
+       * others are left out (a link grants no access). What a note's links
+       * name. Ids as `SearchHitView` gives them: a folder's own id, a file's id.
+       */
+      itemsById: (ids: readonly string[], signal?: AbortSignal) => Promise<SearchHitView[]>
     }
 
 /**

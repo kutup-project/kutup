@@ -29,19 +29,19 @@ import NoteContextMenu from './NoteContextMenu'
 import CommandPalette, { type PaletteItem } from './palette/CommandPalette'
 import { noteCommands } from './palette/noteCommands'
 import { KindIcon } from '@kutup/drive-ui/KindIcon'
-import { folderPath, openFile } from '../paths'
-import { useNavigate } from 'react-router-dom'
 import {
   imageMarkdown, MAX_NOTE_IMAGE_BYTES, NoteImageTooLargeError, NoteImageTypeError,
   noteImageResolver, storeNoteImage,
 } from './noteImages'
 import { formatBytes } from '@kutup/ui/lib/format'
 import { autocompletion } from '@codemirror/autocomplete'
-import { readFile } from '../content'
-import { hasKutupLinks, parseKutupHref } from './links/kutupLinks'
+import { useDriveSource } from '@kutup/drive-source/context'
+import { linkedIds, parseKutupHref } from './links/kutupLinks'
 import { KutupLinkChip } from './links/KutupLinkChip'
 import { linkPicker } from './links/linkPicker'
-import { useKutupItems, type KutupItem } from './links/useKutupItems'
+import { useItemLookup, type LinkItem } from './links/itemLookup'
+import { ItemLookupProvider } from './links/ItemLookupProvider'
+import { useOpenItem } from './links/openItem'
 import { imageTypeOf } from './noteImages'
 import { currentHeading, headingsOf } from './outline/headings'
 import { SnapshotTrigger } from '@kutup/collab/snapshot'
@@ -60,7 +60,6 @@ import VersionHistoryPanel from '../versions/VersionHistoryPanel'
 import RestoreConfirmDialog from '../versions/RestoreConfirmDialog'
 import { Button } from '@kutup/ui/components/button'
 import { Save, BookmarkPlus, History, X, Check, Keyboard, Eye, ListTree, Maximize2, Minimize2 } from 'lucide-react'
-import { isNameTaken } from '@kutup/drive-core/names'
 import { NameDialog } from '@kutup/drive-ui/NameDialog'
 import EditorShortcutsDialog from '../EditorShortcutsDialog'
 import CursorColorPicker from '../CursorColorPicker'
@@ -148,7 +147,19 @@ function editorTheme(theme: 'dark' | 'light'): Extension {
   return theme === 'dark' ? oneDark : syntaxHighlighting(defaultHighlightStyle)
 }
 
-export default function TextCollabEditor({
+/** How many items the switcher asks the lookup for (it shows the best 60). */
+const SWITCHER_LIMIT = 100
+
+/** The note and code editor, with the lookup its links use. */
+export default function TextCollabEditor(props: Props) {
+  return (
+    <ItemLookupProvider>
+      <NoteEditor {...props} />
+    </ItemLookupProvider>
+  )
+}
+
+function NoteEditor({
   fileId,
   filename,
   fileKey,
@@ -247,35 +258,36 @@ export default function TextCollabEditor({
   // each tick so it picks up remote changes too.
   const [docText, setDocText] = useState<string>(initialContent ?? '')
 
-  // Links to Kutup items: the reader's own items, loaded once the note has
-  // a link or the picker is opened (docs: README, notes).
-  const [linksWanted, setLinksWanted] = useState(false)
-  const kutupItems = useKutupItems(isMarkdown && (linksWanted || hasKutupLinks(docText)))
-  const itemsRef = useRef(kutupItems)
-  itemsRef.current = kutupItems
-  const itemWaiters = useRef<(() => void)[]>([])
+  // Links to items in the drive: named through the source's search
+  // (`itemLookup`), asked only once the note has a link (docs: README, notes).
+  const source = useDriveSource()
+  const lookup = useItemLookup()
+  const lookupRef = useRef(lookup)
+  lookupRef.current = lookup
+  const openItem = useOpenItem()
+  const linkKey = useMemo(() => (isMarkdown ? linkedIds(docText).join(' ') : ''), [isMarkdown, docText])
+  // The items the note links to, as far as the reader can see them; `key`: the links they answer.
+  const [linked, setLinked] = useState<{ key: string; byId: Map<string, LinkItem> }>({ key: '', byId: new Map() })
+  const linkedRef = useRef(linked)
+  linkedRef.current = linked
   useEffect(() => {
-    if (!kutupItems.ready) return
-    for (const wake of itemWaiters.current.splice(0)) wake()
-  }, [kutupItems.ready])
-  /** The items once loaded (asking for them); empty if they never come. */
-  const whenItems = useCallback((): Promise<KutupItem[]> => {
-    setLinksWanted(true)
-    if (itemsRef.current.ready) return Promise.resolve(itemsRef.current.all)
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => resolve([]), 20_000)
-      itemWaiters.current.push(() => {
-        clearTimeout(timer)
-        resolve(itemsRef.current.all)
-      })
-    })
-  }, [])
+    if (!linkKey) return
+    let current = true
+    lookup.resolve(linkKey.split(' ')).then(
+      (byId) => current && setLinked({ key: linkKey, byId }),
+      () => current && setLinked({ key: linkKey, byId: new Map() }),
+    )
+    return () => {
+      current = false
+    }
+  }, [lookup, linkKey])
+  const linksReady = linked.key === linkKey
   const renderKutupLink = useCallback(
     (href: string, children: ReactNode) => {
       const target = parseKutupHref(href)
-      return <KutupLinkChip item={target ? kutupItems.byId.get(target.id) : undefined} ready={kutupItems.ready}>{children}</KutupLinkChip>
+      return <KutupLinkChip item={target ? linked.byId.get(target.id) : undefined} ready={linksReady}>{children}</KutupLinkChip>
     },
-    [kutupItems],
+    [linked, linksReady],
   )
   // Pictures in Drive shown in the note: opened here, once each.
   const drivePictures = useRef(new Map<string, Promise<string | null>>())
@@ -290,10 +302,10 @@ export default function TextCollabEditor({
     (fileId: string): Promise<string | null> => {
       let hit = drivePictures.current.get(fileId)
       if (!hit) {
-        hit = whenItems().then(async () => {
-          const item = itemsRef.current.byId.get(fileId)
+        hit = lookupRef.current.resolve([fileId]).then(async (found) => {
+          const item = found.get(fileId)
           if (!item?.file || item.kind !== 'image' || item.file.size > MAX_NOTE_IMAGE_BYTES) return null
-          const bytes = new Uint8Array(await (await readFile(item.folder, item.file)).arrayBuffer())
+          const bytes = new Uint8Array(await (await source.read(item.folder, item.file)).arrayBuffer())
           const type = imageTypeOf(bytes)
           return type ? URL.createObjectURL(new Blob([bytes], { type })) : null
         }).catch(() => null)
@@ -301,7 +313,7 @@ export default function TextCollabEditor({
       }
       return hit
     },
-    [whenItems],
+    [source],
   )
   livePreviewRef.current = {
     resolveImage: (src) => {
@@ -313,7 +325,7 @@ export default function TextCollabEditor({
     },
     describeLink: (href) => {
       const target = parseKutupHref(href)
-      const item = target ? itemsRef.current.byId.get(target.id) : undefined
+      const item = target ? linkedRef.current.byId.get(target.id) : undefined
       return item ? { name: item.name, folder: item.type === 'folder' } : undefined
     },
     openLink: (href) => {
@@ -322,16 +334,21 @@ export default function TextCollabEditor({
         if (/^https?:\/\//.test(href)) window.open(href, '_blank', 'noopener,noreferrer')
         return
       }
-      const item = itemsRef.current.byId.get(target.id)
-      if (!item) return
-      if (item.type === 'folder') void navigate(folderPath(item.folder))
-      else openFile(navigate, item.folder, { id: item.id, name: item.name })
+      const known = linkedRef.current.byId.get(target.id)
+      if (known) {
+        openItem(known)
+        return
+      }
+      void lookupRef.current.resolve([target.id]).then((found) => {
+        const item = found.get(target.id)
+        if (item) openItem(item)
+      })
     },
   }
-  // The lookup finished loading: chips can name their items now.
+  // The links were named: chips show their items now.
   useEffect(() => {
     viewRef.current?.dispatch({ effects: refreshLivePreview.of(null) })
-  }, [kutupItems])
+  }, [linked])
   // Source mode on or off, without rebuilding the editor.
   useEffect(() => {
     try {
@@ -349,7 +366,6 @@ export default function TextCollabEditor({
   // The command palette (Ctrl/Cmd+P) and the quick switcher (Ctrl/Cmd+O).
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [switcherOpen, setSwitcherOpen] = useState(false)
-  const navigate = useNavigate()
   // Scroll-percent state shared between editor pane and preview pane in
   // Split mode. The pane that scrolled most-recently is the source of
   // truth; the other mirrors via this state.
@@ -612,7 +628,7 @@ export default function TextCollabEditor({
         // measure, if a click reports no position we move the caret to
         // end-of-document (matches Obsidian/VSCode behavior).
         // `[[` picks a Kutup item to link (`![[` a picture to show).
-        ...(markdownNote && !readOnly ? [autocompletion({ override: [linkPicker({ items: whenItems })], icons: false })] : []),
+        ...(markdownNote && !readOnly ? [autocompletion({ override: [linkPicker({ find: (query, opts) => lookupRef.current.find(query, opts) })], icons: false })] : []),
         // Pasted or dropped pictures go into the note, stored inside it.
         ...(markdownNote && !readOnly ? [EditorView.domEventHandlers({
           // Ctrl/Cmd+Shift+V: the next paste stays plain text.
@@ -752,7 +768,6 @@ export default function TextCollabEditor({
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === 'o' || e.key === 'O')) {
         e.preventDefault()
         setPaletteOpen(false)
-        setLinksWanted(true)
         setSwitcherOpen((o) => !o)
         return
       }
@@ -845,7 +860,6 @@ export default function TextCollabEditor({
         toggleSourceMode: () => setSourceMode((m) => !m),
         showShortcuts: () => setShortcutsOpen(true),
         openSwitcher: () => {
-          setLinksWanted(true)
           setSwitcherOpen(true)
         },
         save: readOnly || !trigger ? null : () => {
@@ -857,23 +871,20 @@ export default function TextCollabEditor({
       }),
     [t, isMarkdown, readOnly, setMdMode, trigger, sourceMode, store],
   )
-  // The switcher: every file and folder you can see, files first.
-  const switcherItems = useMemo<PaletteItem[]>(
-    () =>
-      [...kutupItems.all]
-        .sort((a, b) => (a.type === b.type ? 0 : a.type === 'file' ? -1 : 1))
-        .filter((item) => item.id !== fileId)
+  // The switcher: the files and folders you can see that match by name or
+  // location, files first.
+  const switcherSearch = useCallback(
+    async (query: string): Promise<PaletteItem[]> =>
+      (await lookup.find(query, { limit: SWITCHER_LIMIT, inLocation: true, filesFirst: true }))
+        .filter((item) => item.id !== fileId.toLowerCase())
         .map((item) => ({
           id: item.id,
           label: item.name,
           detail: item.where,
           icon: <KindIcon kind={item.kind} className="size-4" />,
-          run: () => {
-            if (item.type === 'folder') void navigate(folderPath(item.folder))
-            else openFile(navigate, item.folder, { id: item.id, name: item.name })
-          },
+          run: () => openItem(item),
         })),
-    [kutupItems.all, fileId, navigate],
+    [lookup, fileId, openItem],
   )
 
   const statusDot = status === 'ready'
@@ -1116,7 +1127,7 @@ export default function TextCollabEditor({
 
       <NameDialog
 
-        nameTaken={isNameTaken}
+        nameTaken={source.isNameTaken}
         open={namingVersion}
         title={t('editor.nameVersion.title')}
         description={t('editor.nameVersion.description')}
@@ -1152,8 +1163,7 @@ export default function TextCollabEditor({
         title={t('editor.palette.switcher')}
         placeholder={t('editor.palette.switcherPlaceholder')}
         empty={t('editor.palette.switcherEmpty')}
-        items={switcherItems}
-        loading={!kutupItems.ready}
+        search={switcherSearch}
         loadingLabel={t('editor.links.loading')}
       />
       <EditorShortcutsDialog

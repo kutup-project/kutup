@@ -39,7 +39,7 @@ import { canShareFile, useLeaveRemoteFileShare, useSharedFiles, type SharedFile 
 import { useLeaveRemoteShare } from '@kutup/drive-core/mutations'
 import { personOf, usePeople } from '@kutup/drive-core/people'
 import { KutupSharedFrom } from './kutup/sharing/SharedFrom'
-import { useDriveIndex } from '@kutup/editors/driveIndex'
+import { useDriveIndex } from './driveIndex'
 import { sharedByMeRowOf, useSharedByMe, useSharedByMeRows } from '@kutup/drive-core/sharedByMe'
 import { folderLocation } from '@kutup/drive-core/model'
 import { downloadFile, downloadFolderZip, downloadRevision, downloadSelectionZip, FsaRequiredError } from '@kutup/editors/files/downloads'
