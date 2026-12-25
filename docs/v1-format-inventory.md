@@ -246,6 +246,12 @@ An album item is a photo's file key sealed under the album key as Drive
 envelope purpose 12 (`AlbumFileKey`): object = file, parent = album, epoch =
 the album's key epoch, revision = the file key's generation.
 
+A folder's key is also sealed under its parent folder's key, as Drive envelope
+purpose 17 (`ParentCollectionKey`): object = folder, parent = parent folder,
+epoch = the folder's key epoch, revision = the parent's key epoch. A share or
+link to a folder reaches the folders below it through these (vector
+`drive-parent-key-v1.json`).
+
 The Photos library record (`kutup-crypto` `photos_library`, vector
 `photosLibrary`) is one account record (`KUTPAR1`, purpose
 `PhotosLibrary`) under the master key, bound to the account's key binding,

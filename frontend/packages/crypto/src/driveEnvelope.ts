@@ -19,6 +19,8 @@ export const DRIVE_ENVELOPE_PURPOSE = {
   publicLinkFileKey: 11,
   /** A photo's file key under an album's key (object = file, parent = album, epoch = album epoch, revision = generation). */
   albumFileKey: 12,
+  /** A folder's key under its parent folder's key; built only in folderTree.ts. */
+  parentCollectionKey: 17,
 } as const
 
 export type DriveEnvelopePurpose =

@@ -106,6 +106,11 @@ pub enum DriveEnvelopePurpose {
     /// = album, parent = owner, epoch = that key epoch, revision = the
     /// record's revision (docs/plans/photos-tags-album-details.md).
     AlbumRecord = 16,
+    /// A folder's key, sealed under its parent folder's key: object =
+    /// folder, parent = parent folder, epoch = the folder's key epoch,
+    /// revision = the parent's. Whoever holds a folder's key walks down to
+    /// every folder below it (docs/plans/drive-shared-subfolders.md).
+    ParentCollectionKey = 17,
 }
 
 impl DriveEnvelopePurpose {
@@ -124,7 +129,8 @@ impl DriveEnvelopePurpose {
             | Self::PreviousFileKey
             | Self::PublicLinkFileKey
             | Self::AlbumFileKey
-            | Self::PublicLinkPasswordKey => KEY_LEN..=KEY_LEN,
+            | Self::PublicLinkPasswordKey
+            | Self::ParentCollectionKey => KEY_LEN..=KEY_LEN,
             Self::PublicLinkSecret => {
                 KEY_LEN + 1..=KEY_LEN + crate::link_password::MAX_PASSWORD_BYTES
             }
@@ -211,6 +217,7 @@ impl TryFrom<u8> for DriveEnvelopePurpose {
             14 => Ok(Self::PublicLinkPasswordKey),
             15 => Ok(Self::PublicLinkSecret),
             16 => Ok(Self::AlbumRecord),
+            17 => Ok(Self::ParentCollectionKey),
             // Code point 0 is reserved (crypto-agility.md): corrupt, not newer.
             0 => Err(CryptoError::InvalidInput("reserved code point 0".into())),
             _ => Err(CryptoError::NewerThanMe(format!(
@@ -336,6 +343,28 @@ impl DriveEnvelopeContextV1 {
             u64::from(generation),
             file_id,
             album_id,
+        )
+    }
+
+    /// A folder's key of `folder_epoch`, under its parent folder's key of
+    /// `parent_epoch`: bound to both folders and both epochs.
+    pub fn parent_collection_key(
+        folder_id: &str,
+        parent_folder_id: &str,
+        folder_epoch: u32,
+        parent_epoch: u32,
+    ) -> Result<Self> {
+        if folder_id == parent_folder_id {
+            return Err(CryptoError::InvalidInput(
+                "a folder is not its own parent".into(),
+            ));
+        }
+        Self::new(
+            DriveEnvelopePurpose::ParentCollectionKey,
+            folder_epoch,
+            u64::from(parent_epoch),
+            folder_id,
+            parent_folder_id,
         )
     }
 
@@ -823,6 +852,55 @@ mod tests {
                 .as_str(),
         )
         .is_err());
+    }
+
+    #[test]
+    fn a_folder_key_opens_only_from_its_parent_at_both_epochs() {
+        let folder = "11111111-1111-4111-8111-111111111111";
+        let parent = "22222222-2222-4222-8222-222222222222";
+        let other = "33333333-3333-4333-8333-333333333333";
+        let at = DriveEnvelopeContextV1::parent_collection_key;
+        let scope = at(folder, parent, 2, 3).unwrap();
+        assert_eq!(scope.purpose, DriveEnvelopePurpose::ParentCollectionKey);
+        let sealed = seal_b64(&[7u8; 32], &[9u8; 32], scope).unwrap();
+        assert_eq!(open_b64(&sealed, &[9u8; 32], scope).unwrap(), [7u8; 32]);
+        assert!(open_b64(&sealed, &[8u8; 32], scope).is_err());
+        for wrong in [
+            at(folder, parent, 1, 3).unwrap(),
+            at(folder, parent, 2, 4).unwrap(),
+            at(other, parent, 2, 3).unwrap(),
+            at(folder, other, 2, 3).unwrap(),
+            at(parent, folder, 2, 3).unwrap(),
+        ] {
+            assert!(open_b64(&sealed, &[9u8; 32], wrong).is_err());
+        }
+        assert!(at(folder, folder, 1, 1).is_err());
+        assert!(at(folder, parent, 1, 0).is_err());
+    }
+
+    /// Prints `tests/vectors/drive-parent-key-v1.json`:
+    /// `cargo test -p kutup-crypto print_parent_key_vector -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn print_parent_key_vector() {
+        let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+        let folder = "11111111-1111-4111-8111-111111111111";
+        let parent = "22222222-2222-4222-8222-222222222222";
+        let context = DriveEnvelopeContextV1::parent_collection_key(folder, parent, 2, 3).unwrap();
+        let envelope = seal_with_nonce(&[0x71; 32], &[0x72; 32], context, &[0x73; 24]).unwrap();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "folderId": folder,
+                "parentFolderId": parent,
+                "folderEpoch": 2,
+                "parentEpoch": 3,
+                "folderKey": b64(&[0x71; 32]),
+                "parentKey": b64(&[0x72; 32]),
+                "envelope": b64(&envelope),
+            }))
+            .unwrap()
+        );
     }
 
     #[test]
