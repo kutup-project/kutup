@@ -9,7 +9,7 @@
 //   2. the local Y.Doc and awareness,
 //   3. the snapshot trigger (editors only) and the restore handler,
 //   4. local updates and awareness changes sealed and sent,
-//   5. the latest saved state loaded (or the first-content seed claimed),
+//   5. the latest saved state loaded (or the first content made),
 //   6. the relay transport, which replays everything after that state.
 import * as Y from 'yjs'
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness'
@@ -68,7 +68,7 @@ export interface CollabSessionOptions {
   readOnly: boolean
   /**
    * The file's saved states, bound to it: loaded on open, saved by the
-   * trigger, the seed claimed (Kutup: `kutupStates`; the editors: their
+   * trigger, (Kutup: `kutupStates`; the editors: their
    * `DocumentStore`'s).
    */
   states: CollabStates
@@ -181,7 +181,10 @@ export async function openCollabSession(options: CollabSessionOptions): Promise<
     (async (versionId: string, choice: RestoreChoice) => {
       const old = new Y.Doc()
       Y.applyUpdateV2(old, await states.loadStateAt(versionId))
-      if (choice === 'save-and-restore') await trigger.forceSave(options.labels.preRestore())
+      // Nothing is replaced unless what is here now was saved first.
+      if (choice === 'save-and-restore' && !(await trigger.forceSave(options.labels.preRestore()))) {
+        throw new Error('collab: not saved, so not restored')
+      }
       options.replaceContent(doc, old)
       old.destroy()
       // The restore is itself a milestone.
@@ -242,9 +245,7 @@ export async function openCollabSession(options: CollabSessionOptions): Promise<
   awareness.on('update', countCollaborators)
   countCollaborators()
 
-  // 5. The latest saved state, or (never saved) the right to seed the first
-  // content: the server's claim lets exactly one tab insert it.
-  let maySeed = false
+  // 5. The latest saved state, if there is one.
   let neverSaved = false
   try {
     const saved = await states.loadState()
@@ -252,12 +253,6 @@ export async function openCollabSession(options: CollabSessionOptions): Promise<
     if (saved && saved.state.length > 0) {
       Y.applyUpdateV2(doc, saved.state, 'remote')
       position.loaded(saved.seq)
-    } else if (!saved && options.seed && !readOnly) {
-      try {
-        maySeed = await states.claimSeed()
-      } catch (error) {
-        console.warn('collab: claimSeed failed, opening without seed', error)
-      }
     }
   } catch (error) {
     console.warn('collab: failed to load initial content, starting empty', error)
@@ -265,12 +260,11 @@ export async function openCollabSession(options: CollabSessionOptions): Promise<
   // The first content, made now (it is derived through the crypto module)
   // and applied when the relay says hello.
   let seedUpdate: Uint8Array | null = null
-  if (options.seed && (maySeed || (readOnly && neverSaved))) {
+  if (options.seed && neverSaved) {
     try {
       seedUpdate = await options.seed.update()
     } catch (error) {
       console.warn('collab: could not make the first content, opening without it', error)
-      maySeed = false
     }
   }
 
@@ -331,15 +325,12 @@ export async function openCollabSession(options: CollabSessionOptions): Promise<
         if (outboundSeq <= high) outboundSeq = randomSenderSeqPrefix(high)
       }
       const seed = options.seed
-      // The seed claim was ours: insert the first content now, once.
-      if (seed && seedUpdate && maySeed && seed.isEmpty(doc)) {
-        Y.applyUpdate(doc, seedUpdate, 'seed')
-        maySeed = false
-      }
-      // A viewer of a file no editor has opened yet shows the first content
-      // locally (not sent); an editor's seed, when it comes, is the same item.
-      if (seed && seedUpdate && readOnly && neverSaved && hello.headSeq === 0 && seed.isEmpty(doc)) {
-        Y.applyUpdate(doc, seedUpdate, 'remote')
+      // Nothing saved and nothing in the log: the first content goes in. Every
+      // editor sends it rather than one chosen tab, which might close before
+      // its frame leaves; it is the same item from each, so they merge. A
+      // viewer shows it locally (not sent).
+      if (seed && seedUpdate && hello.headSeq === 0 && seed.isEmpty(doc)) {
+        Y.applyUpdate(doc, seedUpdate, readOnly ? 'remote' : 'seed')
       }
       options.onStatus('ready')
     },

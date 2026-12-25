@@ -37,6 +37,8 @@ export default class SafeReporter implements Reporter {
 
   onStdOut(chunk: string | Buffer): void {
     for (const line of chunk.toString().split(/\r?\n/)) {
+      // Counts and hosts only (fixtures/test.ts).
+      if (line.startsWith('E2E PAGE STATE ')) console.log(line)
       if (
         process.env.KUTUP_E2E_AXE_DIAGNOSTICS === '1'
         && line.startsWith('AXE DIAGNOSTIC ')

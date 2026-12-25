@@ -34,6 +34,12 @@ test('restoring an older version brings back that scene, not the latest', async 
   await page.getByRole('button', { name: 'History', exact: true }).click()
   const restore = historyPanel(page).getByRole('button', { name: 'Restore', exact: true })
   await expect.poll(() => restore.count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
+  // A version saved while the history is open is listed in it.
+  const listed = await restore.count()
+  await addRectangle(page)
+  await expect.poll(() => elementCount(page)).toBe(2)
+  await saveState(page)
+  await expect.poll(() => restore.count(), { timeout: 30_000 }).toBe(listed + 1)
   await restore.last().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Restore only' }).click()
   // The empty first version, not overwritten by replaying later changes.

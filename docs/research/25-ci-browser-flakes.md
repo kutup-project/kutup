@@ -71,6 +71,51 @@ next failure on a runner tells the two causes apart: `radixHidden>0` or
 `bodyPointer=none` with no dialog open is a layer left behind;
 `itemButtons=0` with nothing hidden is a list not drawn.
 
+## Spec 30 (trash): a race in the test, fixed 2026-12-23
+
+Master run 51327843521 failed at `30-trash.spec.ts:37`: after "Delete
+forever" and a reload the file was still in the trash
+(`deletedStillListed=1`, no alert).
+
+The test clicked the dialog's button, waited for the row to be gone, and
+reloaded. While a dialog is open the rows behind it are `aria-hidden`, so a
+role query counts none of them: the wait passed at once, and on a slow runner
+the reload cancelled the `DELETE`. With that request delayed by 3 seconds the
+old test fails every time with the same diagnostic line, and passes once it
+waits for the dialog to close, which happens only after the server answered.
+
+**Rule for specs:** after confirming in a dialog, wait for the dialog to close
+(or for something that only the finished action shows) before checking that a
+row is gone, and before a reload. `toHaveCount(0)` on a role query proves
+nothing while a dialog is open.
+
+## Specs 02 and 20: app bugs, fixed 2026-12-23
+
+The rerun of 51327843521 passed Drive and failed at
+`02-note-collaboration.spec.ts:81` (the first text not there exactly once) and
+`20-whiteboard.spec.ts:36` (fewer than two versions in the history).
+
+- **A new note could stay empty for good.** The server's `claim-seed` let one
+  tab place a note's first text, and counted it as placed when the tab asked,
+  not when it was sent. A tab closed in between left the note (or an uploaded
+  text file) empty in the editor for everyone. Now every editor sends it while
+  the log is empty and nothing is saved: the items are identical and merge.
+  Notes already in that state fill in when next opened. Forced in spec 02 by a
+  first tab whose socket never connects; it fails on the old build.
+- **The history panel read its list once,** when opened. A version stored later,
+  by the save under way, autosave or Ctrl+S, never appeared. It now reads the
+  list again after each save.
+- **Found beside them:** a named version asked for during an autosave was
+  dropped without a word; edits made while a save was on its way did not count
+  as unsaved; "Save and restore" restored even when the save had failed.
+- **In the tests:** `noteText` took the hint of an empty note ("Start
+  writing…") for its text, and `saveState` took the previous save's thumbnails
+  for the new version. Either could also have failed these two specs, so the
+  CI failures themselves are explained, not proven, by the app bugs.
+
+`E2E PAGE STATE` never reached the CI logs until this change: the sanitized
+reporter passes only the line kinds it knows, and this one was missing.
+
 ## Next
 
 Read the first `E2E PAGE STATE` lines from master and fix the cause they

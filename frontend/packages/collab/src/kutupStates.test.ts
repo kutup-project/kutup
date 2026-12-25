@@ -177,7 +177,7 @@ describe('kutupStates loading', () => {
   })
 })
 
-describe('kutupStates naming and the seed', () => {
+describe('kutupStates naming', () => {
   it('names the newest version in place', async () => {
     http.get.mockResolvedValue({ data: [version('v2'), version('v1')] })
     http.patch.mockResolvedValue({ data: {} })
@@ -185,20 +185,5 @@ describe('kutupStates naming and the seed', () => {
     expect(await states.newestVersionId()).toBe('v2')
     await states.labelVersion('v2', { label: 'Milestone', keepForever: true })
     expect(http.patch).toHaveBeenCalledWith('/drive/files/f1/versions/v2', { label: 'Milestone', keepForever: true })
-  })
-
-  it('claims the seed: true only for the first to ask', async () => {
-    let claimed = false
-    http.post.mockImplementation((url: string) => {
-      expect(url).toBe('/drive/files/f1/claim-seed')
-      // The server's atomic claim: exactly one caller ever commits.
-      const committed = !claimed
-      claimed = true
-      return Promise.resolve({ data: { committed } })
-    })
-    const tab = () => kutupStates({ fileId: 'f1', fileKey: KEY, keyGeneration: 1 })
-    const answers = await Promise.all([tab().claimSeed(), tab().claimSeed(), tab().claimSeed()])
-    expect(answers.filter(Boolean)).toHaveLength(1)
-    expect(await tab().claimSeed()).toBe(false)
   })
 })

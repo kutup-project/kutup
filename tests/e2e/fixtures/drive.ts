@@ -130,10 +130,11 @@ export async function noteLive(page: Page) {
 
 /**
  * The note as drawn. Live preview hides Markdown marks (a heading's `#`)
- * away from the cursor, so compare words, not marks.
+ * away from the cursor, so compare words, not marks. The hint an empty note
+ * shows ("Start writing…") is not its text: '' then.
  */
 export async function noteText(page: Page): Promise<string> {
-  return page.locator('.cm-content').innerText()
+  return page.locator('.cm-content').evaluate((el) => (el.querySelector('.cm-placeholder') ? '' : (el as HTMLElement).innerText))
 }
 
 /** Types at the end of a note, as a person would. */

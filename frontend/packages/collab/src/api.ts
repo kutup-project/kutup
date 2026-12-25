@@ -73,21 +73,6 @@ export async function deleteVersion(fileId: string, vid: string, base = localBas
   await api.delete(`${base}/versions/${vid}`)
 }
 
-/**
- * Claim the first-seeder slot for a fresh collab file. Server runs an
- * atomic UPDATE; exactly one caller for a given file ever gets
- * `committed: true`. Used by TextCollabEditor's cold-start to avoid two
- * tabs both inserting `initialContent` and CRDT-merging into duplicate.
- *
- * Idempotent — once committed, all later callers (including from new
- * tab sessions) see committed=false and must wait for WS replay to
- * populate their local Y.Text.
- */
-export async function claimSeed(fileId: string, base = localBase(fileId)): Promise<{ committed: boolean }> {
-  const r = await api.post<{ committed: boolean }>(`${base}/claim-seed`)
-  return r.data
-}
-
 export interface NewVersion {
   /** `file`: the whole file (office, whiteboard, restored copy); `yjs`: a note's state. */
   kind: 'file' | 'yjs'

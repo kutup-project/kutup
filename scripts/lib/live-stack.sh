@@ -29,6 +29,9 @@ export RATE_LIMIT_DEVICE_REGISTRATIONS_PER_MIN=1000
 # limits, entitlements and settings from one address, and with sign-ins fast
 # (dryoc optimized in test builds) they make more than 120 such calls a minute.
 export RATE_LIMIT_ADMIN_PER_MIN=1000
+# Every test asks from one address: the alias tests' lookups and the rename
+# tests' fell into one minute on a fast runner.
+export RATE_LIMIT_USER_LOOKUP_PER_MIN=1000
 # Held names freed within seconds of their date, for the renames test.
 export NAME_SWEEP_SECONDS=2
 export POSTGRES_DB="kutup_backup_test"

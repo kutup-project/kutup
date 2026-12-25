@@ -841,15 +841,17 @@ function WholeFileActions({
   const [naming, setNaming] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [restoring, setRestoring] = useState<string | null>(null)
-  const savingRef = useRef(false)
+  // The save under way: one at a time.
+  const savingRef = useRef<Promise<boolean> | null>(null)
+  const waitingRef = useRef(false)
+  // Saves stored here, so an open history shows them.
+  const [saves, setSaves] = useState(0)
   // What the last save stored, so saving unchanged content stores nothing
   // (and naming it names that version, as CryptPad's snapshots do).
   const lastSaved = useRef<{ digest: string; versionId: string } | null>(null)
 
-  const save = useCallback(
+  const saveOnce = useCallback(
     async (opts: { label?: string; keepForever?: boolean; quiet?: boolean } = {}) => {
-      if (savingRef.current) return false
-      savingRef.current = true
       setSaving(true)
       let settle: ((stored: boolean) => void) | undefined
       try {
@@ -869,6 +871,7 @@ function WholeFileActions({
               label: opts.label,
               keepForever: Boolean(opts.keepForever),
             })
+            setSaves((n) => n + 1)
           }
           if (!opts.quiet) {
             setJustSaved(true)
@@ -881,6 +884,7 @@ function WholeFileActions({
         // What shows the file (its size and content) reads it again.
         store.saved(doc)
         lastSaved.current = { digest, versionId }
+        setSaves((n) => n + 1)
         if (kind === 'whiteboard') store.storeThumbnails(doc, versionId, () => drawWhiteboard(bytes))
         if (kind === 'office' && officePdf) store.storeThumbnails(doc, versionId, () => drawOffice(officePdf, isSpreadsheet))
         if (!opts.quiet) {
@@ -893,11 +897,32 @@ function WholeFileActions({
         if (!opts.quiet) toast.error(store.isQuotaExceeded(error) ? t('editor.quotaSave') : t('common.tryAgain'))
         return false
       } finally {
-        savingRef.current = false
         setSaving(false)
       }
     },
     [getBytes, doc, store, kind, officePdf, isSpreadsheet, logPosition, t],
+  )
+
+  // A save someone asked for follows the one under way instead of being
+  // dropped (it holds what was drawn since); plain ones waiting are one.
+  const save = useCallback(
+    async (opts: { label?: string; keepForever?: boolean; quiet?: boolean } = {}) => {
+      const plain = !opts.label
+      if (savingRef.current && plain) {
+        if (opts.quiet || waitingRef.current) return false
+        waitingRef.current = true
+      }
+      while (savingRef.current) await savingRef.current
+      if (plain) waitingRef.current = false
+      const run = saveOnce(opts)
+      savingRef.current = run
+      try {
+        return await run
+      } finally {
+        savingRef.current = null
+      }
+    },
+    [saveOnce],
   )
 
   // Ctrl/Cmd+S anywhere on the page. OnlyOffice runs in a frame and forwards
@@ -928,13 +953,15 @@ function WholeFileActions({
       const old = (await store.loadAt(doc, versionId)).bytes
       const time = new Date().toLocaleString()
       if (choice === 'save-and-restore') {
-        await save({ label: t('editor.preRestoreLabel', { time }), quiet: true })
+        // Nothing is replaced unless what is here now was saved first.
+        if (!(await save({ label: t('editor.preRestoreLabel', { time }), quiet: true }))) throw new Error('not saved, so not restored')
       }
       // Restoring appends: the old content becomes the newest version, and
       // the log so far (edits to what it replaces) is behind it.
       const position = logPosition?.() ?? null
       const restored = await store.saveFile(doc, old, { label: t('editor.restoredLabel', { time }), position })
       store.saved(doc)
+      setSaves((n) => n + 1)
       toast.success(t('editor.restored'), { id })
       onRestored(old, { versionId: restored.id, seq: restored.seqAtSnapshot })
     } catch (error) {
@@ -979,7 +1006,7 @@ function WholeFileActions({
 
       {historyOpen ? (
         <HistoryDrawer onClose={() => setHistoryOpen(false)}>
-          <VersionHistoryPanel doc={doc} onRestore={setRestoring} />
+          <VersionHistoryPanel doc={doc} onRestore={setRestoring} saves={saves} />
         </HistoryDrawer>
       ) : null}
 
