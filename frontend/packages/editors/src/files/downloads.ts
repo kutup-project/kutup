@@ -128,7 +128,7 @@ async function zipEntry(folder: Folder, file: DriveFile, path: string): Promise<
   return entry
 }
 
-/** A folder's files (not its subfolders) as one ZIP, split at 2 GiB. */
+/** A folder's files (not its subfolders) as one ZIP. */
 export async function downloadFolderZip(folder: Folder, onProgress: (done: number, total: number) => void): Promise<'empty' | 'done'> {
   const files = (await loadFolderFiles(folder)).filter((f) => f.fileKey && f.name)
   if (files.length === 0) return 'empty'

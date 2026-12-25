@@ -60,7 +60,7 @@ Both are cheapest before the wipe.
 | Pause and resume by hand | (server-driven pause only) | ❌ neither |
 | Empty-file confirmation | `sections/transferManager/connectedComponents/EmptyFileConfirmModal.tsx` | ❌ |
 | Download progress in the transfer manager | `modules/download/DownloadManager.ts` | 🟡 ZIP progress in a toast; single files stream without a list |
-| Folders and selections as ZIP | `modules/download/ArchiveStreamGenerator.ts` | 🟡 any size in every browser, split into ZIPs of 2 GB (`files/src/zipDownload.ts`); a single file over 4 GB needs ZIP64, which our ZIP writer lacks |
+| Folders and selections as ZIP | `modules/download/ArchiveStreamGenerator.ts` | ✅ one ZIP of any size in every browser, ZIP64 past 4 GB (`files/src/zipDownload.ts`, `client-zip` as Proton's) |
 | Large files in every browser | `modules/fileSaver/fileSaver.ts` (memory, OPFS or a service worker stream) | ✅ File System Access in Chrome and Edge; elsewhere the service worker streams to disk past 64 MiB (`files/src/download/workerDownload.ts`). A private window without service workers holds the file in memory, up to the site's limit |
 | Signature or integrity problem on download: cancel or continue | `modals/SignatureIssueModal/SignatureIssueModal.tsx` | ✅ blocks are verified against the signed manifest; a bad block stops the download |
 | Malware scan on download | `modules/download/malwareDetection/malwareDetection.ts` | ❌ (it would send file hashes to a service: decide first) |
@@ -170,7 +170,6 @@ What people hit first, with whether the fix needs the server or the schema:
    download, delete one): built (`features/versions/VersionHistoryDialog.tsx`).
 4. ~~**Large downloads in Firefox and Safari**~~: built (2026-12-25,
    [`drive-block-format.md`](drive-block-format.md) §4, "Downloads to disk").
-   Left: ZIP64, for a file over 4 GB inside a ZIP.
 5. ~~**Details dialog**~~ (size, type, dates, uploader, signer, location,
    shares): built (`features/details/DetailsDialog.tsx`).
 6. **Live updates** while a folder is open: **schema** (Drive tables into

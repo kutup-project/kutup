@@ -51,7 +51,7 @@ export function uniqueName(name: string, used: Set<string>): string {
   return candidate
 }
 
-/** Several photos as one ZIP (split at 2 GiB, as Drive's). */
+/** Several photos as one ZIP. */
 export async function downloadPhotosZip(
   photos: readonly Photo[],
   archive: string,

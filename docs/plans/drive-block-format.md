@@ -670,7 +670,8 @@ does (`download.ts`, `downloadSW.ts`; built 2026-12-25,
   Blob limit. The page must stay open: leaving it asks first.
 - `frame-src 'self'` in the strict policy of Drive, Photos and Chat is for
   that frame. Office has no worker: its files are documents.
-- A ZIP over 2 GB is several ZIPs, each a download of its own.
+- A ZIP is one archive of any size, in every browser (`client-zip`, as
+  Proton's: ZIP64 where a file or the archive passes 4 GB).
 
 ## 5. Other clients
 

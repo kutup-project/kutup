@@ -82,7 +82,8 @@ async function upload(page: Page, path: string, name: string) {
   await page.getByRole('button', { name: 'New' }).first().click()
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('menuitem', { name: 'Upload files' }).click()])
   await chooser.setFiles(path)
-  await expect(item(page, name)).toBeVisible({ timeout: 60_000 })
+  // Encrypting 92 MB takes Firefox over a minute on a busy machine.
+  await expect(item(page, name)).toBeVisible({ timeout: 180_000 })
   // The upload's own row can come before its last byte.
   await expect(async () => {
     await page.reload()
@@ -91,7 +92,7 @@ async function upload(page: Page, path: string, name: string) {
 }
 
 test('a file and a ZIP too large for memory are streamed to disk by the service worker', async ({ browser }, info) => {
-  test.setTimeout(300_000)
+  test.setTimeout(480_000)
   const name = `large-${info.project.name}-${Date.now()}.bin`
   const path = join(tmpdir(), name)
   const digest = await largeFile(path)
