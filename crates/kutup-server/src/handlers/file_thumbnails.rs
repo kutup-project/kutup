@@ -50,7 +50,9 @@ pub(crate) async fn current_object(
 }
 
 fn parse_variant(value: &str) -> AppResult<ThumbnailVariant> {
-    ThumbnailVariant::try_from(value).map_err(|_| AppError::not_found("not found"))
+    value
+        .parse::<ThumbnailVariant>()
+        .map_err(|_| AppError::not_found("not found"))
 }
 
 #[derive(Debug, Deserialize)]
@@ -367,7 +369,7 @@ pub async fn delete(
     }
     tx.commit().await?;
     for (variant, _, _, object_id) in removed {
-        let Ok(variant) = ThumbnailVariant::try_from(variant.as_str()) else {
+        let Ok(variant) = variant.parse::<ThumbnailVariant>() else {
             continue;
         };
         let _ = state

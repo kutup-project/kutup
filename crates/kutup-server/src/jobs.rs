@@ -1494,7 +1494,8 @@ async fn drive_keys_in_use(
         .map(|(file, revision)| revision_path(file, revision))
         .collect();
     for (file, variant, object) in thumbnails {
-        let variant = kutup_crypto::thumbnail::ThumbnailVariant::try_from(variant.as_str())
+        let variant = variant
+            .parse::<kutup_crypto::thumbnail::ThumbnailVariant>()
             .map_err(|_| anyhow::anyhow!("thumbnail variant {variant}"))?;
         keys.insert(crate::handlers::file_thumbnails::thumbnail_storage_path(
             file, variant, object,
