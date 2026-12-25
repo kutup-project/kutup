@@ -1,6 +1,6 @@
 # Drive: sharing a folder shares what is in it
 
-**Status:** proposed (2026-12-25), waiting for approval. Item 2 of
+**Status:** approved (2026-12-25), slice 1 in progress. Item 2 of
 [`drive-parity.md`](drive-parity.md)'s gaps, widened: a public link *and* a
 share with people both cover one folder's own files today, never its
 subfolders, and nothing in the dialogs says so.
@@ -88,7 +88,7 @@ plan: the owner's envelope can't be made by them, so it needs its own design.
 - Browser: a link with folders three deep, with a password, in the strict
   CSP; interrupting a tree re-key and finishing it after a new sign-in.
 
-## Decisions asked
+## Decisions (2026-12-25: yes to all three)
 
 1. Existing shares stay on one folder until the owner includes subfolders?
    (Recommended: yes.)
