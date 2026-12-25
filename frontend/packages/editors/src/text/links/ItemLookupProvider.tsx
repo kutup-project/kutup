@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useDriveSource } from '@kutup/drive-source/context'
 import type { FileView, FolderTree, FolderView } from '@kutup/drive-source/source'
 import { fold, matches, terms } from '../../search'
-import { folderName, ItemLookupContext, itemOfHit, type ItemLookup, type LinkItem } from './itemLookup'
+import { folderName, ItemLookupContext, itemOfHit, type FindOptions, type ItemLookup, type LinkItem } from './itemLookup'
 
 /** How long a lookup waits for the index before answering with what it has. */
 const INDEX_WAIT_MS = 20_000
@@ -85,13 +85,27 @@ function IndexLoader({ onLoaded }: { onLoaded: (loaded: Loaded) => void }) {
   return null
 }
 
-/** Items with every word, those starting with the first word first (else in their order). */
-function best(pool: LinkItem[], query: string): LinkItem[] {
+/**
+ * The items `opts` finds, best first: every word in the name, then a name
+ * starting with the first word; files first with `filesFirst`; otherwise in
+ * the pool's order. Ordered before `limit` cuts, so no kind is crowded out.
+ */
+function best(pool: readonly LinkItem[], query: string, opts: Omit<FindOptions, 'limit' | 'kinds'> = {}): LinkItem[] {
   const words = terms(query)
-  if (words.length === 0) return pool
-  const found = pool.filter((i) => matches(i.name, words))
-  const starts = (i: LinkItem) => (fold(i.name).startsWith(words[0]) ? 0 : 1)
-  return found.sort((a, b) => starts(a) - starts(b))
+  const scored: { item: LinkItem; score: number; order: number }[] = []
+  pool.forEach((item, order) => {
+    let score = 0
+    if (words.length > 0) {
+      const inName = matches(item.name, words)
+      if (!inName && !(opts.inLocation && matches(`${item.name} ${item.where}`, words))) return
+      score = (inName ? 2 : 0) + (fold(item.name).startsWith(words[0]) ? 1 : 0)
+    }
+    scored.push({ item, score, order })
+  })
+  const fileRank = (i: LinkItem) => (opts.filesFirst && i.type !== 'file' ? 1 : 0)
+  return scored
+    .sort((a, b) => b.score - a.score || fileRank(a.item) - fileRank(b.item) || a.order - b.order)
+    .map((s) => s.item)
 }
 
 function IndexLookup({ children }: { children: ReactNode }) {
@@ -121,9 +135,9 @@ function IndexLookup({ children }: { children: ReactNode }) {
   }, [])
   const lookup = useMemo<ItemLookup>(
     () => ({
-      async find(query, { limit, kinds }) {
+      async find(query, { limit, kinds, ...order }) {
         const { all } = await items()
-        return best(kinds ? all.filter((i) => kinds.has(i.kind)) : all, query).slice(0, limit)
+        return best(kinds ? all.filter((i) => kinds.has(i.kind)) : all, query, order).slice(0, limit)
       },
       async resolve(ids) {
         const { byId } = await items()
@@ -154,8 +168,8 @@ function ServerLookup({ children }: { children: ReactNode }) {
   const myFiles = t('file.myFiles')
   const lookup = useMemo<ItemLookup>(
     () => ({
-      async find(query, { limit, kinds }) {
-        const hits = await source.findItems!(query, { limit, kinds })
+      async find(query, opts) {
+        const hits = await source.findItems!(query, opts)
         return hits.map((h) => itemOfHit(h, myFiles)).filter((i): i is LinkItem => i !== null)
       },
       async resolve(ids) {

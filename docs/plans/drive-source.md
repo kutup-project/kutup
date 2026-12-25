@@ -619,7 +619,11 @@ Drive suite pass unchanged before merging.
   `itemsById` (both answer `SearchHitView`s). The note editor reads only
   `ItemLookup`; Kutup's index lookup (`useDriveIndex`) moves to
   `@kutup/drive-kutup` with the source that uses it. `CommandPalette` takes
-  `search` beside `items`, so the switcher asks as you type. A link's id is
+  `search` beside `items`, so the switcher asks as you type. The switcher
+  keeps what it did: a word may be in an item's location ("trips report"
+  finds a report in Trips), and files come before folders before the list
+  is cut (`inLocation` and `filesFirst`, which a server's `findItems` gets
+  too). A link's id is
   the source's own: letters, digits, `-` and `_`, up to 64, matched without
   case (Kutup's UUIDs as before). The version name dialog asks
   `DriveSource.isNameTaken`. Browser spec 249 covers `[[`, a link chip and

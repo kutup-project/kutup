@@ -86,6 +86,34 @@ describe('itemLookup over an index', () => {
     expect(await lookup().find('trip', { limit: 1 })).toHaveLength(1)
   })
 
+  it('with inLocation, finds by a word of the location too, a name with every word first', async () => {
+    const lookup = lookupOf(source)
+    expect(await answer(lookup().find('trips plan', { limit: 10 }))).toEqual([])
+    expect((await lookup().find('trips plan', { limit: 10, inLocation: true })).map((i) => i.name)).toEqual(['Old trip plan.md'])
+    // "Trips" has both words in its name; the files have "trips" only in their location.
+    expect((await lookup().find('trips', { limit: 10, inLocation: true })).map((i) => i.name)).toEqual([
+      'Trips',
+      'Old trip plan.md',
+      'Trip photo.png',
+    ])
+  })
+
+  it('with filesFirst, puts files before folders before the limit cuts', async () => {
+    const many = Array.from({ length: 150 }, (_, n) => folder(`fo-${n}`, `Trip ${n}`))
+    const big = { all: [root, ...many], byId: new Map([root, ...many].map((f) => [f.id, f])) } as unknown as FolderTree
+    const lookup = lookupOf({
+      useSearchIndex: () => ({ index: big, files: [{ folder: many[0], file: file('f-one', 'Trip notes.md', 'note') }], loading: false }),
+      useSharedFiles: () => ({ data: [], isPending: false }),
+      isOpen: () => true,
+    } as unknown as DriveSource)
+    const empty = await answer(lookup().find('', { limit: 100, filesFirst: true }))
+    expect(empty).toHaveLength(100)
+    expect(empty[0].id).toBe('f-one')
+    expect((await lookup().find('trip', { limit: 100, filesFirst: true }))[0].id).toBe('f-one')
+    // Without it, folders come first and fill the limit.
+    expect((await lookup().find('', { limit: 100 })).some((i) => i.id === 'f-one')).toBe(false)
+  })
+
   it('names the linked items the reader can see, ids without case', async () => {
     const lookup = lookupOf(source)
     const byId = await answer(lookup().resolve(['AAAA-TRIPS', 'f-shared', 'gone']))
@@ -104,7 +132,10 @@ describe('itemLookup on a server', () => {
   it('asks the server and keeps the named items', async () => {
     const lookup = lookupOf(source)
     const found = await lookup().find('plan', { limit: 5 })
-    expect(findItems).toHaveBeenCalledWith('plan', { limit: 5, kinds: undefined })
+    expect(findItems).toHaveBeenCalledWith('plan', { limit: 5 })
+    // The switcher's options reach the server, which orders before it cuts.
+    await lookup().find('trips plan', { limit: 100, inLocation: true, filesFirst: true })
+    expect(findItems).toHaveBeenLastCalledWith('trips plan', { limit: 100, inLocation: true, filesFirst: true })
     expect(found.map((i) => [i.type, i.name, i.where])).toEqual([
       ['file', 'Plan.md', 'file.myFiles / Docs'],
       ['folder', 'Docs', 'file.myFiles'],

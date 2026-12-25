@@ -317,10 +317,15 @@ export type SearchCapability =
       /**
        * The first `limit` folders and files whose name has every word of
        * `query`, best first (`kinds`: only these): what a note's `[[` picker
-       * and its switcher offer. An empty query: what the server offers first
-       * (none is fine).
+       * and its switcher offer. With `inLocation` a word may also be in the
+       * item's location (an item with every word in its name first); with
+       * `filesFirst` files come before folders, before the cut at `limit`.
+       * An empty query: what the server offers first (none is fine).
        */
-      findItems: (query: string, opts: { limit: number; kinds?: ReadonlySet<ItemKind>; signal?: AbortSignal }) => Promise<SearchHitView[]>
+      findItems: (
+        query: string,
+        opts: { limit: number; kinds?: ReadonlySet<ItemKind>; inLocation?: boolean; filesFirst?: boolean; signal?: AbortSignal },
+      ) => Promise<SearchHitView[]>
       /**
        * The folders and files with these ids that the person can see; the
        * others are left out (a link grants no access). What a note's links

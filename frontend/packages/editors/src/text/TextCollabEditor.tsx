@@ -871,12 +871,12 @@ function NoteEditor({
       }),
     [t, isMarkdown, readOnly, setMdMode, trigger, sourceMode, store],
   )
-  // The switcher: the files and folders you can see that match, files first.
+  // The switcher: the files and folders you can see that match by name or
+  // location, files first.
   const switcherSearch = useCallback(
     async (query: string): Promise<PaletteItem[]> =>
-      (await lookup.find(query, { limit: SWITCHER_LIMIT }))
+      (await lookup.find(query, { limit: SWITCHER_LIMIT, inLocation: true, filesFirst: true }))
         .filter((item) => item.id !== fileId.toLowerCase())
-        .sort((a, b) => (a.type === b.type ? 0 : a.type === 'file' ? -1 : 1))
         .map((item) => ({
           id: item.id,
           label: item.name,

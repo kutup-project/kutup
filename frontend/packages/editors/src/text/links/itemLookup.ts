@@ -26,14 +26,29 @@ export interface LinkItem {
   where: string
 }
 
+/** What `find` looks for, and how it orders what it found. */
+export interface FindOptions {
+  limit: number
+  /** Only these kinds. */
+  kinds?: ReadonlySet<ItemKind>
+  /**
+   * A word may also be in where the item is (its path), so "trips report"
+   * finds a report in Trips; an item with every word in its name still
+   * comes first. The switcher's search.
+   */
+  inLocation?: boolean
+  /** Files before folders, before the cut at `limit` (the switcher). */
+  filesFirst?: boolean
+}
+
 export interface ItemLookup {
   /**
-   * At most `limit` items whose name has every word of `query`, best first
-   * (a name that starts with the first word before one that has it
-   * elsewhere); `kinds`: only these. An empty query: what the source offers
-   * first (the index: everything, folders first).
+   * At most `limit` items whose name has every word of `query` (or its
+   * location, with `inLocation`), best first: a name with every word, then
+   * a name that starts with the first word. An empty query: what the source
+   * offers first (the index: everything, folders first unless `filesFirst`).
    */
-  find(query: string, opts: { limit: number; kinds?: ReadonlySet<ItemKind> }): Promise<LinkItem[]>
+  find(query: string, opts: FindOptions): Promise<LinkItem[]>
   /** The items with these ids (as links write them: lowercase) that this reader can see; the others are missing. */
   resolve(ids: readonly string[]): Promise<Map<string, LinkItem>>
 }
