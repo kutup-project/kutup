@@ -8,7 +8,7 @@ Contributions are welcome. This guide covers local development setup for both th
 
 | Tool | Version | Install |
 |------|---------|---------|
-| Rust | 1.91.1+ (stable) | https://rustup.rs/ |
+| Rust | 1.91.1+ (stable); CI is pinned to 1.101.0 | https://rustup.rs/ |
 | Node.js | 22 (project and CI job runtime) | https://nodejs.org/ |
 | pnpm | 10.28.2 (root package and CI) | `corepack enable` |
 | Docker + Compose v2 | latest | https://docs.docker.com/get-docker/ |
@@ -274,6 +274,12 @@ Playwright lines) and the Mail gate (`scripts/test-mail-inbound.sh`, a real
 Stalwart with SMTP and GnuPG). Run them locally before opening a pull request,
 with `scripts/gate.sh browser …` and `scripts/gate.sh live …`. They carry the image builds' Cargo caches between
 runs. Dependabot pull requests also skip the backup-lifecycle job.
+
+CI's Rust is pinned (`dtolnay/rust-toolchain@1.101.0` in
+`.github/workflows/ci.yml`): a new stable release brings new clippy lints,
+and `-D warnings` then failed master and held back a deploy on 2026-12-25.
+Raise the pin in a change of its own, with the lints it brings fixed. To run
+a gate as CI does: `RUSTUP_TOOLCHAIN=1.101.0 scripts/gate.sh static`.
 
 Changes confined to `.github/workflows/**` run the separate lightweight
 `Workflow validation` workflow. It exercises `actions/checkout@v7`,

@@ -661,7 +661,7 @@ fn local_state_payloads_are_bound_to_purpose_and_profile() {
 fn thumbnail_matches_canonical_vector() {
     use kutup_crypto::thumbnail::{self, Thumbnail, ThumbnailFormat, ThumbnailVariant};
     let v = load_crypto().thumbnail;
-    let variant = ThumbnailVariant::try_from(v.variant.as_str()).unwrap();
+    let variant = v.variant.parse::<ThumbnailVariant>().unwrap();
     assert_eq!(v.format, "jpeg");
     let expected = Thumbnail {
         format: ThumbnailFormat::Jpeg,
