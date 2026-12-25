@@ -246,7 +246,8 @@ pub async fn thumbnail(
         let share = outgoing_share(&state, &authenticated, &headers, false).await?;
         let file_id =
             Uuid::parse_str(&file_id).map_err(|_| AppError::not_found("file not found"))?;
-        let variant = ThumbnailVariant::try_from(variant.as_str())
+        let variant = variant
+            .parse::<ThumbnailVariant>()
             .map_err(|_| AppError::not_found("not found"))?;
         if !share_reaches(&state.pool, share.collection_id, file_id).await? {
             return Err(AppError::not_found("file not found"));
@@ -396,7 +397,8 @@ pub async fn proxy_thumbnail(
     .await?;
     let share = incoming_share(&state, &user, &share_id).await?;
     let file_id = Uuid::parse_str(&file_id).map_err(|_| AppError::not_found("file not found"))?;
-    let variant = ThumbnailVariant::try_from(variant.as_str())
+    let variant = variant
+        .parse::<ThumbnailVariant>()
         .map_err(|_| AppError::not_found("not found"))?;
     let response = configured_stack(&state)?
         .send_streamed(

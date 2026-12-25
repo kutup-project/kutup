@@ -12,6 +12,18 @@
 # exactly one source state. Log in first: docker login ghcr.io
 set -euo pipefail
 
+# The registry now and then refuses an upload it accepts a moment later
+# ("unknown blob"): three tries, and what did arrive is not sent again.
+push_image() {
+  local try
+  for try in 1 2 3; do
+    docker push "$1" && return 0
+    [ "$try" = 3 ] || { echo "publish-images: pushing $1 failed (try $try), trying again" >&2; sleep $((try * ${PUSH_RETRY_SECONDS:-10})); }
+  done
+  echo "publish-images: could not push $1" >&2
+  return 1
+}
+
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 registry="${KUTUP_IMAGE_REGISTRY:-ghcr.io/kutup-project}"
 push=1
@@ -58,9 +70,9 @@ build kutup-web frontend/Dockerfile "Kutup web apps"
 build kutup-stalwart-setup stalwart/Dockerfile "Kutup Stalwart setup" stalwart
 
 if [ "$push" = 1 ]; then
-  docker push "$registry/kutup-server:$tag"
-  docker push "$registry/kutup-web:$tag"
-  docker push "$registry/kutup-stalwart-setup:$tag"
+  for image in kutup-server kutup-web kutup-stalwart-setup; do
+    push_image "$registry/$image:$tag"
+  done
 fi
 
 echo

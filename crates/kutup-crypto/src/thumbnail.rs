@@ -68,10 +68,10 @@ impl ThumbnailVariant {
     }
 }
 
-impl TryFrom<&str> for ThumbnailVariant {
-    type Error = CryptoError;
+impl std::str::FromStr for ThumbnailVariant {
+    type Err = CryptoError;
 
-    fn try_from(value: &str) -> Result<Self> {
+    fn from_str(value: &str) -> Result<Self> {
         match value {
             "sm" => Ok(Self::Small),
             "lg" => Ok(Self::Large),
@@ -407,13 +407,13 @@ mod tests {
     #[test]
     fn parses_variants_by_id() {
         assert_eq!(
-            ThumbnailVariant::try_from("sm").unwrap(),
+            "sm".parse::<ThumbnailVariant>().unwrap(),
             ThumbnailVariant::Small
         );
         assert_eq!(
-            ThumbnailVariant::try_from("lg").unwrap(),
+            "lg".parse::<ThumbnailVariant>().unwrap(),
             ThumbnailVariant::Large
         );
-        assert!(ThumbnailVariant::try_from("xl").is_err());
+        assert!("xl".parse::<ThumbnailVariant>().is_err());
     }
 }

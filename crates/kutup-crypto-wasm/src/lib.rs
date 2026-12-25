@@ -1159,7 +1159,9 @@ struct ThumbnailView {
 }
 
 fn thumbnail_variant(value: &str) -> Result<ThumbnailVariant, JsValue> {
-    ThumbnailVariant::try_from(value).map_err(|error| js_error(&error.to_string()))
+    value
+        .parse::<ThumbnailVariant>()
+        .map_err(|error| js_error(&error.to_string()))
 }
 
 /// Frame, pad and seal a thumbnail under the file key
