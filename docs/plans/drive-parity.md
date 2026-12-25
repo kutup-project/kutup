@@ -60,8 +60,8 @@ Both are cheapest before the wipe.
 | Pause and resume by hand | (server-driven pause only) | ❌ neither |
 | Empty-file confirmation | `sections/transferManager/connectedComponents/EmptyFileConfirmModal.tsx` | ❌ |
 | Download progress in the transfer manager | `modules/download/DownloadManager.ts` | 🟡 ZIP progress in a toast; single files stream without a list |
-| Folders and selections as ZIP | `modules/download/ArchiveStreamGenerator.ts` | 🟡 ZIP over 1 GB only in Chrome or Edge (`files/src/zipDownload.ts`) |
-| Large files in every browser | `modules/fileSaver/fileSaver.ts` (memory, OPFS or a service worker stream) | 🟡 File System Access in Chrome and Edge; Firefox and Safari buffer in memory and refuse large files (`drive.fileTooLargeForBrowser`). A service worker stream would close it |
+| Folders and selections as ZIP | `modules/download/ArchiveStreamGenerator.ts` | ✅ one ZIP of any size in every browser, ZIP64 past 4 GB (`files/src/zipDownload.ts`, `client-zip` as Proton's) |
+| Large files in every browser | `modules/fileSaver/fileSaver.ts` (memory, OPFS or a service worker stream) | ✅ File System Access in Chrome and Edge; elsewhere the service worker streams to disk past 64 MiB (`files/src/download/workerDownload.ts`). A private window without service workers holds the file in memory, up to the site's limit |
 | Signature or integrity problem on download: cancel or continue | `modals/SignatureIssueModal/SignatureIssueModal.tsx` | ✅ blocks are verified against the signed manifest; a bad block stops the download |
 | Malware scan on download | `modules/download/malwareDetection/malwareDetection.ts` | ❌ (it would send file hashes to a service: decide first) |
 | Import from Google Drive (Easy Switch) | `sections/sidebar/EasySwitchSidebarSection.tsx` | ❌ |
@@ -168,8 +168,8 @@ What people hit first, with whether the fix needs the server or the schema:
    (link keys per subfolder, or a link-to-epoch table).
 3. ~~**Version history for every file**~~ in Drive (open, restore,
    download, delete one): built (`features/versions/VersionHistoryDialog.tsx`).
-4. **Large downloads in Firefox and Safari:** a service worker stream, as
-   Proton's. Client only.
+4. ~~**Large downloads in Firefox and Safari**~~: built (2026-12-25,
+   [`drive-block-format.md`](drive-block-format.md) §4, "Downloads to disk").
 5. ~~**Details dialog**~~ (size, type, dates, uploader, signer, location,
    shares): built (`features/details/DetailsDialog.tsx`).
 6. **Live updates** while a folder is open: **schema** (Drive tables into

@@ -14,6 +14,7 @@
   "dependencies": {
     "@kutup/crypto": "workspace:*",
     "@kutup/session": "workspace:*",
+    "client-zip": "^2.6.0",
     "exifreader": "^4.46.0",
     "fflate": "^0.8.3",
     "libheif-js": "^1.23.2",

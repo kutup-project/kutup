@@ -125,6 +125,8 @@ strict_policy() {
       fi
       ;;
   esac
+  # Drive, Photos and Chat add 'self' for the hidden frame a large download is
+  # saved from (/sw/download/, answered by the service worker).
   case "$app" in
     # Quick Look shows PDFs in a frame of their decrypted blob: URL; a
     # hidden, read-only editor sandbox draws office files' previews
@@ -132,15 +134,18 @@ strict_policy() {
     # Whiteboards, diagrams and maths (Excalidraw, mermaid, KaTeX) write
     # style attributes into the SVG and HTML they make.
     drive)
-      frames="$editor_origin $calendar_origin blob:"
+      frames="'self' $editor_origin $calendar_origin blob:"
       style_attrs="; style-src-attr 'unsafe-inline'"
       ;;
     # Photos reads a decrypted original back from its blob: URL to convert it.
-    photos) connect="$connect blob:" ;;
+    photos)
+      connect="$connect blob:"
+      frames="'self'"
+      ;;
     # Group calls; PDF attachments in a blob: frame.
     chat)
       connect="$connect$(if [ -n "$sfu" ]; then printf ' %s' "$sfu"; fi)"
-      frames="blob:"
+      frames="'self' blob:"
       ;;
     # The message body is a sandboxed srcdoc frame (it inherits this policy);
     # PDF attachments open in a blob: frame. Remote images come through the

@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
+import { exactBytes } from '../../../crypto/src/bytes'
 import { STREAM_ANSWER_HARD_MAX_BYTES, STREAM_MEDIA_TYPES, STREAM_PROTOCOL_VERSION, streamMediaType } from '../../../files/src/blockReader/protocol'
 
 // Kutup's service worker (kutup-sw.js) run against a fake worker global:
@@ -58,6 +59,7 @@ function worker(reply: ((asked: Asked) => unknown) | null = null, query = '') {
     URLSearchParams,
     Response,
     MessageChannel,
+    ReadableStream,
     setTimeout,
     clearTimeout,
   }) as {
@@ -290,5 +292,74 @@ describe('the service worker', () => {
     chat.handlers.push({ waitUntil: (p: Promise<unknown>) => chatWaits.push(p) })
     await Promise.all(chatWaits)
     expect(shown).toHaveBeenCalledWith('Kutup Sohbet', expect.objectContaining({ body: 'Yeni', tag: 'kutup-chat' }))
+  })
+})
+
+describe('downloads', () => {
+  const ID = 'BBBBBBBBBBBBBBBBBBBBBB'
+  type Message = { type: string; bytes?: ArrayBuffer }
+
+  /** An announced download, the page's end of its port, and what the worker says on it. */
+  async function announced(filename: string, size?: number) {
+    const sw = worker()
+    const { port1, port2 } = new MessageChannel()
+    const said: string[] = []
+    let answer: ((message: Message) => void) | null = null
+    port1.onmessage = ({ data }: MessageEvent<Message>) => {
+      said.push(data.type)
+      answer?.(data)
+    }
+    sw.handlers.message({ data: { type: 'start_download', id: ID, filename, size }, ports: [port2] })
+    await vi.waitFor(() => expect(said).toEqual(['ready']))
+    return { ...sw, port: port1, said, onMessage: (f: (message: Message) => void) => (answer = f) }
+  }
+  const open = (sw: ReturnType<typeof worker>, id = ID, mode = 'navigate') => {
+    let answered: Response | null = null
+    sw.handlers.fetch({
+      request: { url: `${ORIGIN}/sw/download/${id}`, method: 'GET', mode, destination: 'iframe', headers: new Headers() },
+      respondWith: (response: Response) => (answered = response),
+    })
+    return answered as Response | null
+  }
+
+  it('gives the browser each block it asks for, as an attachment, once', async () => {
+    const d = await announced("tatil (1) 'ığü'/.mov", 5)
+    const blocks = [Uint8Array.of(1, 2, 3), Uint8Array.of(4, 5)].map(exactBytes)
+    d.onMessage(({ type }) => {
+      if (type !== 'pull') return
+      const next = blocks.shift()
+      d.port.postMessage(next ? { type: 'chunk', bytes: next } : { type: 'end' })
+    })
+    const response = open(d)!
+    expect(response.headers.get('Content-Disposition')).toBe("attachment; filename*=UTF-8''tatil%20%281%29%20%27%C4%B1%C4%9F%C3%BC%27_.mov")
+    expect(response.headers.get('Content-Length')).toBe('5')
+    expect(response.headers.get('Content-Type')).toBe('application/octet-stream')
+    expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([1, 2, 3, 4, 5])
+    expect(open(d)!.status).toBe(404)
+    d.port.close()
+  })
+
+  it('fails, not ends, a download the page stops', async () => {
+    const d = await announced('a.bin')
+    d.onMessage(({ type }) => type === 'pull' && d.port.postMessage({ type: 'abort' }))
+    const response = open(d)!
+    expect(response.headers.get('Content-Length')).toBeNull()
+    await expect(response.arrayBuffer()).rejects.toThrow('stopped')
+    d.port.close()
+  })
+
+  it('tells the page when the browser cancels', async () => {
+    const d = await announced('a.bin')
+    await open(d)!.body!.cancel()
+    await vi.waitFor(() => expect(d.said).toContain('cancel'))
+    d.port.close()
+  })
+
+  it('answers no other id and nothing but a frame', async () => {
+    const d = await announced('a.bin')
+    expect(open(d, 'CCCCCCCCCCCCCCCCCCCCCC')!.status).toBe(404)
+    expect(open(d, ID, 'cors')!.status).toBe(404)
+    expect(open(d)!.status).toBe(200)
+    d.port.close()
   })
 })
