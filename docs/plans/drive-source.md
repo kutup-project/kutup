@@ -29,7 +29,8 @@ contains anything that only the home drive needs.
    First, Kutup's sources move to `@kutup/drive-kutup` (a move only), so
    Office can pass them too.
 3e. **`CollabCrypto`**: frames, the sender check, devices, the socket.
-4. **A PMTiles provider type** in `@kutup/map` and its config.
+4. **A PMTiles provider type** in `@kutup/map` and its config
+   ([`maps.md`](maps.md#a-pmtiles-provider-proposed)).
 
 ## This PR: the interface
 

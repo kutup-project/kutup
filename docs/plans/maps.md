@@ -346,6 +346,59 @@ goes beyond Signal parity.
    co-editing); 4c sharing a list from Maps, Drive integration, KML/GPX.
 5. **Photos' Places:** with the Photos app.
 
+## A PMTiles provider (proposed)
+
+Step 4 of [`drive-source.md`](drive-source.md). A map drawn from one static
+file the operator keeps, with no tile server and no third party: the
+operator's own storage serves a [PMTiles](https://docs.protomaps.com/pmtiles/)
+file, and the browser reads only the parts it needs with `Range` requests.
+It is the same idea as an offline map app's country download, in a form a
+browser can draw. Kutup Home uses the same provider type, so its maps need no
+code of their own here.
+
+**What the operator does:** cuts the areas wanted out of Protomaps' public
+planet build (`pmtiles extract <planet> area.pmtiles --bbox=…`, which reads
+only that area over HTTP; `--maxzoom` makes it smaller), puts the file where
+an HTTPS origin serves it with `Range` and CORS, and sets it as the custom
+provider. A country is from a few hundred MB to a few GB. Refreshing the data
+is the same command again.
+
+**What changes:**
+
+- **Server:** `TileKind` gains `pmtiles`, for the custom provider only. Its
+  URL is the file's (`https`, ending in `.pmtiles`). The relay does not serve
+  it (`proxyUrl` is null): the file is the operator's own, so no third party
+  sees anyone's map, and relaying `Range` reads of a large file would only
+  copy it into the tile cache. Like any direct provider, its origin must be
+  in `KUTUP_MAP_DIRECT_ORIGINS`, or be this server's own origin.
+- **`@kutup/map`:**
+  - the [`pmtiles`](https://github.com/protomaps/PMTiles) package (BSD-3-Clause)
+    registers MapLibre's `pmtiles://` protocol once, in `maplibre.ts`;
+  - `styleOf` builds the style for this kind with
+    [`@protomaps/basemaps`](https://github.com/protomaps/basemaps)
+    (BSD-3-Clause): its layers in the light or dark flavour, following the
+    app's theme;
+  - the labels' fonts (Noto Sans, SIL OFL) and the icon sprites (MIT) ship
+    with the web apps and load from the app's own origin, like the cities
+    list, so drawing the map asks nothing of Protomaps' servers.
+- **Admin page:** the custom provider's kind offers "One PMTiles file", with
+  a line saying the file must allow `Range` requests and this origin (CORS).
+- **The person's notice:** for this provider it says that the map comes from
+  the server's own file and no map provider sees their address.
+
+**Not in this step:** several files at once (one file can hold several
+countries: one extract over a box that covers them); keeping a file inside
+Kutup's own storage (the operator's static hosting or bucket serves it).
+
+**Questions for review:**
+
+1. Direct only (no relay) for this kind, as above?
+2. Fonts and sprites from the app's origin (about 7 MB of small files in
+   the build, loaded only as labels need them), rather than from a URL the
+   admin sets?
+3. A separate kind on the custom provider, rather than a third built-in
+   provider?
+
 ## Open questions
 
 None at the moment.
