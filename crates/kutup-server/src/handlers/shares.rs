@@ -36,6 +36,8 @@ pub struct CreateShareRequest {
     /// so the owner can list and copy the link and keep it working across a
     /// rotation (docs/plans/drive-share-revocation.md).
     owner_link_key_envelope: String,
+    /// A folder link that also opens the folders below it.
+    include_subfolders: bool,
 }
 
 /// `POST /api/v1/drive/public-links` — mirrors `CreatePublicShare`. The link key is never sent here.
@@ -75,6 +77,17 @@ pub async fn create_public_share(
             let Some(key_epoch) = key_epoch else {
                 return Err(AppError::forbidden("forbidden"));
             };
+            if req.include_subfolders {
+                let is_folder: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM drive_collections WHERE id = $1 AND kind = 'folder')",
+                )
+                .bind(target_uuid)
+                .fetch_one(&state.pool)
+                .await?;
+                if !is_folder {
+                    return Err(AppError::bad_request("only a folder has subfolders"));
+                }
+            }
             let epoch = u32::try_from(key_epoch)
                 .map_err(|_| AppError::conflict("invalid collection epoch"))?;
             validate_envelope(
@@ -92,6 +105,9 @@ pub async fn create_public_share(
         }
         // A link to one file (docs/plans/drive-file-sharing.md, slice 3):
         // its current key, sealed under the link key.
+        "file" if req.include_subfolders => {
+            return Err(AppError::bad_request("only a folder has subfolders"));
+        }
         "file" => {
             let generation: Option<i32> = sqlx::query_scalar(
                 "SELECT f.key_generation FROM drive_files f JOIN drive_collections c ON c.id = f.collection_id
@@ -146,8 +162,9 @@ pub async fn create_public_share(
     let id: Uuid = sqlx::query_scalar(
         r#"INSERT INTO drive_public_shares (id, share_type, target_id, token,
                                       collection_key_envelope, collection_key_epoch,
-                                      owner_account_id, expires_at, owner_link_key_envelope)
-           VALUES ($9,$1,$2,$3,kutup_unb64($4),$5,$6,$7,kutup_unb64($8))
+                                      owner_account_id, expires_at, owner_link_key_envelope,
+                                      include_subfolders)
+           VALUES ($9,$1,$2,$3,kutup_unb64($4),$5,$6,$7,kutup_unb64($8),$10)
            RETURNING id"#,
     )
     .bind(&req.share_type)
@@ -159,6 +176,7 @@ pub async fn create_public_share(
     .bind(expires_at)
     .bind(&req.owner_link_key_envelope)
     .bind(link_id)
+    .bind(req.include_subfolders)
     .fetch_one(&state.pool)
     .await
     .map_err(|_| AppError::internal("internal error"))?;
@@ -247,6 +265,8 @@ struct PublicShareResponse {
     /// Whether signed-in people with the link may ask to join its album
     /// (docs/plans/photos-join-from-link.md).
     allow_join: bool,
+    /// Whether it also opens the folders below its folder (`…/folders`).
+    include_subfolders: bool,
 }
 
 /// `GET /api/v1/drive/public-links/{token}` — mirrors `GetPublicShare`. Anonymous.
@@ -278,12 +298,13 @@ pub async fn get_public_share(
         i32,
         bool,
         bool,
+        bool,
     );
     let row: Option<ShareRow> = sqlx::query_as(
         r#"SELECT p.id, p.share_type, p.target_id,
                   kutup_b64(p.collection_key_envelope), p.collection_key_epoch, p.owner_account_id,
                   p.expires_at, kutup_b64(u.account_authority_public_key), u.username,
-                  p.key_revision, p.allow_download, p.allow_join
+                  p.key_revision, p.allow_download, p.allow_join, p.include_subfolders
            FROM drive_public_shares p JOIN accounts u ON u.id = p.owner_account_id WHERE p.token = $1"#,
     )
     .bind(&token)
@@ -302,6 +323,7 @@ pub async fn get_public_share(
         key_revision,
         allow_download,
         allow_join,
+        include_subfolders,
     )) = row
     else {
         return Err(AppError::not_found("not found"));
@@ -363,6 +385,7 @@ pub async fn get_public_share(
         album_record,
         allow_download,
         allow_join,
+        include_subfolders,
     })
     .into_response())
 }
@@ -374,7 +397,10 @@ pub async fn get_public_share(
     get,
     path = "/api/v1/drive/public-links/{token}/epochs",
     tag = "drive",
-    params(("token" = String, Path, description = "Share token (the capability)")),
+    params(
+        ("token" = String, Path, description = "Share token (the capability)"),
+        ("folder" = Option<String>, Query, description = "A folder below the shared one, when the link includes them; the shared one without it")
+    ),
     responses((status = 200, description = "Key history, oldest first", body = Vec<crate::handlers::folder_access::EpochLink>))
 )]
 pub async fn public_share_epochs(
@@ -382,30 +408,151 @@ pub async fn public_share_epochs(
     viewer: crate::middleware::Viewer,
     proof: crate::link_password::LinkProof,
     Path(token): Path<String>,
+    Query(q): Query<LinkFolderQuery>,
 ) -> AppResult<Response> {
-    // Taken down, or its owner's account disabled: the link is gone.
-    crate::handlers::link_reports::ensure_link_up(&state.pool, &token, viewer.signed_in).await?;
-    let meta: Option<(Uuid, Option<OffsetDateTime>)> = sqlx::query_as(
-        "SELECT target_id, expires_at FROM drive_public_shares WHERE token = $1 AND share_type = 'collection'",
+    let link = open_folder_link(&state, &token, viewer.signed_in, &proof).await?;
+    let folder = link.folder(&state, q.folder.as_deref()).await?;
+    Ok(
+        Json(crate::handlers::folder_access::epoch_chain(&state.pool, folder).await?)
+            .into_response(),
     )
-            .bind(&token)
-            .fetch_optional(&state.pool)
-            .await?;
-    let Some((target_id, expires_at)) = meta else {
+}
+
+/// Which folder of a link: one below the shared folder, or the shared one.
+#[derive(Debug, Deserialize)]
+pub struct LinkFolderQuery {
+    folder: Option<String>,
+}
+
+/// A folder (or album) link that may be opened now.
+struct FolderLink {
+    target: Uuid,
+    include_subfolders: bool,
+}
+
+/// The folder link `token`: up, unexpired, unlocked by `proof`, and its
+/// folder live.
+async fn open_folder_link(
+    state: &AppState,
+    token: &str,
+    signed_in: bool,
+    proof: &crate::link_password::LinkProof,
+) -> AppResult<FolderLink> {
+    // Taken down, or its owner's account disabled: the link is gone.
+    crate::handlers::link_reports::ensure_link_up(&state.pool, token, signed_in).await?;
+    let meta: Option<(Uuid, String, Option<OffsetDateTime>, bool)> = sqlx::query_as(
+        "SELECT target_id, share_type, expires_at, include_subfolders
+           FROM drive_public_shares WHERE token = $1",
+    )
+    .bind(token)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some((target, share_type, expires_at, include_subfolders)) = meta else {
         return Err(AppError::not_found("not found"));
     };
     if expires_at.is_some_and(|exp| OffsetDateTime::now_utc() > exp) {
         return Err(AppError::new(StatusCode::GONE, "link expired"));
     }
     // A password-protected link shows nothing without its proof.
-    crate::link_password::unlock(&state.pool, &token, &proof).await?;
-    if !collection_live(&state, target_id).await? {
+    crate::link_password::unlock(&state.pool, token, proof).await?;
+    if share_type != "collection" {
+        return Err(AppError::bad_request("not a collection share"));
+    }
+    // A trashed collection's share links go dark until it is restored.
+    if !collection_live(state, target).await? {
         return Err(AppError::not_found("not found"));
     }
-    Ok(
-        Json(crate::handlers::folder_access::epoch_chain(&state.pool, target_id).await?)
-            .into_response(),
+    Ok(FolderLink {
+        target,
+        include_subfolders,
+    })
+}
+
+impl FolderLink {
+    /// The folder asked for, when this link opens it; else `404`.
+    async fn folder(&self, state: &AppState, asked: Option<&str>) -> AppResult<Uuid> {
+        let Some(asked) = asked else {
+            return Ok(self.target);
+        };
+        let folder = Uuid::parse_str(asked).map_err(|_| AppError::not_found("not found"))?;
+        if folder == self.target
+            || (self.include_subfolders && link_tree_has(state, self.target, folder).await?)
+        {
+            return Ok(folder);
+        }
+        Err(AppError::not_found("not found"))
+    }
+}
+
+/// Whether `folder` is `root` or below it, as a link that includes
+/// subfolders opens them (`kutup_link_folders`).
+async fn link_tree_has(state: &AppState, root: Uuid, folder: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM kutup_link_folders($1) AS t(id) WHERE t.id = $2)",
     )
+    .bind(root)
+    .bind(folder)
+    .fetch_one(&state.pool)
+    .await?)
+}
+
+/// A folder below a link's folder. Its key comes from its parent's, by
+/// `parentKeyEnvelope`; one whose copy the owner's client hasn't written yet
+/// is left out, with what is below it.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicFolderRow {
+    id: Uuid,
+    parent_id: Uuid,
+    name_envelope: String,
+    name_revision: i64,
+    key_epoch: i32,
+    epoch_statement: String,
+    epoch_statement_hash: String,
+    /// The folder's key under its parent's key of `parentKeyEpoch`.
+    parent_key_envelope: String,
+    parent_key_epoch: i32,
+    #[serde(with = "time::serde::rfc3339")]
+    #[schema(value_type = String, format = DateTime)]
+    created_at: OffsetDateTime,
+}
+
+/// `GET /api/v1/drive/public-links/{token}/folders` — every folder below the
+/// shared one, when the link includes them (docs/plans/drive-shared-subfolders.md);
+/// none otherwise. Anonymous.
+#[utoipa::path(
+    get,
+    path = "/api/v1/drive/public-links/{token}/folders",
+    tag = "drive",
+    params(("token" = String, Path, description = "Share token (the capability)")),
+    responses((status = 200, description = "Folders below the shared one", body = Vec<PublicFolderRow>))
+)]
+pub async fn list_public_share_folders(
+    State(state): State<AppState>,
+    viewer: crate::middleware::Viewer,
+    proof: crate::link_password::LinkProof,
+    Path(token): Path<String>,
+) -> AppResult<Response> {
+    let link = open_folder_link(&state, &token, viewer.signed_in, &proof).await?;
+    if !link.include_subfolders {
+        return Ok(Json(Vec::<PublicFolderRow>::new()).into_response());
+    }
+    let rows: Vec<PublicFolderRow> = sqlx::query_as(
+        r#"SELECT c.id, c.parent_collection_id AS parent_id,
+                  kutup_b64(c.name_envelope) AS name_envelope, c.name_revision, c.key_epoch,
+                  kutup_b64(c.epoch_statement) AS epoch_statement,
+                  encode(c.epoch_statement_hash, 'hex') AS epoch_statement_hash,
+                  kutup_b64(c.parent_key_envelope) AS parent_key_envelope, c.parent_key_epoch,
+                  c.created_at
+           FROM drive_collections c
+           WHERE c.id IN (SELECT kutup_link_folders($1)) AND c.id <> $1
+             AND c.parent_key_envelope IS NOT NULL
+           ORDER BY c.created_at"#,
+    )
+    .bind(link.target)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(rows).into_response())
 }
 
 /// One file in a public-collection share. Field order mirrors the Go struct; `created_at`
@@ -434,7 +581,10 @@ struct PublicFileRow {
     get,
     path = "/api/v1/drive/public-links/{token}/files",
     tag = "drive",
-    params(("token" = String, Path, description = "Share token (the capability)")),
+    params(
+        ("token" = String, Path, description = "Share token (the capability)"),
+        ("folder" = Option<String>, Query, description = "A folder below the shared one, when the link includes them; the shared one without it")
+    ),
     responses((status = 200, description = "Files in the shared collection", body = Vec<PublicFileRow>))
 )]
 pub async fn list_public_share_files(
@@ -442,34 +592,11 @@ pub async fn list_public_share_files(
     viewer: crate::middleware::Viewer,
     proof: crate::link_password::LinkProof,
     Path(token): Path<String>,
+    Query(q): Query<LinkFolderQuery>,
 ) -> AppResult<Response> {
-    // Taken down, or its owner's account disabled: the link is gone.
-    crate::handlers::link_reports::ensure_link_up(&state.pool, &token, viewer.signed_in).await?;
-    let meta: Option<(Uuid, String, Option<OffsetDateTime>)> = sqlx::query_as(
-        "SELECT target_id, share_type, expires_at FROM drive_public_shares WHERE token = $1",
-    )
-    .bind(&token)
-    .fetch_optional(&state.pool)
-    .await?;
-    let Some((target_id, share_type, expires_at)) = meta else {
-        return Err(AppError::not_found("not found"));
-    };
-    if let Some(exp) = expires_at {
-        if OffsetDateTime::now_utc() > exp {
-            return Err(AppError::new(StatusCode::GONE, "link expired"));
-        }
-    }
-    // A password-protected link shows nothing without its proof.
-    crate::link_password::unlock(&state.pool, &token, &proof).await?;
-    if share_type != "collection" {
-        return Err(AppError::bad_request("not a collection share"));
-    }
-    // A trashed collection's share links go dark until it is restored.
-    if !collection_live(&state, target_id).await? {
-        return Err(AppError::not_found("not found"));
-    }
-
-    let files = public_files(&state, "f.collection_id = $1", target_id).await?;
+    let link = open_folder_link(&state, &token, viewer.signed_in, &proof).await?;
+    let folder = link.folder(&state, q.folder.as_deref()).await?;
+    let files = public_files(&state, "f.collection_id = $1", folder).await?;
     Ok(Json(files).into_response())
 }
 
@@ -551,13 +678,14 @@ async fn link_reaches(
     proof: &crate::link_password::LinkProof,
 ) -> AppResult<Uuid> {
     crate::handlers::link_reports::ensure_link_up(&state.pool, token, signed_in).await?;
-    let meta: Option<(Uuid, String, Option<OffsetDateTime>)> = sqlx::query_as(
-        "SELECT target_id, share_type, expires_at FROM drive_public_shares WHERE token = $1",
+    let meta: Option<(Uuid, String, Option<OffsetDateTime>, bool)> = sqlx::query_as(
+        "SELECT target_id, share_type, expires_at, include_subfolders
+           FROM drive_public_shares WHERE token = $1",
     )
     .bind(token)
     .fetch_optional(&state.pool)
     .await?;
-    let Some((target_id, share_type, expires_at)) = meta else {
+    let Some((target_id, share_type, expires_at, include_subfolders)) = meta else {
         return Err(AppError::not_found("not found"));
     };
     if let Some(exp) = expires_at {
@@ -579,7 +707,8 @@ async fn link_reaches(
         return Err(AppError::not_found("not found"));
     };
 
-    // A folder link reaches its folder's files; an album link the photos in
+    // A folder link reaches its folder's files, and those of the folders
+    // below when it includes them; an album link the photos in
     // the album; a file link its one file.
     let reaches =
         match share_type.as_str() {
@@ -590,7 +719,8 @@ async fn link_reaches(
                 .bind(target_id)
                 .bind(fid)
                 .fetch_one(&state.pool)
-                .await?,
+                .await?
+                || (include_subfolders && link_tree_has(state, target_id, coll_id).await?),
             "file" => fid == target_id,
             _ => false,
         };

@@ -165,6 +165,8 @@ pub struct AccessLink {
     pub blocked_reason: Option<String>,
     /// Whether the link's page offers downloads (docs/plans/photos-link-downloads.md).
     pub allow_download: bool,
+    /// Whether it also opens the folders below (docs/plans/drive-shared-subfolders.md).
+    pub include_subfolders: bool,
     /// Whether signed-in people with the link may ask to join its album
     /// (docs/plans/photos-join-from-link.md).
     pub allow_join: bool,
@@ -273,11 +275,12 @@ pub async fn access(
         Option<String>,
         bool,
         bool,
+        bool,
     );
     let links: Vec<LinkRow> = sqlx::query_as(
         "SELECT id, token, kutup_b64(owner_link_key_envelope), expires_at, created_at,
                 kutup_target_blocked(share_type, target_id), key_revision,
-                kutup_b64(owner_secret_envelope), allow_download, allow_join
+                kutup_b64(owner_secret_envelope), allow_download, allow_join, include_subfolders
            FROM drive_public_shares
           WHERE target_id = $1 AND share_type = 'collection' AND owner_removed_at IS NULL
           ORDER BY created_at",
@@ -357,6 +360,7 @@ pub async fn access(
                     owner_secret_envelope,
                     allow_download,
                     allow_join,
+                    include_subfolders,
                 )| {
                     AccessLink {
                         id,
@@ -369,6 +373,7 @@ pub async fn access(
                         blocked_reason,
                         allow_download,
                         allow_join,
+                        include_subfolders,
                     }
                 },
             )

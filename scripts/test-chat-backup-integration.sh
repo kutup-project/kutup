@@ -340,7 +340,7 @@ done
 # contacts, calendar invitations and security keys. After the purge checks
 # above, which expect no account's bytes left.
 for test in drive_blocks_live drive_commit_live drive_integrity_live drive_listing_live \
-  file_shares_live link_password_live share_revocation_live identity_live \
+  file_shares_live link_password_live link_subfolders_live share_revocation_live identity_live \
   contacts_live calendar_invitations_live security_keys_live; do
   # The Drive origin this server's links live on (a reported link must name it).
   KUTUP_DRIVE_URL="https://drive.$KUTUP_BASE_DOMAIN" \

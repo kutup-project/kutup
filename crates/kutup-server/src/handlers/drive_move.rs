@@ -190,6 +190,102 @@ pub struct MoveCollectionRequest {
     pub name_hash_generation: Option<u32>,
 }
 
+/// One folder's key under its parent folder's key.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ParentKey {
+    pub id: String,
+    pub parent_id: String,
+    /// The folder's key epoch, and the parent's: both must be the newest.
+    pub key_epoch: i32,
+    pub parent_key_epoch: i32,
+    /// Drive envelope purpose 17.
+    pub envelope: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetParentKeysRequest {
+    pub keys: Vec<ParentKey>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetParentKeysResult {
+    /// How many were stored: one whose folder moved or was re-keyed
+    /// meanwhile is skipped, and the client writes it again from what it
+    /// then sees.
+    pub stored: u64,
+}
+
+/// The most copies one request carries; the client sends as many requests as
+/// it needs.
+const PARENT_KEYS_PER_REQUEST: usize = 500;
+
+/// `PUT /api/v1/drive/collections/parent-keys` — the owner's folders' keys,
+/// each sealed under its parent folder's key, so that whoever a parent is
+/// shared with can open what is below it
+/// (docs/plans/drive-shared-subfolders.md). Owner only.
+#[utoipa::path(
+    put,
+    path = "/api/v1/drive/collections/parent-keys",
+    tag = "drive",
+    security(("BearerAuth" = [])),
+    request_body = SetParentKeysRequest,
+    responses(
+        (status = 200, description = "How many were stored", body = SetParentKeysResult),
+        (status = 400, description = "Too many, or an envelope for another folder"),
+    )
+)]
+pub async fn set_parent_keys(
+    State(state): State<AppState>,
+    user: AuthAccount,
+    Json(req): Json<SetParentKeysRequest>,
+) -> AppResult<Response> {
+    let owner = trusted_uuid(&user.account_id)?;
+    if req.keys.len() > PARENT_KEYS_PER_REQUEST {
+        return Err(AppError::bad_request("too many folder keys in one request"));
+    }
+    let mut stored = 0;
+    let mut tx = state.pool.begin().await?;
+    for key in &req.keys {
+        let folder = crate::handlers::files::canonical_uuid(&key.id)?;
+        let parent = crate::handlers::files::canonical_uuid(&key.parent_id)?;
+        let epoch = |value: i32| {
+            u32::try_from(value).map_err(|_| AppError::bad_request("invalid key epoch"))
+        };
+        validate_envelope(
+            &key.envelope,
+            DriveEnvelopeContextV1::parent_collection_key(
+                &key.id,
+                &key.parent_id,
+                epoch(key.key_epoch)?,
+                epoch(key.parent_key_epoch)?,
+            )
+            .map_err(|_| AppError::bad_request("invalid Drive envelope"))?,
+        )?;
+        stored += sqlx::query(
+            "UPDATE drive_collections c
+                SET parent_key_envelope = kutup_unb64($6), parent_key_epoch = $5
+               FROM drive_collections p
+              WHERE c.id = $1 AND c.owner_account_id = $3 AND c.parent_collection_id = $2
+                AND c.key_epoch = $4 AND c.deleted_at IS NULL
+                AND p.id = $2 AND p.owner_account_id = $3 AND p.key_epoch = $5",
+        )
+        .bind(folder)
+        .bind(parent)
+        .bind(owner)
+        .bind(key.key_epoch)
+        .bind(key.parent_key_epoch)
+        .bind(&key.envelope)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    }
+    tx.commit().await?;
+    Ok(Json(SetParentKeysResult { stored }).into_response())
+}
+
 /// `POST /api/v1/drive/collections/{id}/move` — put a folder under another of the
 /// owner's folders, or at the top level. Owner only. A folder never goes
 /// into itself or anything under it.
