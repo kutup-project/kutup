@@ -37,6 +37,16 @@ async function reportTabs(pages: Page[], tags: string[], error: unknown): Promis
   }
 }
 
+/**
+ * Waits for all of another tab's `text` before this one types in the same
+ * place. Two people typing at one spot at the same moment both keep every
+ * letter, but not every word: started before the last letter came, this
+ * tab's words land inside the other's (`<tab0 <tab1>>`).
+ */
+async function whole(page: Page, text: string): Promise<void> {
+  await expect.poll(() => noteText(page), { timeout: 30_000 }).toContain(text)
+}
+
 /** How many times the note's seed (its first line when made) appears in `text`. */
 function seedCount(text: string, seed: string): number {
   return text.split(seed).length - 1
@@ -92,6 +102,7 @@ for (let run = 1; run <= 3; run++) {
     await Promise.all([a.goto(url), b.goto(url)])
     for (const page of [a, b]) await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible({ timeout: 60_000 })
     await typeAtEnd(a, ' edit-from-A')
+    await whole(b, 'edit-from-A')
     await typeAtEnd(b, ' edit-from-B')
     for (const page of [a, b]) {
       await expect.poll(() => noteText(page), { timeout: 30_000 }).toContain('edit-from-A')
@@ -109,8 +120,11 @@ for (const tabs of [3, 5]) {
     const pages: Page[] = []
     for (let i = 0; i < tabs; i++) pages.push(await openNote(context, url))
     const tags = pages.map((_, i) => `<tab${i}>`)
-    for (const [i, page] of pages.entries()) await typeAtEnd(page, ` ${tags[i]}`)
     try {
+      for (const [i, page] of pages.entries()) {
+        if (i > 0) await whole(page, tags[i - 1])
+        await typeAtEnd(page, ` ${tags[i]}`)
+      }
       for (const [i, page] of pages.entries()) {
         for (const tag of tags) await expect.poll(() => noteText(page), { timeout: 30_000, message: `tab ${i} has ${tag}` }).toContain(tag)
         expect(seedCount(await noteText(page), seed), `tab ${i} seed`).toBe(1)
