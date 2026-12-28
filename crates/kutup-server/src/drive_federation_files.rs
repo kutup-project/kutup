@@ -975,7 +975,8 @@ pub async fn get_folder_file_state(
         .await?;
     let result: AppResult<Response> = async {
         let share =
-            crate::drive_federation::outgoing_share(&state, &authenticated, &headers, false).await?;
+            crate::drive_federation::outgoing_share(&state, &authenticated, &headers, false)
+                .await?;
         let file_id =
             Uuid::parse_str(&file_id).map_err(|_| AppError::not_found("file not found"))?;
         let in_folder: bool = sqlx::query_scalar(

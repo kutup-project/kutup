@@ -614,10 +614,7 @@ fn share_folders(profile: &str, json: bool, share_id: &str) -> Result<()> {
         println!("(no folders in this share)");
         return Ok(());
     }
-    println!(
-        "{}",
-        crate::output::header(format!("{:<36}  PATH", "ID"))
-    );
+    println!("{}", crate::output::header(format!("{:<36}  PATH", "ID")));
     for (id, path) in out {
         println!("{id:<36}  {path}");
     }
@@ -752,12 +749,9 @@ fn share_upload(
         .unwrap_or_default();
     // Its name's hash in the shared folder (docs/plans/drive-unique-names.md).
     let keys = shared_keyring(&ctx.client, &share, &col, &col_key)?;
-    let name_hash = crate::names::name_hash(
-        &crate::names::folder_hash_key(&keys, &col.id)?,
-        &name,
-    )?;
-    let record =
-        crate::file_crypto::create(&col.id, col.key_epoch, &col_key)?;
+    let name_hash =
+        crate::names::name_hash(&crate::names::folder_hash_key(&keys, &col.id)?, &name)?;
+    let record = crate::file_crypto::create(&col.id, col.key_epoch, &col_key)?;
     // One revision, sealed whole, committed inline with its first metadata.
     let identity = crate::drive_signer::identity(&ctx.client)?;
     let revision_id = uuid::Uuid::new_v4().to_string();

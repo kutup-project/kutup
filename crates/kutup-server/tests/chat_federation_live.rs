@@ -1487,7 +1487,12 @@ fn album_record_across_servers(c: &Client, a: &str, b: &str, alice_token: &str, 
 /// owner takes them back out.
 fn folders_below_across_servers(
     c: &Client,
-    (a, alice_token, alice, alice_roots): (&str, &str, &AccountRef, &kutup_crypto::account_roots::AccountRoots),
+    (a, alice_token, alice, alice_roots): (
+        &str,
+        &str,
+        &AccountRef,
+        &kutup_crypto::account_roots::AccountRoots,
+    ),
     (b, bob_token, incoming): (&str, &str, &str),
     (top, top_key): (&str, &[u8; 32]),
 ) {
@@ -1571,7 +1576,13 @@ fn folders_below_across_servers(
     let upload = |folder: &str, folder_key: &[u8; 32]| {
         let boundary = "kutup-below-boundary";
         let (id, file_key, revision) = (Uuid::new_v4().to_string(), [0x54; 32], common::uuid());
-        let blob = common::block_blob(&id, &file_key, &revision, 1, b"written from the other server");
+        let blob = common::block_blob(
+            &id,
+            &file_key,
+            &revision,
+            1,
+            b"written from the other server",
+        );
         let mut body = format!(
             "--{boundary}\r\nContent-Disposition: form-data; name=\"folderId\"\r\n\r\n{folder}\r\n"
         )
@@ -1627,7 +1638,10 @@ fn folders_below_across_servers(
             "access",
         )
     };
-    assert_eq!(access(top)["federatedShares"][0]["includeSubfolders"], false);
+    assert_eq!(
+        access(top)["federatedShares"][0]["includeSubfolders"],
+        false
+    );
     assert!(access(&deep)["above"].as_array().unwrap().is_empty());
     let share = access(top)["federatedShares"][0]["id"]
         .as_str()
@@ -1701,7 +1715,12 @@ fn folders_below_across_servers(
         "the owner's folders",
     );
     let due = |id: &str| {
-        own.as_array().unwrap().iter().find(|row| row["id"] == id).unwrap()["rekeyDue"] == true
+        own.as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .unwrap()["rekeyDue"]
+            == true
     };
     assert!(due(&sub) && due(&deep) && !due(top) && !due(&beside));
     // Included again before that: readable, but nothing new under the old key.

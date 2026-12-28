@@ -127,7 +127,9 @@ impl Client {
         super::decode_json(resp)
     }
 
-    /// Uploads an encrypted file through the signed Drive adapter.
+    /// Uploads an encrypted file through the signed Drive adapter, into the
+    /// shared folder or `folder` below it.
+    #[allow(clippy::too_many_arguments)]
     pub fn proxy_upload_file(
         &self,
         share_id: &str,
