@@ -138,6 +138,12 @@ export async function refreshOrEnd(): Promise<string> {
   }
 }
 
+// No XSRF cookie here: requests carry a bearer token, and the refresh cookie
+// is SameSite. Looking for one, axios (1.23) waits on the browser's cookie
+// store before it sends anything, and a page left right after a change then
+// never sends it. Before `create`, which copies the defaults.
+axios.defaults.withXSRFToken = false
+
 const api = axios.create({
   withCredentials: true,
 })
