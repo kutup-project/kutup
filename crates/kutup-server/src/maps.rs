@@ -82,6 +82,11 @@ pub enum TileKind {
     Vector,
     /// Image tiles from a `{z}/{x}/{y}` template.
     Raster,
+    /// One PMTiles file (Protomaps' vector basemap) on the operator's own
+    /// storage, read by the browser with `Range` requests; the style, fonts
+    /// and icons come with the apps. Custom provider only, never relayed:
+    /// the file is the operator's, so no third party sees anyone's map.
+    Pmtiles,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -101,8 +106,10 @@ pub enum ProxyMode {
 pub struct CustomProvider {
     pub name: String,
     pub kind: TileKind,
-    /// A style URL (vector) or a tile template with `{z}`, `{x}` and `{y}`
-    /// (raster). May be on a private network when the relay is enforced.
+    /// A style URL (vector), a tile template with `{z}`, `{x}` and `{y}`
+    /// (raster), or an `https` URL of a `.pmtiles` file (pmtiles). May be on
+    /// a private network when the relay is enforced (not for pmtiles, which
+    /// browsers always load directly).
     pub url: String,
     pub attribution: String,
 }
@@ -143,9 +150,23 @@ impl MapSettings {
     }
 
     /// [`Self::validate`], and the relay off only when browsers may load
-    /// every offered provider directly.
+    /// every offered provider directly; a PMTiles file must always be
+    /// loadable directly (the relay never serves one).
     pub fn validate_with(&self, direct_origins: &[String]) -> Result<(), String> {
         self.validate()?;
+        if self.providers.contains(&ProviderId::Custom)
+            && self
+                .custom
+                .as_ref()
+                .is_some_and(|c| c.kind == TileKind::Pmtiles)
+            && !self.direct(ProviderId::Custom, direct_origins)
+        {
+            return Err(
+                "browsers load a PMTiles file directly: its origin must be in \
+                        KUTUP_MAP_DIRECT_ORIGINS"
+                    .into(),
+            );
+        }
         if self.enabled
             && self.proxy == ProxyMode::Off
             && !self
@@ -205,6 +226,13 @@ impl MapSettings {
             {
                 return Err("a raster tile template needs {z}, {x} and {y}".into());
             }
+            if custom.kind == TileKind::Pmtiles
+                && (url.scheme() != "https"
+                    || url.query().is_some()
+                    || !url.path().ends_with(".pmtiles"))
+            {
+                return Err("a PMTiles file needs an https URL ending in .pmtiles".into());
+            }
         }
         Ok(())
     }
@@ -255,6 +283,12 @@ impl Upstream {
                 })
             }
         }
+    }
+
+    /// Whether the relay serves it: everything but a PMTiles file, which
+    /// browsers read in ranges straight from the operator's storage.
+    fn relayed(&self) -> bool {
+        self.kind != TileKind::Pmtiles
     }
 
     /// The entry point through the relay: the same path under this server.
@@ -548,8 +582,8 @@ fn config_response(
             .filter_map(|id| Upstream::resolve(*id, settings))
             .filter_map(|upstream| {
                 let direct = direct_origins.contains(&upstream.origin);
-                let proxy_url =
-                    (settings.proxy != ProxyMode::Off).then(|| upstream.proxied_entry());
+                let proxy_url = (settings.proxy != ProxyMode::Off && upstream.relayed())
+                    .then(|| upstream.proxied_entry());
                 (direct || proxy_url.is_some()).then_some(MapProviderView {
                     proxy_url,
                     direct,
@@ -878,7 +912,9 @@ pub async fn proxy(
     if !settings.enabled || settings.proxy == ProxyMode::Off || !settings.providers.contains(&id) {
         return Err(not_offered());
     }
-    let upstream = Upstream::resolve(id, &settings).ok_or_else(not_offered)?;
+    let upstream = Upstream::resolve(id, &settings)
+        .filter(Upstream::relayed)
+        .ok_or_else(not_offered)?;
     if !valid_relay_path(&path) {
         return Err(AppError::bad_request("invalid map path"));
     }
@@ -1069,6 +1105,55 @@ mod tests {
         assert_eq!(offered.len(), 1);
         assert_eq!(offered[0].id, ProviderId::Openstreetmap);
         assert!(offered[0].proxy_url.is_none());
+    }
+
+    #[test]
+    fn a_pmtiles_file_is_direct_and_never_relayed() {
+        let file = "https://maps.example.org/areas/turkey.pmtiles";
+        let origins = vec!["https://maps.example.org".to_owned()];
+        let mut settings = MapSettings {
+            providers: vec![ProviderId::Custom],
+            custom: Some(CustomProvider {
+                name: "Turkey".into(),
+                kind: TileKind::Pmtiles,
+                url: file.into(),
+                attribution: "© OpenStreetMap contributors".into(),
+            }),
+            ..MapSettings::default()
+        };
+        assert!(settings.validate_with(&origins).is_ok());
+        assert!(
+            settings.validate_with(&[]).is_err(),
+            "its origin must be loadable directly, relay or not"
+        );
+        for bad in [
+            "http://maps.example.org/turkey.pmtiles",
+            "https://maps.example.org/turkey.pmtiles?v=1",
+            "https://maps.example.org/styles/liberty",
+        ] {
+            settings.custom.as_mut().unwrap().url = bad.into();
+            assert!(settings.validate().is_err(), "{bad}");
+        }
+        settings.custom.as_mut().unwrap().url = file.into();
+
+        let preferences = MapPreferences {
+            enabled: true,
+            provider: None,
+            via_proxy: true,
+            save_folder_id: None,
+        };
+        let enforced = MapSettings {
+            proxy: ProxyMode::Enforced,
+            ..settings.clone()
+        };
+        let offered = config_response(&enforced, preferences, &origins).providers;
+        assert_eq!(offered.len(), 1);
+        assert_eq!(offered[0].kind, TileKind::Pmtiles);
+        assert_eq!(offered[0].url, file);
+        assert!(offered[0].direct);
+        assert!(offered[0].proxy_url.is_none(), "the relay never serves it");
+        let upstream = Upstream::resolve(ProviderId::Custom, &enforced).unwrap();
+        assert!(!upstream.relayed());
     }
 
     #[test]

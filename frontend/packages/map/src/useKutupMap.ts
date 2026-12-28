@@ -1,15 +1,19 @@
 import type { StyleSpecification } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useRef, useState } from 'react'
+import { useTheme } from 'next-themes'
 import { freshAccessToken } from '@kutup/session/client'
+import { pmtilesStyle, type BasemapTheme } from './basemap'
 import { useEffectiveMap, type EffectiveMap } from './config'
 import { maplibregl } from './maplibre'
 import { absoluteStyle, relayRequest } from './relay'
 
 export { maplibregl }
 
-export function styleOf(map: EffectiveMap): string | StyleSpecification {
+/** The style to load: the provider's (vector), one built around its tiles (raster), or Protomaps' over its file (pmtiles). */
+export function styleOf(map: EffectiveMap, theme: BasemapTheme = 'light', lang = 'en'): string | StyleSpecification {
   if (map.provider.kind === 'vector') return map.url
+  if (map.provider.kind === 'pmtiles') return pmtilesStyle(map.url, map.provider.attribution, theme, lang)
   return {
     version: 8,
     sources: {
@@ -53,11 +57,14 @@ export function useKutupMap({
   const [element, container] = useState<HTMLDivElement | null>(null)
   const [map, setMap] = useState<maplibregl.Map | null>(null)
   const initial = useRef({ center, zoom })
-  const styleKey = effective ? `${effective.provider.id}:${effective.url}` : null
+  // A PMTiles map is drawn in the app's theme, so a theme change rebuilds it.
+  const theme: BasemapTheme = useTheme().resolvedTheme === 'dark' ? 'dark' : 'light'
+  const themed = effective?.provider.kind === 'pmtiles'
+  const styleKey = effective ? `${effective.provider.id}:${effective.url}${themed ? `:${theme}` : ''}` : null
 
   useEffect(() => {
     if (!effective || !element) return
-    const style = styleOf(effective)
+    const style = styleOf(effective, theme, document.documentElement.lang || 'en')
     const built = new maplibregl.Map({
       container: element,
       center: [initial.current.center.lon, initial.current.center.lat],

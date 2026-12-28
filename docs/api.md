@@ -6405,8 +6405,11 @@ log.
 ```
 
 `custom` is the server's own tile server,
-`{ name, kind: "vector" | "raster", url, attribution }`: a style URL, or a
-tile template with `{z}`, `{x}` and `{y}`; it must also be listed in
+`{ name, kind: "vector" | "raster" | "pmtiles", url, attribution }`: a style
+URL, a tile template with `{z}`, `{x}` and `{y}`, or the `https` URL of one
+`.pmtiles` file (no query), which browsers always read directly, so its
+origin must be in `KUTUP_MAP_DIRECT_ORIGINS` and it never gets a `proxyUrl`
+(docs/plans/maps.md, "A PMTiles provider"); it must also be listed in
 `providers`. Maps on with no provider, a provider listed twice, or a cache
 above 102,400 MB is `400`. Saving writes the `maps.updateSettings` audit
 entry.

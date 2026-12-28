@@ -12,3 +12,4 @@ specs/29-two-user-collab.spec.ts
 specs/43-office-home.spec.ts
 specs/45-note-code-blocks.spec.ts
 specs/114-note-cli-interop.spec.ts
+specs/249-note-links.spec.ts

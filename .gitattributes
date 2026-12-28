@@ -2,3 +2,7 @@
 # their format (RFC 5545), kept byte for byte, not whitespace to fix.
 crates/kutup-crypto/tests/ics/*.ics -text -whitespace
 fuzz/seeds/calendar_ics/* -text -whitespace
+
+# Protomaps' font licence as published (scripts/build-map-assets.py), byte
+# for byte.
+frontend/packages/map/assets/basemap/fonts/OFL.txt -whitespace
