@@ -71,9 +71,12 @@ pub fn create_owned(
 }
 
 /// A folder's key: an owned one from its owner copy under the Drive root
-/// in `roots`, a shared one from its named share.
+/// in `roots`, a shared one from its named share, one below a shared folder
+/// from its parent's key (`crate::folders` opened it).
 pub fn open_key(col: &Collection, roots: &AccountRoots, session: &Session) -> Result<Vec<u8>> {
-    let collection_key = if col.is_shared {
+    let collection_key = if let Some(key) = &col.key_from_parent {
+        key.clone()
+    } else if col.is_shared {
         let envelope = NamedShareEnvelopeV1::decode_b64(
             col.named_share_envelope
                 .as_deref()
@@ -247,6 +250,7 @@ mod tests {
                 can_delete: false,
                 upload_quota_bytes: None,
                 name: String::new(),
+                ..Default::default()
             },
             collection_key,
         )

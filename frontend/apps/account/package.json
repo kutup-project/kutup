@@ -21,7 +21,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-i18next": "^17.0.4",
-    "react-router-dom": "^7.1.1",
+    "react-router-dom": "^7.18.5",
     "sonner": "^2.0.7",
     "@hookform/resolvers": "^5.2.2",
     "react-hook-form": "^7.73.1",
@@ -29,14 +29,14 @@
     "zxcvbn": "^4.4.2",
     "qrcode.react": "^4.2.0",
     "@kutup/chat-core": "workspace:*",
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "@kutup/map": "workspace:*",
     "@kutup/drive-core": "workspace:*",
     "@kutup/drive-ui": "workspace:*"
   },
   "devDependencies": {
     "@kutup/config": "workspace:*",
-    "vite": "^8.1.6",
+    "vite": "~8.1.7",
     "@types/zxcvbn": "^4.4.4"
   }
 }

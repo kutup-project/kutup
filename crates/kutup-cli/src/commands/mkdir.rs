@@ -18,7 +18,7 @@ pub fn run(profile: &str, json: bool, name: &str, parent: Option<&str>) -> Resul
     // for a top-level folder (docs/plans/drive-unique-names.md).
     let hash_key = match parent {
         Some(parent) => {
-            let cols = ctx.client.list_collections()?;
+            let cols = crate::folders::list(&ctx.client, &ctx.session)?;
             let col = cols
                 .iter()
                 .find(|c| c.id == parent)
@@ -36,6 +36,10 @@ pub fn run(profile: &str, json: bool, name: &str, parent: Option<&str>) -> Resul
         .client
         .create_collection(&req)
         .context("create folder")?;
+    if parent.is_some() {
+        // Whoever the folder above is shared with opens this one from it.
+        crate::folders::settle(&ctx.client, &ctx.session);
+    }
 
     if json {
         crate::output::print_json(&serde_json::json!({ "id": resp.id, "name": name }))?;

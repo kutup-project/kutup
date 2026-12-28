@@ -44,7 +44,7 @@ trap 'rm -rf "$TMP"; [ -n "${BIN:-}" ] && "$BIN" --profile "$PROFILE" logout >/d
 cd "$(dirname "$0")/.."
 echo "==> building kutup-cli…"
 cargo build -q -p kutup-cli
-BIN="target/debug/kutup"
+BIN="${CARGO_TARGET_DIR:-target}/debug/kutup"
 run() { "$BIN" --profile "$PROFILE" "$@"; }
 
 pass() { printf '  \033[32mok\033[0m  %s\n' "$1"; }

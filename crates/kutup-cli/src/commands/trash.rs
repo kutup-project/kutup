@@ -110,6 +110,7 @@ fn folder_collection(f: &TrashFolder) -> crate::api::Collection {
         can_delete: false,
         upload_quota_bytes: None,
         name: String::new(),
+        ..Default::default()
     }
 }
 
@@ -145,6 +146,7 @@ fn file_meta(
             can_delete: false,
             upload_quota_bytes: None,
             name: String::new(),
+            ..Default::default()
         };
         let col_key = crate::collection_crypto::open_key(&collection, roots, session)?;
         let file = trashed_file(f);
@@ -273,6 +275,8 @@ fn restore(profile: &str, json: bool, id: &str, name: Option<&str>) -> Result<()
             }
         },
     };
+    // A folder back in its place: its key under the parent's again.
+    crate::folders::settle(&ctx.client, &ctx.session);
     if json {
         print_json(&serde_json::json!({ "id": id, "restored": true, "name": renamed }))?;
     } else if let Some(name) = renamed {
@@ -289,7 +293,7 @@ fn restore(profile: &str, json: bool, id: &str, name: Option<&str>) -> Result<()
 fn restore_renamed(ctx: &crate::context::Ctx, id: &str, wanted: Option<&str>) -> Result<String> {
     let roots = ctx.session.roots()?;
     let trash = ctx.client.list_trash()?;
-    let cols = ctx.client.list_collections()?;
+    let cols = crate::folders::list(&ctx.client, &ctx.session)?;
     if let Some(f) = trash.files.iter().find(|f| f.id == id) {
         let col = cols
             .iter()

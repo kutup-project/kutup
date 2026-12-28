@@ -487,8 +487,23 @@ impl Client {
     }
 
     pub fn list_collections(&self) -> Result<Vec<Collection>> {
-        let resp = self.get("/drive/collections/")?;
+        // With the folders below shared ones; crate::folders opens them.
+        let resp = self.get("/drive/collections/?below=true")?;
         decode_json(resp)
+    }
+
+    /// Stores subfolders' keys sealed under their parents'; returns how many
+    /// (one that moved or was re-keyed meanwhile is skipped).
+    pub fn set_parent_keys(&self, keys: &[ParentKey]) -> Result<u64> {
+        #[derive(serde::Deserialize)]
+        struct Stored {
+            stored: u64,
+        }
+        let resp = self.put_json(
+            "/drive/collections/parent-keys",
+            &serde_json::json!({ "keys": keys }),
+        )?;
+        Ok(decode_json::<Stored>(resp)?.stored)
     }
 
     pub fn create_collection(

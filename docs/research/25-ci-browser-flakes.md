@@ -145,3 +145,18 @@ queued, found the try used up, and was dropped as an unknown group's. The
 group stayed away until someone wrote again an hour later. Now only a try that
 got its answer closes the hour; one cut short is made again, up to three
 times (`group_recover_a_try_cut_short_is_made_again`).
+
+## Spec 02 (several tabs in one note): the test, fixed 2026-12-28
+
+Master run 52333588470: "run 2" and "3 tabs" failed with every tab live and
+every tab missing the same piece of text (`tagsSeen=2/3`). The tabs typed one
+after the other, each at the end of the note, without waiting for the one
+before. When a tab starts before the last letter of the previous one has
+arrived, its text goes in front of that letter: `<tab0 <tab1>>`. Modelled
+with Yjs alone, holding back one letter, 97 of 200 runs end so, in every
+copy alike and with no letter lost. That is how a shared text behaves when
+two people type at one spot, so the app is right. Each tab now waits until it
+shows the previous one's text whole.
+
+**Rule for specs:** before typing where another tab has just typed, wait for
+all of its text.

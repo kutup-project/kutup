@@ -48,7 +48,11 @@ pub fn run(
         }
     }
 
-    let cols = decrypt_collections(ctx.client.list_collections()?, &roots, &ctx.session);
+    let cols = decrypt_collections(
+        crate::folders::list(&ctx.client, &ctx.session)?,
+        &roots,
+        &ctx.session,
+    );
     let col = find_collection(&cols, collection_id)
         .ok_or_else(|| crate::errors::NotFound(format!("collection {collection_id} not found")))?;
     let up = Uploads {
@@ -67,7 +71,10 @@ pub fn run(
             bail!("{local_path} is a directory — use --recursive to upload directories");
         }
         let mut stats = DirUpload::default();
-        up.dir(Path::new(local_path), &target, &mut stats)?;
+        let sent = up.dir(Path::new(local_path), &target, &mut stats);
+        // The folders it made, for whoever the one above is shared with.
+        crate::folders::settle(&ctx.client, &ctx.session);
+        sent?;
         if json {
             crate::output::print_json(&serde_json::json!({
                 "collectionId": collection_id,
@@ -260,7 +267,7 @@ impl Uploads<'_> {
                     bail!("{name}: a file of that name is in the folder, where the directory would go");
                 }
                 // Already there: go into it.
-                let fresh = self.client.list_collections()?;
+                let fresh = crate::folders::list(self.client, self.session)?;
                 let col = fresh
                     .iter()
                     .find(|c| c.id == holder.id)

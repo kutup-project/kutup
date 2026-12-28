@@ -16,7 +16,11 @@ pub fn run(profile: &str, json: bool, file_id: &str, dest: Option<&str>) -> Resu
     let roots = ctx.session.roots()?;
     crate::drive_signer::load_pins(&ctx, profile);
 
-    let cols = decrypt_collections(ctx.client.list_collections()?, &roots, &ctx.session);
+    let cols = decrypt_collections(
+        crate::folders::list(&ctx.client, &ctx.session)?,
+        &roots,
+        &ctx.session,
+    );
     for col in &cols {
         let Ok(col_key) = decrypt_collection_key(col, &roots, &ctx.session) else {
             continue;
