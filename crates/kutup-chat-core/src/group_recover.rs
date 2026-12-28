@@ -23,8 +23,11 @@
 //!   verified member). Nothing is kept or signed otherwise, and nothing is
 //!   signed anew for a group taken up this way: its entry is the account's
 //!   own already.
-//! - Once an hour per group, and at most [`MAX_RECOVERIES_PER_HOUR`] groups
-//!   an hour per device, across reloads. If nobody in the group sends after
+//! - Once an hour per group, and at most [`MAX_RECOVERIES_PER_HOUR`] tries
+//!   an hour per device, across reloads. A try that never got its answer (the
+//!   tab was reloaded or closed under it) may be made again, up to
+//!   [`MAX_TRIES_PER_GROUP`] in the hour: the message that brought it is still
+//!   queued, and would be dropped as an unknown group's otherwise. If nobody in the group sends after
 //!   the loss, the device gets the group back only once someone does.
 
 use kutup_chat_proto::group::{decode_group_id, encode, GroupContextV1};
@@ -40,8 +43,14 @@ use crate::group_engine::{group_error, GroupSync};
 /// At most this many groups are taken up this way per device an hour.
 pub(crate) const MAX_RECOVERIES_PER_HOUR: usize = 10;
 
-/// The key the hourly limits are kept under (with the group id).
+/// At most this many tries of one group an hour, when the earlier ones never
+/// got an answer.
+pub(crate) const MAX_TRIES_PER_GROUP: usize = 3;
+
+/// The keys the hourly limits are kept under: a try (with the group id, the
+/// server and which try it is), and a group whose try got its answer.
 const RECOVERY_LIMIT: &str = "group-recovery";
+const RECOVERY_ANSWERED: &str = "group-recovery-answered";
 
 impl Engine {
     /// Takes up the group `context` names when this device doesn't know it,
@@ -81,8 +90,6 @@ impl Engine {
         else {
             return Ok(false);
         };
-        let pseudonym = keys.pseudonyms.pseudonym(&group, join_epoch);
-        let own_authority = keys.authority.public_key();
         let sender_account: AccountRef = sender
             .parse()
             .map_err(|_| ChatError::Invalid("the sender isn't an account".into()))?;
@@ -95,6 +102,28 @@ impl Engine {
         {
             return Ok(false);
         }
+        let taken_up = self
+            .try_recovery(context, sender_account, join_epoch, rng)
+            .await?;
+        self.recovery_answered(&group_id, &context.home.server)
+            .await?;
+        Ok(taken_up)
+    }
+
+    /// One counted try of [`Self::recover_group`]: the list, then the home.
+    /// An answer either way is `Ok`; an error leaves the try unanswered.
+    async fn try_recovery<R: Rng + CryptoRng>(
+        &mut self,
+        context: &GroupContextV1,
+        sender_account: AccountRef,
+        join_epoch: u32,
+        rng: &mut R,
+    ) -> Result<bool> {
+        let group_id = context.group_id.clone();
+        let group = decode_group_id(&group_id).map_err(ChatError::Invalid)?;
+        let keys = self.group_keys()?;
+        let pseudonym = keys.pseudonyms.pseudonym(&group, join_epoch);
+        let own_authority = keys.authority.public_key();
         // The list first: read this run, it takes up what it holds.
         if !self.group_list_read() {
             let _ = self.sync_group_list(rng).await;
@@ -201,7 +230,9 @@ impl Engine {
     /// Whether a recovery of `group_id` at the home named `server` may be
     /// tried now: once an hour per group and server, and
     /// [`MAX_RECOVERIES_PER_HOUR`] tries an hour in all, across reloads;
-    /// recorded as tried before anything is asked. Per server, since the id
+    /// recorded as tried before anything is asked. A try without an answer
+    /// yet ([`Self::recovery_answered`]) was cut short, and leaves room for
+    /// another, up to [`MAX_TRIES_PER_GROUP`]. Per server, since the id
     /// doesn't bind the home's name: a context naming another server with the
     /// true document (refused once its history doesn't follow there) never
     /// holds up the recovery at the real home.
@@ -215,12 +246,31 @@ impl Engine {
             .keys()
             .filter(|(who, _)| who == RECOVERY_LIMIT)
             .count();
-        let key = (RECOVERY_LIMIT.to_string(), format!("{group_id}@{server}"));
-        if tried >= MAX_RECOVERIES_PER_HOUR || self.resent.contains_key(&key) {
+        let group = format!("{group_id}@{server}");
+        let answered = (RECOVERY_ANSWERED.to_string(), group.clone());
+        if tried >= MAX_RECOVERIES_PER_HOUR || self.resent.contains_key(&answered) {
             return Ok(false);
         }
+        let next = (1..=MAX_TRIES_PER_GROUP)
+            .map(|attempt| (RECOVERY_LIMIT.to_string(), format!("{group}#{attempt}")))
+            .find(|key| !self.resent.contains_key(key));
+        let Some(key) = next else {
+            return Ok(false);
+        };
         self.resent.insert(key, now);
         self.write_repair_limits().await?;
         Ok(true)
+    }
+
+    /// The try got its answer: the group isn't tried again within the hour.
+    async fn recovery_answered(&mut self, group_id: &str, server: &str) -> Result<()> {
+        self.resent.insert(
+            (
+                RECOVERY_ANSWERED.to_string(),
+                format!("{group_id}@{server}"),
+            ),
+            unix_millis(),
+        );
+        self.write_repair_limits().await
     }
 }

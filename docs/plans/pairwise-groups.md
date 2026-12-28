@@ -317,8 +317,10 @@ group again from the next member's send, built in `group_recover.rs`:
    verified member of it. Nothing is kept on failure, and nothing is signed
    anew: the entry is the account's already. The list entry is written back
    with the usual delay.
-- Once an hour per group, and at most ten groups an hour per device, across
-  reloads.
+- Once an hour per group, and at most ten tries an hour per device, across
+  reloads. A try cut short before its answer (the tab reloaded under it) may
+  be made again, up to three in the hour: the message that brought it is still
+  queued, and used to be dropped as an unknown group's (2026-12-28).
 - The home answers a pseudonym that isn't a member with the same status and
   empty body as an unknown group; only the time differs a little (a known
   group's state is read in full), and the device asks at most once per
