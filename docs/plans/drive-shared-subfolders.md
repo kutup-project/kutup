@@ -1,6 +1,6 @@
 # Drive: sharing a folder shares what is in it
 
-**Status:** approved (2026-12-25), slices 1 to 3 built. Item 2 of
+**Status:** approved (2026-12-25), all four slices built. Item 2 of
 [`drive-parity.md`](drive-parity.md)'s gaps, widened: a public link *and* a
 share with people both covered one folder's own files, never its subfolders,
 and nothing in the dialogs said so.
