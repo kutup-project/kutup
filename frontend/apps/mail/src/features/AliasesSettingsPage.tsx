@@ -18,6 +18,7 @@ import {
   useAliasOptions,
   type Alias,
   type AliasDetails,
+  type AliasOptions,
 } from '@kutup/mail-core/aliases'
 import { useRequiredSession } from '@kutup/session/store'
 import { Alert } from '@kutup/ui/components/alert'
@@ -225,10 +226,13 @@ function MakeDialog({ onClose }: { onClose: () => void }) {
   const session = useRequiredSession()
   const options = useAliasOptions()
   const [prefix, setPrefix] = useState('')
-  const [chosen, setChosen] = useState('')
+  // The ending shown stays what is made: reading the options again (Random,
+  // coming back to the tab) brings others, which must not replace it.
+  const [suffix, setSuffix] = useState<AliasOptions['suffixes'][number] | null>(null)
   const [details, setDetails] = useState<AliasDetails>({ name: '', site: '', note: '' })
-  // Suffixes expire: when they were read again, the first of the new ones.
-  const suffix = options.data?.suffixes.find((s) => s.text === chosen) ?? options.data?.suffixes[0]
+  const offered = options.data?.suffixes ?? []
+  if (!suffix && offered[0]) setSuffix(offered[0])
+  const endings = suffix && !offered.some((s) => s.text === suffix.text) ? [suffix, ...offered] : offered
   const make = useAliasMutation(async () => {
     if (!suffix) throw new Error('no suffix')
     return createAlias(session, prefix, suffix, details)
@@ -239,6 +243,10 @@ function MakeDialog({ onClose }: { onClose: () => void }) {
       onSuccess: (alias) => {
         toast.success(t('aliases.created', { address: alias.address }))
         onClose()
+      },
+      onError: (error) => {
+        // It expired: a new one, shown before the next try.
+        if (error instanceof AliasRefused && error.code === 'aliasSuffix') void options.refetch().then(({ data }) => setSuffix(data?.suffixes[0] ?? null))
       },
     })
   }
@@ -274,12 +282,12 @@ function MakeDialog({ onClose }: { onClose: () => void }) {
           </Field>
           <Field label={t('aliases.suffix')}>
             {(props) => (
-              <Select value={suffix?.text ?? ''} onValueChange={setChosen}>
+              <Select value={suffix?.text ?? ''} onValueChange={(text) => setSuffix(endings.find((s) => s.text === text) ?? suffix)}>
                 <SelectTrigger {...props}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {options.data?.suffixes.map((s) => (
+                  {endings.map((s) => (
                     <SelectItem key={s.text} value={s.text}>
                       {s.text}
                     </SelectItem>
