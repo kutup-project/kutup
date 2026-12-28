@@ -285,9 +285,7 @@ pub async fn create(
 
     if !is_owner {
         let can_upload: Option<bool> = match sqlx::query_scalar(
-            "SELECT cs.can_upload FROM drive_collection_shares cs \
-             JOIN drive_collections c ON c.id = cs.collection_id AND c.deleted_at IS NULL \
-             WHERE cs.collection_id=$1 AND cs.recipient_account_id=$2",
+            "SELECT COALESCE(bool_or(can_upload), false) FROM kutup_folder_shares($1, $2)",
         )
         .bind(coll_uuid)
         .bind(user_id)
@@ -947,8 +945,7 @@ pub(super) async fn landing_check(
 ) -> AppResult<()> {
     let folder: Option<(Uuid, i32, Option<bool>)> = sqlx::query_as(
         "SELECT c.owner_account_id, c.key_epoch,
-                (SELECT cs.can_upload FROM drive_collection_shares cs
-                 WHERE cs.collection_id = c.id AND cs.recipient_account_id = $2)
+                (SELECT bool_or(cs.can_upload) FROM kutup_folder_shares(c.id, $2) cs)
          FROM drive_collections c WHERE c.id = $1 AND c.deleted_at IS NULL FOR SHARE",
     )
     .bind(coll_id)

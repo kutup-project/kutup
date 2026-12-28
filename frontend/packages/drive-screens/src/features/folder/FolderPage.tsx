@@ -7,6 +7,7 @@ import { dataTransferToFolderEntries } from '@kutup/files/upload/uploadFolder'
 import { Alert } from '@kutup/ui/components/alert'
 import { Breadcrumb, type Crumb } from '@kutup/ui/components/breadcrumb'
 import { Button } from '@kutup/ui/components/button'
+import { ConfirmDestructive } from '@kutup/ui/components/confirm-destructive'
 import { EmptyState } from '@kutup/ui/components/states'
 import { ListSkeleton } from '@kutup/ui/components/skeleton'
 import { apiErrorMessage } from '@kutup/ui/lib/apiError'
@@ -72,7 +73,12 @@ function crumbsFor(
   dropOn: (dest: FolderView) => Crumb['drop'],
 ): Crumb[] {
   if (folder.source !== 'owned') {
-    return [{ label: t('nav.shared'), to: '/shared' }, { label: folder.name ?? t('drive.encrypted') }]
+    // Down from the folder that was shared.
+    const names: Crumb[] = []
+    for (let at: FolderView | undefined = folder; at && names.length < 1000; at = at.parentId ? index.byId.get(at.parentId) : undefined) {
+      names.unshift({ label: at.name ?? t('drive.encrypted'), ...(at === folder ? {} : { to: folderPath(at), drop: dropOn(at) }) })
+    }
+    return [{ label: t('nav.shared'), to: '/shared' }, ...names]
   }
   const trail: Crumb[] = []
   let at: FolderView | undefined = folder
@@ -126,6 +132,22 @@ export function FolderPage() {
   const trashFile = source.useTrashFile()
   const copy = source.useCopy()
   const move = source.useMove()
+  // A move that lets more people open the items, waiting for a yes.
+  const [asking, setAsking] = useState<{ targets: Target[]; dest: FolderView; audience: { people: string[]; links: number } } | null>(null)
+  const moveInto = (index: FolderTree, targets: Target[], dest: FolderView) => {
+    void (async () => {
+      let audience: Awaited<ReturnType<NonNullable<DriveSource['moveAudience']>>> = null
+      try {
+        audience = (await source.moveAudience?.(targets, dest)) ?? null
+      } catch {
+        // Not moved unasked.
+        toast.error(t('dialogs.move.audienceFailed'))
+        return
+      }
+      if (audience) setAsking({ targets, dest, audience })
+      else await move(index, targets, dest)
+    })()
+  }
   const create = useCreateActions(folder ?? null)
 
   const children = useMemo(() => {
@@ -462,7 +484,7 @@ export function FolderPage() {
       endItemDrag()
       if (!targets) return
       setSelection(new Set())
-      void move(index, targets, dest)
+      moveInto(index, targets, dest)
     },
   })
   const refusalText: Record<MoveRefusal, string> = {
@@ -572,7 +594,7 @@ export function FolderPage() {
               const targets = draggedTargets(keys)
               if (!dest || dest.file || !targets) return
               setSelection(new Set())
-              void move(index, targets, dest.folder)
+              moveInto(index, targets, dest.folder)
             }}
           />
         )}
@@ -702,7 +724,28 @@ export function FolderPage() {
           const targets = moving ?? []
           setDialog(null)
           setSelection(new Set())
-          void move(index, targets, dest)
+          moveInto(index, targets, dest)
+        }}
+      />
+      <ConfirmDestructive
+        open={asking !== null}
+        onOpenChange={(open) => !open && setAsking(null)}
+        title={t('dialogs.move.audienceTitle', { folder: asking?.dest.isRoot ? t('nav.myFiles') : (asking?.dest.name ?? '') })}
+        description={t('dialogs.move.audienceBody', { count: asking?.targets.length ?? 0 })}
+        warning={
+          <ul className="list-disc pl-4" data-testid="move-audience">
+            {asking?.audience.people.slice(0, 5).map((account) => <li key={account} className="break-all">{account}</li>)}
+            {asking && asking.audience.people.length > 5 ? <li>{t('dialogs.move.audienceMore', { count: asking.audience.people.length - 5 })}</li> : null}
+            {asking && asking.audience.links > 0 ? <li>{t('dialogs.move.audienceLinks', { count: asking.audience.links })}</li> : null}
+          </ul>
+        }
+        warningVariant="warn"
+        submit={t('dialogs.move.submit')}
+        errorFallback={t('dialogs.move.audienceFailed')}
+        onConfirm={() => {
+          if (!asking) return
+          setAsking(null)
+          void move(index, asking.targets, asking.dest)
         }}
       />
       <ColorDialog folder={dialog?.kind === 'color' ? dialog.folder : null} onClose={() => setDialog(null)} />

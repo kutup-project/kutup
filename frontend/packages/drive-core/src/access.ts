@@ -7,6 +7,7 @@ import { DRIVE_ENVELOPE_PURPOSE, sealDriveEnvelope } from '@kutup/crypto/driveEn
 import { sealOwnerCollectionKey } from '@kutup/crypto/ownedCollection'
 import { openOwnerLinkKeyV1 } from '@kutup/crypto/publicLink'
 import api from '@kutup/session/client'
+import { foldersKey } from './folders'
 import type { DriveIdentity } from './identity'
 import { pendingUpgradeRemoval, sealableDriveKey, type PendingUpgradeRemoval } from './identityPins'
 import { useDriveMutation } from './mutations'
@@ -29,7 +30,16 @@ export interface AccessMember {
   canUpload: boolean
   canDelete: boolean
   uploadQuotaBytes: number | null
+  /** Whether it covers the folders below (docs/plans/drive-shared-subfolders.md). */
+  includeSubfolders: boolean
   createdAt: string
+}
+
+/** A folder above, shared with its subfolders: who reaches this one through it. */
+export interface AccessAbove {
+  folderId: string
+  members: { accountId: string; account: string; canUpload: boolean; canDelete: boolean }[]
+  publicLinks: number
 }
 
 export interface AccessLink {
@@ -72,6 +82,8 @@ export interface FolderAccess {
   members: AccessMember[]
   publicLinks: AccessLink[]
   federatedShares: AccessFederated[]
+  /** The nearest first. */
+  above: AccessAbove[]
 }
 
 export const accessKey = (folderId: string) => ['folder-access', folderId] as const
@@ -279,7 +291,13 @@ export function useSetFolderPermissions() {
   const queryClient = useQueryClient()
   return useDriveMutation(
     async (
-      { folder, member, canUpload, canDelete }: { folder: Folder; member: AccessMember; canUpload: boolean; canDelete: boolean },
+      {
+        folder,
+        member,
+        canUpload,
+        canDelete,
+        includeSubfolders,
+      }: { folder: Folder; member: AccessMember; canUpload: boolean; canDelete: boolean; includeSubfolders?: boolean },
       me,
     ) => {
       if (!folder.key || !folder.canManage) throw new Error('only the folder\'s manager changes what people may do')
@@ -299,9 +317,14 @@ export function useSetFolderPermissions() {
           canUpload,
           canDelete,
           uploadQuotaBytes: canUpload ? member.uploadQuotaBytes : null,
+          ...(includeSubfolders === undefined ? {} : { includeSubfolders }),
         })
       } finally {
-        await queryClient.invalidateQueries({ queryKey: accessKey(folder.id) })
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: accessKey(folder.id) }),
+          // Without subfolders, the folders below wait for new keys (parentKeys.ts).
+          ...(includeSubfolders === false ? [queryClient.invalidateQueries({ queryKey: foldersKey })] : []),
+        ])
       }
     },
   )

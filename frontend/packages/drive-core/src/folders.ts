@@ -3,6 +3,7 @@ import { isAxiosError } from 'axios'
 import { createOwnedCollectionV1, openOwnedCollectionV1, openSharedCollectionV1 } from '@kutup/crypto'
 import api from '@kutup/session/client'
 import type { CollectionRow } from '@kutup/session/api-types'
+import { openFoldersBelow } from './foldersBelow'
 import { useDriveIdentity, type DriveIdentity } from './identity'
 import { ROOT_NAME, type Folder } from './model'
 import { atTopLevel, nameFieldsIn } from './names'
@@ -185,8 +186,8 @@ function index(folders: Folder[]): FolderIndex {
     byId,
     root,
     looseTopLevel: folders.filter((f) => f.source === 'owned' && !f.parentId && !f.isRoot),
-    // Sharing is not recursive: every shared folder the server lists is its own entry.
-    sharedWithMe: folders.filter((f) => f.source !== 'owned'),
+    // What was shared: a folder below one is found inside it.
+    sharedWithMe: folders.filter((f) => f.source !== 'owned' && !f.fromAbove),
     childrenOf: (id) => children.get(id) ?? [],
   }
 }
@@ -194,12 +195,19 @@ function index(folders: Folder[]): FolderIndex {
 async function loadFolders(me: DriveIdentity): Promise<FolderIndex> {
   const fetchAll = async () => {
     const [{ data: rows }, { data: shares }] = await Promise.all([
-      api.get<CollectionRowWithTimes[]>('/drive/collections'),
+      api.get<CollectionRowWithTimes[]>('/drive/collections', { params: { below: true } }),
       api.get<IncomingShare[]>('/drive/federation/folder-shares'),
     ])
-    const local = await Promise.all(rows.map((row) => openRow(row, me)))
+    // Owned and shared by themselves; then what is below those shared ones.
+    const direct = rows.filter((row) => row.ownerAccountId === me.accountId || row.namedShareEnvelope)
+    const local = await Promise.all(direct.map((row) => openRow(row, me)))
+    const opened = new Set(direct.map((row) => row.id))
+    const below = await openFoldersBelow(
+      rows.filter((row) => !opened.has(row.id)),
+      local.filter((f) => f.source === 'shared'),
+    )
     const remote = (await Promise.all(shares.map((s) => openRemote(s, me)))).filter((f): f is Folder => f !== null)
-    return [...local, ...remote]
+    return [...local, ...below, ...remote]
   }
   let folders = await fetchAll()
   if (!folders.some((f) => f.isRoot)) {

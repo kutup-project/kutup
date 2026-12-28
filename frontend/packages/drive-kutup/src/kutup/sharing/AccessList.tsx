@@ -27,6 +27,7 @@ import {
   type Removal,
 } from '@kutup/drive-core/access'
 import { useDriveIdentity } from '@kutup/drive-core/identity'
+import { useFolders } from '@kutup/drive-core/folders'
 import type { Folder } from '@kutup/drive-core/model'
 import { publicLinkUrl } from '@kutup/drive-core/mutations'
 import { personOf, usePeople } from '@kutup/drive-core/people'
@@ -52,6 +53,7 @@ export function AccessList({ folder }: { folder: Folder }) {
   const remove = useRemoveAccess()
   const setPermissions = useSetFolderPermissions()
   const people = usePeople()
+  const folders = useFolders()
   const [pending, setPending] = useState<Pending>(null)
   // A removal that would also take people not yet upgraded: asked again.
   const [upgrade, setUpgrade] = useState<{ removal: Removal; error: MembersPendingUpgrade } | null>(null)
@@ -62,7 +64,11 @@ export function AccessList({ folder }: { folder: Folder }) {
   if (access.isError || !access.data) return <Alert variant="error">{t('dialogs.access.loadFailed')}</Alert>
   const data: FolderAccess = access.data
   const date = (iso: string) => new Date(iso).toLocaleDateString(i18n.language, { dateStyle: 'medium' })
-  const empty = data.members.length + data.federatedShares.length + data.publicLinks.length === 0
+  const empty = data.members.length + data.federatedShares.length + data.publicLinks.length + data.above.length === 0
+  const folderName = (id: string) => {
+    const above = folders.data?.byId.get(id)
+    return above?.isRoot ? t('nav.myFiles') : (above?.name ?? t('drive.encrypted'))
+  }
 
   async function copy(linkId: string) {
     const link = data.publicLinks.find((l) => l.id === linkId)
@@ -109,10 +115,10 @@ export function AccessList({ folder }: { folder: Folder }) {
     )
   }
 
-  function change(member: AccessMember, name: string, canUpload: boolean, canDelete: boolean) {
-    if (member.canUpload === canUpload && member.canDelete === canDelete) return
+  function change(member: AccessMember, name: string, canUpload: boolean, canDelete: boolean, includeSubfolders?: boolean) {
+    if (member.canUpload === canUpload && member.canDelete === canDelete && includeSubfolders === undefined) return
     setPermissions.mutate(
-      { folder, member, canUpload, canDelete },
+      { folder, member, canUpload, canDelete, includeSubfolders },
       { onSuccess: () => toast.success(t('dialogs.access.updated', { name })) },
     )
   }
@@ -142,7 +148,7 @@ export function AccessList({ folder }: { folder: Folder }) {
               key={m.accountId}
               icon={person.profile ? <PersonAvatar {...person} /> : <User className="size-4" aria-hidden />}
               name={person.name}
-              detail={person.profile ? m.account : ''}
+              detail={[person.profile ? m.account : null, m.includeSubfolders ? null : t('dialogs.access.noSubfolders')].filter(Boolean).join(' · ')}
               control={
                 <>
                   <VerifyPersonButton account={m.account} claimed={{ driveXwingPublicKey: m.drivePublicKey, incarnationId: m.accountIncarnationId }} />
@@ -152,6 +158,10 @@ export function AccessList({ folder }: { folder: Folder }) {
                     canDelete={m.canDelete}
                     busy={busy}
                     onChange={(canUpload, canDelete) => change(m, person.name, canUpload, canDelete)}
+                    subfolders={{
+                      included: m.includeSubfolders,
+                      onChange: (included) => change(m, person.name, m.canUpload, m.canDelete, included),
+                    }}
                     onRemove={() => setPending({ label: person.name, removal: { ...none, members: [m.accountId] } })}
                   />
                 </>
@@ -224,6 +234,17 @@ export function AccessList({ folder }: { folder: Folder }) {
           />
         ))}
       </ul>
+      {data.above.map((a) => (
+        <p key={a.folderId} className="text-sm text-muted-foreground" data-testid="access-above">
+          {t('dialogs.access.above', {
+            folder: folderName(a.folderId),
+            who: [
+              ...a.members.map((m) => personOf(people.data, m.account).name),
+              ...(a.publicLinks > 0 ? [t('dialogs.access.aboveLinks', { count: a.publicLinks })] : []),
+            ].join(', '),
+          })}
+        </p>
+      ))}
       {pending ? (
         <Alert variant="warn">
           <p className="font-medium">{t('dialogs.access.confirmTitle', { name: pending.label })}</p>
@@ -308,6 +329,7 @@ function RoleMenu({
   onChange,
   onRemove,
   fixedNote,
+  subfolders,
 }: {
   name: string
   canUpload: boolean
@@ -316,6 +338,8 @@ function RoleMenu({
   onChange?: (canUpload: boolean, canDelete: boolean) => void
   onRemove: () => void
   fixedNote?: string
+  /** Whether the folders inside are covered, and changing it. */
+  subfolders?: { included: boolean; onChange: (included: boolean) => void }
 }) {
   const { t } = useTranslation()
   const role = (upload: boolean, label: string) => (
@@ -343,6 +367,11 @@ function RoleMenu({
         >
           {t('dialogs.share.canDelete')}
         </DropdownMenuCheckboxItem>
+        {subfolders ? (
+          <DropdownMenuCheckboxItem checked={subfolders.included} onCheckedChange={(value) => subfolders.onChange(value === true)}>
+            {t('dialogs.access.subfolders')}
+          </DropdownMenuCheckboxItem>
+        ) : null}
         {fixedNote ? <p className="max-w-56 px-2 py-1.5 text-xs text-muted-foreground">{fixedNote}</p> : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem className="text-destructive" onSelect={onRemove} aria-label={t('dialogs.access.removeNamed', { name })}>

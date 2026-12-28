@@ -18,9 +18,7 @@ pub async fn can_write_file(
 ) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar::<_, bool>(&format!(
         r#"SELECT c.owner_account_id = $2
-                  OR EXISTS(SELECT 1 FROM drive_collection_shares cs
-                            WHERE cs.collection_id = c.id AND cs.recipient_account_id = $2
-                              AND cs.can_upload)
+                  OR EXISTS(SELECT 1 FROM kutup_folder_shares(c.id, $2) cs WHERE cs.can_upload)
                   OR EXISTS(SELECT 1 FROM drive_file_shares fs
                             WHERE fs.file_id = f.id AND fs.recipient_account_id = $2
                               AND fs.can_edit AND {FILE_SHARE_CURRENT})
@@ -94,24 +92,25 @@ pub async fn lock_headroom(
 /// the same user, whose row lock serialises this too.
 pub async fn share_headroom(
     tx: &mut Transaction<'_, Postgres>,
-    collection_id: Uuid,
+    share_id: Uuid,
     user_id: Uuid,
     limit: i64,
     except_upload: Option<Uuid>,
 ) -> sqlx::Result<i64> {
     let used: i64 = sqlx::query_scalar(
-        "SELECT COALESCE((SELECT SUM(CASE WHEN original_pruned THEN 0 ELSE encrypted_size_bytes END)
-                          FROM drive_files WHERE collection_id = $1 AND uploader_account_id = $2), 0)::bigint
+        "WITH covered AS MATERIALIZED (SELECT id FROM kutup_share_tree($1) AS id)
+         SELECT COALESCE((SELECT SUM(CASE WHEN original_pruned THEN 0 ELSE encrypted_size_bytes END)
+                          FROM drive_files WHERE collection_id IN (SELECT id FROM covered) AND uploader_account_id = $2), 0)::bigint
               + COALESCE((SELECT SUM(total_bytes) FROM drive_uploads
-                          WHERE collection_id = $1 AND account_id = $2 AND id IS DISTINCT FROM $3), 0)::bigint
+                          WHERE collection_id IN (SELECT id FROM covered) AND account_id = $2 AND id IS DISTINCT FROM $3), 0)::bigint
               + COALESCE((SELECT SUM(v.size_bytes) FROM drive_file_versions v JOIN drive_files f ON f.id = v.file_id
-                          WHERE f.collection_id = $1 AND v.author_account_id = $2), 0)::bigint
+                          WHERE f.collection_id IN (SELECT id FROM covered) AND v.author_account_id = $2), 0)::bigint
               + COALESCE((SELECT SUM(a.size_bytes) FROM drive_file_assets a JOIN drive_files f ON f.id = a.file_id
-                          WHERE f.collection_id = $1 AND a.uploader_account_id = $2), 0)::bigint
+                          WHERE f.collection_id IN (SELECT id FROM covered) AND a.uploader_account_id = $2), 0)::bigint
               + COALESCE((SELECT SUM(t.size_bytes) FROM drive_file_thumbnails t JOIN drive_files f ON f.id = t.file_id
-                          WHERE f.collection_id = $1 AND t.uploader_account_id = $2), 0)::bigint",
+                          WHERE f.collection_id IN (SELECT id FROM covered) AND t.uploader_account_id = $2), 0)::bigint",
     )
-    .bind(collection_id)
+    .bind(share_id)
     .bind(user_id)
     .bind(except_upload)
     .fetch_one(&mut **tx)
@@ -173,22 +172,28 @@ pub async fn check_room(
     if add > headroom {
         return Ok(Room::Quota);
     }
-    let limit: Option<i64> = sqlx::query_scalar(
-        "SELECT cs.upload_quota_bytes FROM drive_collection_shares cs
-         JOIN drive_collections c ON c.id = cs.collection_id
-         WHERE cs.collection_id = $1 AND cs.recipient_account_id = $2 AND c.owner_account_id <> $2",
+    // Every share that lets them add here, a folder above's too: room in one
+    // of them is enough, as the wider right counts.
+    let shares: Vec<(Uuid, Option<i64>)> = sqlx::query_as(
+        "SELECT cs.id, cs.upload_quota_bytes FROM kutup_folder_shares($1, $2) cs
+          WHERE cs.can_upload",
     )
     .bind(collection_id)
     .bind(user_id)
-    .fetch_optional(&mut **tx)
-    .await?
-    .flatten();
-    if let Some(limit) = limit {
-        if add > share_headroom(tx, collection_id, user_id, limit, except_upload).await? {
-            return Ok(Room::ShareLimit);
+    .fetch_all(&mut **tx)
+    .await?;
+    if shares.is_empty() {
+        return Ok(Room::Enough);
+    }
+    for (share, limit) in shares {
+        let Some(limit) = limit else {
+            return Ok(Room::Enough);
+        };
+        if add <= share_headroom(tx, share, user_id, limit, except_upload).await? {
+            return Ok(Room::Enough);
         }
     }
-    Ok(Room::Enough)
+    Ok(Room::ShareLimit)
 }
 
 impl Room {

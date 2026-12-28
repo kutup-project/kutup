@@ -1842,6 +1842,14 @@ true` while it waits for a new key: someone who could open it through a folder
 above no longer may. Until its owner re-keys it (`…/rotate`), uploads, new
 versions and moves into it answer `409`, as when its key changed. Both are in the listing only.
 
+**`?below=true`** adds the folders reached through a shared one above them
+(docs/plans/drive-shared-subfolders.md), for clients that can open them:
+without it only folders shared by themselves are listed. Such a row has
+`isShared: true` and, instead of `namedShareEnvelope`, `parentKeyEnvelope` (its
+key sealed under its parent's, purpose 17) and `parentKeyEpoch`. Clients open
+from the shared folder down and check each key against the owner's signed
+statement. Its rights are the widest of the shares that open it.
+
 ### PUT /api/v1/drive/collections/parent-keys
 
 Auth, owner only. The folders' keys, each sealed under its parent folder's key
@@ -1995,16 +2003,23 @@ Share a collection with another user on this server.
   "namedShareEnvelope": "<NamedShareEnvelopeV1 base64>",
   "canUpload": false,
   "canDelete": false,
-  "uploadQuotaBytes": null
+  "uploadQuotaBytes": null,
+  "includeSubfolders": true
 }
 ```
+
+`includeSubfolders`: the share also opens the folders below, present and
+future. Left out, a new share is of the one folder and an existing one keeps
+what it had. `400` for an album. Turning it off makes the folders below wait
+for new keys (`rekeyDue`). `409` if `namedShareEnvelope` is not at the folder's
+current key epoch.
 
 `namedShareEnvelope` HPKE-encrypts the collection key to the recipient's
 registered Drive key and signs the collection, epoch, sender/recipient accounts
 and both incarnation IDs with the sender's registered Drive signing key. All
 recipients have read access; `canUpload` and `canDelete` are independent boolean
-grants. `uploadQuotaBytes` optionally caps uploads; omit (or `null`) for no
-per-share cap.
+grants. `uploadQuotaBytes` optionally caps uploads, over all the folders the
+share covers; omit (or `null`) for no per-share cap.
 
 **Response:** `201 Created` `{"message": "shared"}`. Re-sharing with the same recipient updates the existing grant (upsert).
 
@@ -3914,7 +3929,8 @@ Every file in the folders the account owns or has been given (not albums,
 not the trash, not folders on other servers), newest first, in one request:
 the rows of `GET /api/v1/drive/collections/:id/files` for all of them. The Office
 home lists documents across all folders with it instead of one request per
-folder.
+folder. With `?below=true`, also those in folders reached through a shared one
+above them.
 
 **Auth:** Bearer JWT
 
@@ -4171,9 +4187,12 @@ recipients: `GET /api/v1/drive/federation/folder-shares/:shareId/epochs`.
 
 Owner only. `{ keyEpoch, epochStatementHash, members: [{ accountId, account,
 accountIncarnationId, drivePublicKey, driveSigningPublicKey, canUpload, canDelete, uploadQuotaBytes,
-createdAt }], publicLinks: [{ id, token, ownerLinkKeyEnvelope, expiresAt?,
+includeSubfolders, createdAt }], publicLinks: [{ id, token, ownerLinkKeyEnvelope, expiresAt?,
 createdAt }], federatedShares: [{ id, recipientUsername, recipientServer,
-recipientIncarnationId, canUpload, canDelete, uploadQuotaBytes, createdAt }] }`.
+recipientIncarnationId, canUpload, canDelete, uploadQuotaBytes, createdAt }],
+above: [{ folderId, members: [{ accountId, account, canUpload, canDelete }],
+publicLinks }] }`. `above` is who reaches the folder through one above it shared
+with its subfolders, the nearest first (`publicLinks`: how many links).
 Every link carries `ownerLinkKeyEnvelope`, so a rotation re-wraps it.
 
 ### POST /api/v1/drive/collections/:id/rotate

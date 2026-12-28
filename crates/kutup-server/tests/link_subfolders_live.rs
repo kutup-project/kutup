@@ -17,29 +17,6 @@ use serde_json::{json, Value};
 mod common;
 use common::*;
 
-fn parent_key(folder: &Folder, parent: &Folder) -> Value {
-    json!({
-        "id": folder.id,
-        "parentId": parent.id,
-        "keyEpoch": 1,
-        "parentKeyEpoch": 1,
-        "envelope": drive_envelope::seal_b64(&folder.key, &parent.key,
-            DriveEnvelopeContextV1::parent_collection_key(&folder.id, &parent.id, 1, 1).unwrap()).unwrap(),
-    })
-}
-
-fn put_keys(c: &Client, base: &str, token: &str, keys: Vec<Value>) -> (StatusCode, Value) {
-    let r = bearer(
-        c.put(format!("{base}/api/v1/drive/collections/parent-keys")),
-        token,
-    )
-    .json(&json!({ "keys": keys }))
-    .send()
-    .unwrap();
-    let status = r.status();
-    (status, r.json().unwrap_or(Value::Null))
-}
-
 fn status(c: &Client, url: &str) -> StatusCode {
     c.get(url).send().unwrap().status()
 }

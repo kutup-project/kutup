@@ -188,6 +188,8 @@ export interface ShareInput {
   viewOnlyAcrossServers?: boolean
   /** The user chose to share although the recipient's identity is in doubt (`IdentityNotConfirmed`). */
   identityConfirmed?: boolean
+  /** The folders below too (Drive; an album has none). People on other servers get the one folder for now. */
+  includeSubfolders?: boolean
 }
 
 export type ShareResult = { kind: 'local'; account: string } | { kind: 'federated'; account: string; inviteUrl: string }
@@ -237,7 +239,7 @@ export function useShareFolder() {
         { server: local.server, accountId: local.accountId },
         local.accountIncarnationId,
       )
-      await api.post(`/drive/collections/${folder.id}/share`, { recipientAccountId: local.accountId, namedShareEnvelope, ...permissions })
+      await api.post(`/drive/collections/${folder.id}/share`, { recipientAccountId: local.accountId, namedShareEnvelope, ...permissions, includeSubfolders: input.includeSubfolders === true })
       return { kind: 'local', account: local.account }
     }
 

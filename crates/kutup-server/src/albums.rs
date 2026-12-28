@@ -90,7 +90,7 @@ pub async fn list(
     user: AuthAccount,
 ) -> AppResult<Json<Vec<AlbumRow>>> {
     let user_id = trusted_uuid(&user.account_id)?;
-    let rows = collection_rows(&state, user_id, "album").await?;
+    let rows = collection_rows(&state, user_id, "album", false).await?;
     let ids: Vec<Uuid> = rows
         .iter()
         .filter_map(|r| Uuid::parse_str(&r.id).ok())

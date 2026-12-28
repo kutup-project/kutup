@@ -5,7 +5,7 @@
   "dialogs": {
     "share": {
       "title": "Share “{{name}}”",
-      "description": "People you share with get their own sealed copy of this folder's key. Subfolders are shared separately.",
+      "description": "People you share with get their own sealed copy of this folder's key, which also opens the folders inside it. People on other servers get this folder only.",
       "recipient": "Kutup address",
       "recipientHint": "Their Kutup address (user@server), on this server or another.",
       "canUpload": "Can add and edit files",
@@ -68,6 +68,11 @@
       "roleFor": "What {{name}} can do",
       "updated": "{{name}}'s access is updated",
       "changeFailed": "That could not be changed. Try again.",
+      "subfolders": "Include subfolders",
+      "noSubfolders": "without subfolders",
+      "above": "Through “{{folder}}” above: {{who}}",
+      "aboveLinks_one": "{{count}} public link",
+      "aboveLinks_other": "{{count}} public links",
       "otherServerFixed": "For people on other servers this is set by their invite: remove them and share again to change it."
     }
   },

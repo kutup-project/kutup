@@ -24,16 +24,15 @@ import { activeFilters, filtersFromParams, modifiedSince, passesFilters, withFil
 
 type Hit = { folder: FolderView; file?: undefined } | { folder: FolderView; file: FileView }
 
-/** "My files › Projects › 2024", or the shared folder's name for shared items. */
+/** "My files › Projects › 2024", or from the folder that was shared for shared items. */
 function trail(index: FolderTree, folder: FolderView, myFiles: string): string {
-  if (folder.source !== 'owned') return folder.name ?? ''
   const names: string[] = []
   let at: FolderView | undefined = folder
   while (at && !at.isRoot) {
     names.unshift(at.name ?? '…')
     at = at.parentId ? index.byId.get(at.parentId) : undefined
   }
-  return [myFiles, ...names].join(' › ')
+  return (folder.source === 'owned' ? [myFiles, ...names] : names).join(' › ')
 }
 
 /**

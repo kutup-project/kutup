@@ -22,6 +22,7 @@ import {
 import { Field } from '@kutup/ui/components/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@kutup/ui/components/select'
 import { keptKeyKind, useVaultSecrets } from '../drive/secrets'
+import { moveAudience, type MoveAudience } from '@kutup/drive-core/moveAudience'
 import { downloadVault, moveTargets, useDuplicateVault, useMoveVault } from '../drive/vaultActions'
 import { refreshVaultFile, useVaultFiles, vaultTitle, type VaultFile } from '../drive/vaults'
 import { lockVault, useVaultSession } from '../sync/openVaults'
@@ -134,9 +135,12 @@ function MoveVault({ vault, open, onOpenChange }: { vault: VaultFile; open: bool
   const [to, setTo] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Who gains access in the chosen folder: shown first, moved on the next yes.
+  const [audience, setAudience] = useState<MoveAudience | null>(null)
   useEffect(() => {
     if (open) {
       setTo('')
+      setAudience(null)
       setError(null)
     }
   }, [open])
@@ -146,6 +150,13 @@ function MoveVault({ vault, open, onOpenChange }: { vault: VaultFile; open: bool
     setPending(true)
     setError(null)
     try {
+      if (!audience) {
+        const gains = await moveAudience([vault], target)
+        if (gains) {
+          setAudience(gains)
+          return
+        }
+      }
       await move(vault, target)
       toast.success(t('vaultMenu.moved'))
       onOpenChange(false)
@@ -167,7 +178,14 @@ function MoveVault({ vault, open, onOpenChange }: { vault: VaultFile; open: bool
         ) : (
           <Field label={t('vaults.folder')}>
             {(field) => (
-              <Select value={to} onValueChange={setTo}>
+              <Select
+                value={to}
+                onValueChange={(next) => {
+                  setTo(next)
+                  setAudience(null)
+                }}
+                disabled={pending}
+              >
                 <SelectTrigger id={field.id} data-testid="vault-move-folder">
                   <SelectValue placeholder={t('vaultMenu.chooseFolder')} />
                 </SelectTrigger>
@@ -182,13 +200,23 @@ function MoveVault({ vault, open, onOpenChange }: { vault: VaultFile; open: bool
             )}
           </Field>
         )}
+        {audience ? (
+          <Alert variant="warn" data-testid="vault-move-audience">
+            <p>{t('vaultMenu.moveAudience')}</p>
+            <ul className="mt-1 list-disc pl-4">
+              {audience.people.slice(0, 5).map((account) => <li key={account} className="break-all">{account}</li>)}
+              {audience.people.length > 5 ? <li>{t('vaultMenu.audienceMore', { count: audience.people.length - 5 })}</li> : null}
+              {audience.links > 0 ? <li>{t('vaultMenu.audienceLinks', { count: audience.links })}</li> : null}
+            </ul>
+          </Alert>
+        ) : null}
         {error ? <Alert variant="error">{error}</Alert> : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
             {t('common.cancel')}
           </Button>
           <Button loading={pending} disabled={!target} onClick={() => void submit()} data-testid="vault-move-confirm">
-            {t('vaultMenu.move')}
+            {audience ? t('vaultMenu.moveAnyway') : t('vaultMenu.move')}
           </Button>
         </DialogFooter>
       </DialogContent>

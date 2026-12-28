@@ -22,6 +22,7 @@ import { uploadOne, useUploadActions } from './kutup/uploads/useUploadActions'
 import type { FolderIndex } from '@kutup/drive-core/folders'
 import { useCopy } from './kutup/drive/useCopy'
 import { moveRefusal, type MoveSource } from './kutup/drive/move'
+import { moveAudience } from '@kutup/drive-core/moveAudience'
 import { useMove } from './kutup/drive/useMove'
 import { thumbnailUrl } from '@kutup/drive-core/thumbnails'
 import { kutupFileAddress } from '@kutup/editors/paths'
@@ -112,6 +113,7 @@ export const kutupDriveSource: DriveSource = {
 
   useCopy: useCopy as DriveSource['useCopy'],
   useMove: useMove as DriveSource['useMove'],
+  moveAudience: (items, dest) => moveAudience(items as MoveSource[], dest as Folder),
   isNameTaken,
   fileAddress: (folder, file) => kutupFileAddress(folder, file),
   read: (folder, file, signal) => readFile(folder as Folder, file as DriveFile, signal),

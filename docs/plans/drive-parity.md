@@ -165,7 +165,8 @@ What people hit first, with whether the fix needs the server or the schema:
    Office and Photos links ([`drive-link-password.md`](drive-link-password.md)).
 2. ~~**Public folder links with subfolders**~~: built (2026-12-28,
    [`drive-shared-subfolders.md`](drive-shared-subfolders.md), slice 1).
-   Sharing a folder's subfolders with people is slices 2 and 3.
+   Sharing a folder's subfolders with people on this server is slice 2, built
+   2026-12-29; with other servers, slice 3.
 3. ~~**Version history for every file**~~ in Drive (open, restore,
    download, delete one): built (`features/versions/VersionHistoryDialog.tsx`).
 4. ~~**Large downloads in Firefox and Safari**~~: built (2026-12-25,

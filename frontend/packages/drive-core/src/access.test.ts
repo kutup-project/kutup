@@ -37,6 +37,7 @@ function member(accountId: string, identitySuite: number) {
     canUpload: false,
     canDelete: false,
     uploadQuotaBytes: null,
+    includeSubfolders: false,
     createdAt: '2026-10-19T00:00:00Z',
   }
 }
@@ -59,6 +60,7 @@ const access: FolderAccess = {
       createdAt: '2026-10-19T00:00:00Z',
     },
   ],
+  above: [],
 }
 
 beforeEach(() => {
