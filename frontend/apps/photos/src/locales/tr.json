@@ -56,7 +56,7 @@
     "zipping": "İndirme hazırlanıyor: {{count}} dosyadan {{done}}",
     "archiveName": "Fotoğraflar",
     "downloadFailed": "İndirme tamamlanmadı. Yeniden deneyin.",
-    "tooLargeForBrowser": "Bu indirme bu tarayıcı için fazla büyük. Chrome ya da Edge kullanın veya bir seferde daha azını indirin.",
+    "tooLargeForBrowser": "Bu indirme, gizli pencere ya da arka plan indirmelerini engelleyen bir tarayıcı için fazla büyük. Normal bir pencere kullanın veya bir seferde daha azını indirin.",
     "trashTitle_one": "{{count}} öğe çöpe taşınsın mı?",
     "trashTitle_other": "{{count}} öğe çöpe taşınsın mı?",
     "trashDescription_one": "Bulunduğu Depo klasörünün çöpüne gider ve oradan geri yüklenebilir.",

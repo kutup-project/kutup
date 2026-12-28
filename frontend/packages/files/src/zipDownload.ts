@@ -1,18 +1,20 @@
-import { Zip, ZipPassThrough } from 'fflate'
-import { fetchDecryptedChunks } from './download/fetchDecrypt'
+// Files as one ZIP, streamed to disk as they are read and decrypted: to the
+// save picker's file in Chrome and Edge, through the download sink elsewhere
+// (memory while small, then the service worker; download/streamDownload.ts).
+// client-zip writes it, as in Proton Drive: stored, not compressed, and ZIP64
+// where a file or the archive passes 4 GB. Memory stays constant.
+
+import { makeZip } from 'client-zip'
 import type { DriveObjectToOpen } from '@kutup/crypto'
 import { resolveApiBase } from '@kutup/session/apiBase'
+import { fetchDecryptedChunks } from './download/fetchDecrypt'
+import { BlobDownloadTooLarge, openDownloadSink } from './download/streamDownload'
+import { driveStreamLimits } from './stream/limits'
 
-// 2 GB — ZIP32 max; Windows Explorer and most real-world readers cap here.
-const SPLIT_BYTES = 2 * 1024 * 1024 * 1024
-// On browsers without the File System Access API (Firefox / Safari) the ZIP
-// must be assembled fully in memory before `<a download>` can save it — so
-// it's capped. The FSA path streams to disk and have no cap.
-const BLOB_FALLBACK_LIMIT = 1 * 1024 * 1024 * 1024 // 1 GB
-
+/** This browser can only assemble the ZIP in memory (no save picker, no service worker) and it is too large for that. */
 export class FsaRequiredError extends Error {
   code = 'NO_FSA'
-  constructor() { super('File System Access API required for large downloads') }
+  constructor() { super('this browser cannot save a ZIP this large') }
 }
 
 export interface ZipFile {
@@ -36,147 +38,22 @@ export interface ZipFile {
   plain?: Uint8Array
 }
 
-export type ProgressCallback = (done: number, total: number, part: number, parts: number) => void
+export type ProgressCallback = (done: number, total: number) => void
 
-const hasFSA = () => typeof (window as any).showSaveFilePicker === 'function'
-
-function partition(files: ZipFile[]): ZipFile[][] {
-  const parts: ZipFile[][] = [[]]
-  let current = 0
-  for (const f of files) {
-    if (current + f.size > SPLIT_BYTES && current > 0) {
-      parts.push([])
-      current = 0
-    }
-    parts[parts.length - 1].push(f)
-    current += f.size
-  }
-  return parts
-}
-
-function toBuffer(chunk: Uint8Array): ArrayBuffer {
-  return chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength) as ArrayBuffer
-}
-
-// pumpFileIntoZip — fetch + decrypt one member file chunk-by-chunk and feed
-// each plaintext chunk into a fresh ZipPassThrough entry incrementally, so
-// neither the encrypted blob nor the plaintext is ever fully buffered. After
-// each pushed chunk it calls `flush()` — the caller's sink-specific drain of
-// the ZIP-format chunks fflate has emitted (write to disk, or accumulate for
-// the blob path). RAM stays ~constant regardless of file size.
-async function pumpFileIntoZip(
-  zip: Zip,
-  f: ZipFile,
-  base: string,
-  accessToken: string,
-  flush: () => Promise<void>,
-  signal?: AbortSignal,
-): Promise<void> {
-  const entry = new ZipPassThrough(f.name)
-  zip.add(entry)
+/** One member file's content, decrypted block by block. */
+async function* contentOf(f: ZipFile, base: string, accessToken: string, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
   if (f.plain) {
-    entry.push(f.plain, true)
-    await flush()
+    yield f.plain
     return
   }
   // Fetched content opens only against what it must be: never without it.
   if (!f.expected || !f.fileKey) throw new Error('a fetched ZIP entry needs its committed content')
-  const { expected, fileKey } = f
   const url = f.contentPath
     ? `${base}${f.contentPath}`
     : f.isRemote
       ? `${base}/drive/federation/folder-shares/${f.remoteShareId}/files/${f.id}/content`
       : `${base}/drive/files/${f.id}/download`
-  let pushed = false
-  for await (const { plain, isFinal } of fetchDecryptedChunks(
-    url,
-    fileKey,
-    expected,
-    accessToken,
-    signal,
-  )) {
-    signal?.throwIfAborted()
-    entry.push(plain, isFinal)
-    pushed = true
-    await flush()
-  }
-  if (!pushed) entry.push(new Uint8Array(0), true) // 0-byte file → finalise the entry
-  await flush()
-}
-
-// Blob path (no FSA): accumulate the whole archive in memory.
-async function buildPart(
-  files: ZipFile[],
-  partDone: number,
-  total: number,
-  onProgress: ProgressCallback,
-  partIdx: number,
-  parts: number,
-  base: string,
-  accessToken: string,
-  signal?: AbortSignal,
-): Promise<Uint8Array[]> {
-  const chunks: Uint8Array[] = []
-  const zip = new Zip((err, chunk) => {
-    if (err) throw err
-    chunks.push(chunk)
-  })
-  const flush = async () => {} // no streaming-to-disk here; chunks just accumulate
-  for (let i = 0; i < files.length; i++) {
-    signal?.throwIfAborted()
-    await pumpFileIntoZip(zip, files[i], base, accessToken, flush, signal)
-    onProgress(partDone + i + 1, total, partIdx + 1, parts)
-  }
-  zip.end()
-  return chunks
-}
-
-// FSA path (Chrome / Edge): stream the ZIP straight to a FileSystemWritableFileStream.
-async function streamPartToWritable(
-  files: ZipFile[],
-  writable: FileSystemWritableFileStream,
-  partDone: number,
-  total: number,
-  onProgress: ProgressCallback,
-  partIdx: number,
-  parts: number,
-  base: string,
-  accessToken: string,
-  signal?: AbortSignal,
-): Promise<void> {
-  const pending: Uint8Array[] = []
-  const zip = new Zip((err, chunk) => {
-    if (err) throw err
-    pending.push(chunk)
-  })
-  const flush = async () => {
-    for (const c of pending) await writable.write(toBuffer(c))
-    pending.length = 0
-  }
-  try {
-    for (let i = 0; i < files.length; i++) {
-      signal?.throwIfAborted()
-      await pumpFileIntoZip(zip, files[i], base, accessToken, flush, signal)
-      onProgress(partDone + i + 1, total, partIdx + 1, parts)
-    }
-    zip.end()
-    await flush()
-    await writable.close()
-  } catch (e) {
-    await writable.close().catch(() => {})
-    throw e
-  }
-}
-
-function triggerBlobDownload(chunks: Uint8Array[], filename: string): void {
-  const blob = new Blob(chunks as BlobPart[], { type: 'application/zip' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
-  chunks.length = 0
+  for await (const { plain } of fetchDecryptedChunks(url, f.fileKey, f.expected, accessToken, signal)) yield plain
 }
 
 export async function downloadAsZip(
@@ -187,38 +64,40 @@ export async function downloadAsZip(
   signal?: AbortSignal,
 ): Promise<void> {
   if (files.length === 0) return
-
-  const base = await resolveApiBase()
-  const totalSize = files.reduce((n, f) => n + f.size, 0)
-  const groups = partition(files)
-  const total = files.length
-
-  if (!hasFSA()) {
-    if (totalSize > BLOB_FALLBACK_LIMIT) throw new FsaRequiredError()
-    // Small download — collect in memory and trigger a blob download.
-    const chunks = await buildPart(files, 0, total, onProgress, 0, 1, base, accessToken, signal)
-    triggerBlobDownload(chunks, `${folderName}.zip`)
-    return
+  let sink
+  try {
+    // The save picker needs the click's activation: before anything else.
+    sink = await openDownloadSink({
+      filename: `${folderName}.zip`,
+      mimeType: 'application/zip',
+      expectedPlainSize: files.reduce((n, f) => n + f.size, 0),
+      blobFallbackMaxBytes: async () => (await driveStreamLimits()).blobFallbackMaxBytes,
+    })
+  } catch (error) {
+    throw error instanceof BlobDownloadTooLarge ? new FsaRequiredError() : error
   }
 
-  let partDone = 0
-
-  if (groups.length === 1) {
-    const handle = await (window as any).showSaveFilePicker({
-      suggestedName: `${folderName}.zip`,
-      types: [{ description: 'ZIP archive', accept: { 'application/zip': ['.zip'] } }],
-    })
-    const writable = await handle.createWritable()
-    await streamPartToWritable(groups[0], writable, 0, total, onProgress, 0, 1, base, accessToken, signal)
-  } else {
-    const dir = await (window as any).showDirectoryPicker({ mode: 'readwrite' })
-    for (let i = 0; i < groups.length; i++) {
-      signal?.throwIfAborted()
-      const name = `${folderName}_part${i + 1}.zip`
-      const handle = await dir.getFileHandle(name, { create: true })
-      const writable = await handle.createWritable()
-      await streamPartToWritable(groups[i], writable, partDone, total, onProgress, i, groups.length, base, accessToken, signal)
-      partDone += groups[i].length
+  try {
+    const base = await resolveApiBase()
+    const entries = async function* () {
+      for (const [i, f] of files.entries()) {
+        signal?.throwIfAborted()
+        yield { name: f.name, input: contentOf(f, base, accessToken, signal) }
+        // Asked for the next one: this one is written.
+        onProgress(i + 1, files.length)
+      }
     }
+    // Not `for await` over the stream: Safari can't.
+    const reader = makeZip(entries()).getReader()
+    try {
+      for (let next = await reader.read(); !next.done; next = await reader.read()) await sink.write(next.value)
+    } catch (error) {
+      await reader.cancel().catch(() => {})
+      throw error
+    }
+    await sink.finalize()
+  } catch (error) {
+    await sink.abort().catch(() => {})
+    throw error instanceof BlobDownloadTooLarge ? new FsaRequiredError() : error
   }
 }

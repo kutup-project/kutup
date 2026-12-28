@@ -5,6 +5,7 @@
 # player falls back to a Blob. The specs pass by either path and record which
 # one each player took ("playback path" annotations). Not in PR CI: run it
 # with `scripts/gate.sh browser webkit` (tests/e2e/README.md, "WebKit").
+specs/26-streaming-download.spec.ts
 specs/190-stream-worker-stopped.spec.ts
 specs/191-stream-worker-swapped.spec.ts
 specs/192-stream-long-video.spec.ts

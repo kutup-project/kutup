@@ -14,6 +14,12 @@
 //   MessageChannel for the bytes, which the page's block reader Worker has
 //   verified, and answers 206 with at most one block. A worker stopped or
 //   replaced between two requests loses nothing.
+// - Downloads (the same section), always: a file too large for memory, in a
+//   browser without a save picker, is written to disk by the browser itself
+//   from GET /sw/download/{id}, one time, in a hidden frame of the page that
+//   announced it. The page sends each verified block when the browser asks
+//   for more. This is the worker's only state: a worker stopped in the middle
+//   fails the download, so the page pings it while one runs.
 //
 // Every request outside /sw/ goes to the network untouched (no respondWith).
 
@@ -184,11 +190,110 @@ async function serveStream(event, url) {
   return streamResponse(answer, range)
 }
 
+// ---------------------------------------------------------------------------
+// Downloads
+// ---------------------------------------------------------------------------
+
+/** Downloads announced or running: id to { port, filename, size, stream controller }. */
+const downloads = new Map()
+
+/** `attachment` with the name in UTF-8 (RFC 6266), without what a name can't hold. */
+function attachment(filename) {
+  const name = String(filename || 'download').replace(/[\u0000-\u001f\u007f/\\]/g, '_').toWellFormed()
+  return `attachment; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`
+}
+
+/** A page announces a download, on the port its bytes will come through. */
+function announceDownload(data, port) {
+  if (!port || !STREAM_ID.test(data.id) || downloads.has(data.id)) return
+  const size = Number.isSafeInteger(data.size) && data.size >= 0 ? data.size : null
+  downloads.set(data.id, { port, filename: data.filename, size, served: false })
+  port.postMessage({ type: 'ready' })
+}
+
+/** The browser's request for an announced download: its body asks the page for each piece. */
+function serveDownload(request, id) {
+  const download = downloads.get(id)
+  // Only the page's hidden frame, and once.
+  if (!download || download.served || request.mode !== 'navigate') return emptyResponse(404)
+  download.served = true
+  const { port } = download
+  let timer
+  const end = () => {
+    clearTimeout(timer)
+    downloads.delete(id)
+    port.close()
+  }
+  const body = new ReadableStream({
+    start(controller) {
+      const fail = (reason) => {
+        end()
+        controller.error(new Error(reason))
+      }
+      port.onmessage = ({ data }) => {
+        clearTimeout(timer)
+        if (data && data.type === 'chunk' && Object.prototype.toString.call(data.bytes) === '[object ArrayBuffer]') {
+          controller.enqueue(new Uint8Array(data.bytes))
+          download.asked?.()
+        } else if (data && data.type === 'end') {
+          end()
+          controller.close()
+          download.asked?.()
+        } else {
+          fail('the download was stopped')
+          download.asked?.()
+        }
+      }
+      download.fail = fail
+      port.postMessage({ type: 'started' })
+    },
+    pull() {
+      return new Promise((resolve) => {
+        download.asked = resolve
+        // The page is gone, or a block never came.
+        timer = setTimeout(() => {
+          download.fail('the page did not answer')
+          resolve()
+        }, CHUNK_TIMEOUT_MS)
+        port.postMessage({ type: 'pull' })
+      })
+    },
+    cancel() {
+      port.postMessage({ type: 'cancel' })
+      end()
+    },
+  })
+  const headers = {
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self'",
+    'X-Content-Type-Options': 'nosniff',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Cache-Control': 'no-store',
+    // Never the file's own type: it is saved, not shown.
+    'Content-Type': 'application/octet-stream',
+    'Content-Disposition': attachment(download.filename),
+  }
+  if (download.size !== null) headers['Content-Length'] = String(download.size)
+  return new Response(body, { headers })
+}
+
+self.addEventListener('message', (event) => {
+  const data = event.data
+  if (typeof data !== 'object' || data === null) return
+  if (data.type === 'start_download') announceDownload(data, event.ports[0])
+  // Its arrival keeps this worker running; the answer says the download is still here.
+  else if (data.type === 'ping_download') downloads.get(data.id)?.port.postMessage({ type: 'pong' })
+  else if (data.type === 'drop_download' && downloads.get(data.id)?.served === false) downloads.delete(data.id)
+})
+
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
   if (url.origin !== self.location.origin || !url.pathname.startsWith('/sw/')) return
   if (event.request.method === 'GET' && url.pathname.startsWith('/sw/stream/')) {
     event.respondWith(serveStream(event, url).catch(() => emptyResponse(500)))
+    return
+  }
+  if (event.request.method === 'GET' && url.pathname.startsWith('/sw/download/')) {
+    event.respondWith(serveDownload(event.request, url.pathname.slice('/sw/download/'.length)))
     return
   }
   event.respondWith(emptyResponse(404))

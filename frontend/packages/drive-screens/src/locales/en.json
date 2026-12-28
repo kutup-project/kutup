@@ -125,9 +125,9 @@
     "zipping": "Preparing ZIP…",
     "zipProgress": "Adding files: {{done}} of {{total}}",
     "zipEmpty": "This folder has no files to download.",
-    "zipTooLarge": "This folder is over 1 GB. Use Chrome or Edge to download it as a ZIP, or download files one by one.",
+    "zipTooLarge": "This ZIP is too large for a private window or a browser that blocks background downloads. Use a normal window, or download fewer files at a time.",
     "downloadFailed": "The download failed.",
-    "fileTooLargeForBrowser": "This file is too large to download in this browser. Use Chrome or Edge, or the Kutup CLI.",
+    "fileTooLargeForBrowser": "This file is too large for a private window or a browser that blocks background downloads. Use a normal window, or the Kutup CLI.",
     "dropHere": "Drop to upload into {{name}}"
   },
   "dialogs": {

@@ -700,7 +700,7 @@ export async function saveCachedChatMediaToDeviceV1(
       descriptor,
       signal,
     )) {
-      await sink.write(plain)
+      await sink.write(plain, descriptor.plaintextBytes)
       written += plain.length
       onProgress?.(written, descriptor.plaintextBytes)
     }
@@ -833,7 +833,7 @@ export async function downloadChatMediaV1(
   let written = 0
   try {
     for await (const { plain } of fetchChatMediaV1(descriptor, accessToken, signal)) {
-      await sink.write(plain)
+      await sink.write(plain, descriptor.plaintextBytes)
       written += plain.length
       onProgress?.(written, descriptor.plaintextBytes)
     }

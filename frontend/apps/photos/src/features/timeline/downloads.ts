@@ -30,8 +30,8 @@ export async function downloadPhoto(photo: Photo): Promise<void> {
   try {
     const url = `${await resolveApiBase()}${contentPath(fileLocation(folder), file.id)}`
     const current = await currentContentOf(file)
-    for await (const { plain } of fetchDecryptedChunks(url, current.fileKey, current.expected, await freshAccessToken())) {
-      await sink.write(plain)
+    for await (const { plain, size } of fetchDecryptedChunks(url, current.fileKey, current.expected, await freshAccessToken())) {
+      await sink.write(plain, size)
     }
     await sink.finalize()
   } catch (error) {
@@ -51,7 +51,7 @@ export function uniqueName(name: string, used: Set<string>): string {
   return candidate
 }
 
-/** Several photos as one ZIP (split at 2 GiB, as Drive's). */
+/** Several photos as one ZIP. */
 export async function downloadPhotosZip(
   photos: readonly Photo[],
   archive: string,

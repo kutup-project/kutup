@@ -45,8 +45,8 @@ export async function downloadFile(folder: Folder, file: DriveFile): Promise<voi
       // what it must be: a version by its id, the file's own content by
       // what its metadata commits to.
       const opened = await openedContent(file, content)
-      for await (const { plain } of fetchDecryptedChunks(url, opened.fileKey, opened.expected, await freshAccessToken())) {
-        await sink.write(plain)
+      for await (const { plain, size } of fetchDecryptedChunks(url, opened.fileKey, opened.expected, await freshAccessToken())) {
+        await sink.write(plain, size)
       }
     }
     await sink.finalize()
@@ -128,7 +128,7 @@ async function zipEntry(folder: Folder, file: DriveFile, path: string): Promise<
   return entry
 }
 
-/** A folder's files (not its subfolders) as one ZIP, split at 2 GiB. */
+/** A folder's files (not its subfolders) as one ZIP. */
 export async function downloadFolderZip(folder: Folder, onProgress: (done: number, total: number) => void): Promise<'empty' | 'done'> {
   const files = (await loadFolderFiles(folder)).filter((f) => f.fileKey && f.name)
   if (files.length === 0) return 'empty'

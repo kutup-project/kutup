@@ -149,6 +149,10 @@ export async function streamingAvailable(waitMs = CONTROLLER_WAIT_MS): Promise<b
       if (workers.controller) done(true)
     }
     const timer = setTimeout(() => done(Boolean(workers.controller)), waitMs)
+    // An app without the worker (its script answers 404) has nothing to wait for.
+    void registering?.then((registration) => {
+      if (!registration) done(Boolean(workers.controller))
+    })
     workers.addEventListener('controllerchange', changed)
     // The worker claims open pages when it activates; ready is when that starts.
     void workers.ready.then(() => changed()).catch(() => {})
@@ -156,7 +160,7 @@ export async function streamingAvailable(waitMs = CONTROLLER_WAIT_MS): Promise<b
 }
 
 /** 128 random bits, base64url: a stream's id, known only to this page and its worker. */
-function newStreamId(): string {
+export function newStreamId(): string {
   const bytes = randomBytes(16)
   let text = ''
   for (const byte of bytes) text += String.fromCharCode(byte)

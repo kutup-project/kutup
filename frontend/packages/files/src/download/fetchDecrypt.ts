@@ -27,6 +27,8 @@ export interface DecryptedChunk {
   plain: Uint8Array
   /** No more chunks follow. */
   isFinal: boolean
+  /** The whole content's size, from its verified manifest. */
+  size: number
 }
 
 /** A whole download reads in order: the block it hands over and the one after. */
@@ -48,10 +50,10 @@ export async function* fetchDecryptedChunks(
 ): AsyncGenerator<DecryptedChunk, void, void> {
   const reader = await openBlockReader({ source: { family: 'drive', url, fileKey, expected, headers }, accessToken, settings: DOWNLOAD_SETTINGS, signal })
   try {
-    const { blockCount } = reader.opened
+    const { blockCount, size } = reader.opened
     for (let index = 0; index < blockCount; index++) {
       signal?.throwIfAborted()
-      yield { plain: await reader.block(index), isFinal: index === blockCount - 1 }
+      yield { plain: await reader.block(index), isFinal: index === blockCount - 1, size }
     }
   } finally {
     reader.close()
