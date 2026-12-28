@@ -24,7 +24,8 @@ const GIB = 1024 ** 3
 /**
  * Share a folder with someone on this server (their email) or on another
  * Kutup server (`user@server`, which returns an invite link to send them).
- * Sharing is not recursive: subfolders are shared on their own.
+ * People here get the folders inside it too; those on other servers, for
+ * now, the one folder (docs/plans/drive-shared-subfolders.md).
  */
 export function ShareDialog({
   folder,
@@ -73,6 +74,7 @@ export function ShareDialog({
         canDelete,
         uploadQuotaBytes: canUpload && quotaGib ? Math.round(quotaGib * GIB) : null,
         identityConfirmed,
+        includeSubfolders: true,
       },
       {
         onSuccess: (result) => {

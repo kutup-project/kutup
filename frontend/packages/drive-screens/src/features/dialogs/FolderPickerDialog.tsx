@@ -65,7 +65,7 @@ export function FolderPickerDialog({
   const byName = (a: FolderView, b: FolderView) => (a.name ?? '').localeCompare(b.name ?? '')
 
   const row = (folder: FolderView, depth: number, icon?: React.ReactNode) => {
-    const kids = folder.source === 'owned' ? childrenOf(folder).filter((f) => source.isOpen(f)).sort(byName) : []
+    const kids = folder.source !== 'remote' ? childrenOf(folder).filter((f) => source.isOpen(f)).sort(byName) : []
     const isOpen = expanded.has(folder.id)
     const reason = refusal(folder)
     const label = folder.isRoot ? t('nav.myFiles') : (folder.name ?? t('drive.encrypted'))

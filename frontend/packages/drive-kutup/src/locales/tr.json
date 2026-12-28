@@ -5,7 +5,7 @@
   "dialogs": {
     "share": {
       "title": "“{{name}}” paylaş",
-      "description": "Paylaştığınız kişiler bu klasörün anahtarının kendilerine mühürlenmiş bir kopyasını alır. Alt klasörler ayrıca paylaşılır.",
+      "description": "Paylaştığınız kişiler bu klasörün anahtarının kendilerine mühürlenmiş bir kopyasını alır; bu, içindeki klasörleri de açar. Başka sunuculardaki kişiler yalnızca bu klasörü alır.",
       "recipient": "Kutup adresi",
       "recipientHint": "Kutup adresi (kullanici@sunucu), bu sunucuda ya da başka bir sunucuda.",
       "canUpload": "Dosya ekleyebilir ve düzenleyebilir",
@@ -68,6 +68,11 @@
       "roleFor": "{{name}} neler yapabilir",
       "updated": "{{name}} kişisinin erişimi güncellendi",
       "changeFailed": "Bu değiştirilemedi. Yeniden deneyin.",
+      "subfolders": "Alt klasörleri dahil et",
+      "noSubfolders": "alt klasörler hariç",
+      "above": "Üstteki “{{folder}}” üzerinden: {{who}}",
+      "aboveLinks_one": "{{count}} genel bağlantı",
+      "aboveLinks_other": "{{count}} genel bağlantı",
       "otherServerFixed": "Başka sunuculardaki kişiler için bunu davetleri belirler: değiştirmek için kaldırıp yeniden paylaşın."
     }
   },

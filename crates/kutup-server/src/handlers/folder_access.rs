@@ -137,8 +137,29 @@ pub struct AccessMember {
     pub can_upload: bool,
     pub can_delete: bool,
     pub upload_quota_bytes: Option<i64>,
+    /// Whether it covers the folders below (docs/plans/drive-shared-subfolders.md).
+    pub include_subfolders: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+}
+
+/// A folder above, shared with its subfolders: who reaches this one through it.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessAbove {
+    pub folder_id: Uuid,
+    pub members: Vec<AccessAboveMember>,
+    /// How many of its public links include subfolders.
+    pub public_links: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessAboveMember {
+    pub account_id: Uuid,
+    pub account: String,
+    pub can_upload: bool,
+    pub can_delete: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -198,6 +219,61 @@ pub struct FolderAccess {
     pub members: Vec<AccessMember>,
     pub public_links: Vec<AccessLink>,
     pub federated_shares: Vec<AccessFederated>,
+    /// The nearest first; empty when nobody reaches it from above.
+    pub above: Vec<AccessAbove>,
+}
+
+/// Who reaches `collection_id` through the folders above it.
+async fn access_above(
+    pool: &sqlx::PgPool,
+    collection_id: Uuid,
+    domain: &str,
+) -> AppResult<Vec<AccessAbove>> {
+    const UP: &str = "WITH RECURSIVE up AS (
+            SELECT parent_collection_id AS id, 1 AS depth FROM drive_collections WHERE id = $1
+            UNION ALL
+            SELECT c.parent_collection_id, up.depth + 1 FROM drive_collections c JOIN up ON c.id = up.id
+             WHERE up.depth < 1000
+        )";
+    let folders: Vec<(Uuid, i64)> = sqlx::query_as(&format!(
+        "{UP} SELECT up.id,
+                (SELECT count(*) FROM drive_public_shares p
+                  WHERE p.target_id = up.id AND p.include_subfolders AND p.owner_removed_at IS NULL
+                    AND (p.expires_at IS NULL OR p.expires_at > now()))
+           FROM up WHERE up.id IS NOT NULL ORDER BY up.depth"
+    ))
+    .bind(collection_id)
+    .fetch_all(pool)
+    .await?;
+    let members: Vec<(Uuid, Uuid, Option<String>, bool, bool)> = sqlx::query_as(&format!(
+        "{UP} SELECT cs.collection_id, u.id, u.username, cs.can_upload, cs.can_delete
+           FROM up JOIN drive_collection_shares cs ON cs.collection_id = up.id AND cs.include_subfolders
+           JOIN accounts u ON u.id = cs.recipient_account_id
+          ORDER BY cs.created_at"
+    ))
+    .bind(collection_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(folders
+        .into_iter()
+        .map(|(folder_id, public_links)| AccessAbove {
+            folder_id,
+            public_links,
+            members: members
+                .iter()
+                .filter(|member| member.0 == folder_id)
+                .map(
+                    |(_, account_id, username, can_upload, can_delete)| AccessAboveMember {
+                        account_id: *account_id,
+                        account: format!("{}@{domain}", username.as_deref().unwrap_or_default()),
+                        can_upload: *can_upload,
+                        can_delete: *can_delete,
+                    },
+                )
+                .collect(),
+        })
+        .filter(|above| above.public_links > 0 || !above.members.is_empty())
+        .collect())
 }
 
 /// The owner's folder, locked for the transaction when `lock` is set.
@@ -253,11 +329,13 @@ pub async fn access(
         bool,
         bool,
         Option<i64>,
+        bool,
         OffsetDateTime,
     );
     let members: Vec<MemberRow> = sqlx::query_as(
         "SELECT u.id, u.username, COALESCE(encode(u.account_incarnation_id, 'hex'), ''), COALESCE(kutup_b64(u.drive_xwing_public_key), ''),
-                u.identity_suite, COALESCE(kutup_b64(u.drive_signing_public_key), ''), cs.can_upload, cs.can_delete, cs.upload_quota_bytes, cs.created_at
+                u.identity_suite, COALESCE(kutup_b64(u.drive_signing_public_key), ''), cs.can_upload, cs.can_delete, cs.upload_quota_bytes,
+                cs.include_subfolders, cs.created_at
          FROM drive_collection_shares cs JOIN accounts u ON u.id = cs.recipient_account_id
          WHERE cs.collection_id = $1 ORDER BY cs.created_at",
     )
@@ -314,6 +392,7 @@ pub async fn access(
     .await?;
 
     Ok(Json(FolderAccess {
+        above: access_above(&state.pool, collection_id, domain).await?,
         key_epoch,
         epoch_statement_hash,
         members: members
@@ -329,6 +408,7 @@ pub async fn access(
                     can_upload,
                     can_delete,
                     quota,
+                    include_subfolders,
                     created_at,
                 )| {
                     AccessMember {
@@ -341,6 +421,7 @@ pub async fn access(
                         can_upload,
                         can_delete,
                         upload_quota_bytes: quota,
+                        include_subfolders,
                         created_at,
                     }
                 },
@@ -817,6 +898,21 @@ pub async fn rotate(
         .execute(&mut *tx)
         .await?;
     }
+    // Whoever loses a share or a link that included subfolders holds the keys below too:
+    // those folders take nothing new until they are re-keyed.
+    let below: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM drive_public_shares
+                        WHERE target_id = $1 AND share_type = 'collection' AND id = ANY($2)
+                          AND include_subfolders)
+             OR EXISTS(SELECT 1 FROM drive_collection_shares
+                        WHERE collection_id = $1 AND recipient_account_id = ANY($3)
+                          AND include_subfolders)",
+    )
+    .bind(collection_id)
+    .bind(&req.removed.public_links)
+    .bind(&req.removed.members)
+    .fetch_one(&mut *tx)
+    .await?;
     sqlx::query(
         "DELETE FROM drive_collection_shares WHERE collection_id = $1 AND recipient_account_id = ANY($2)",
     )
@@ -841,17 +937,6 @@ pub async fn rotate(
             return Err(AppError::conflict("the folder's links changed; reload"));
         }
     }
-    // Whoever loses a link that included subfolders holds the keys below too:
-    // those folders take nothing new until they are re-keyed.
-    let below: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM drive_public_shares
-                        WHERE target_id = $1 AND share_type = 'collection' AND id = ANY($2)
-                          AND include_subfolders)",
-    )
-    .bind(collection_id)
-    .bind(&req.removed.public_links)
-    .fetch_one(&mut *tx)
-    .await?;
     if below {
         sqlx::query("SELECT kutup_mark_rekey($1, false)")
             .bind(collection_id)

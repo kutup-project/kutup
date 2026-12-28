@@ -335,6 +335,12 @@ pub struct CollectionRow {
     /// absent until the owner's client writes that copy. In the listing only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_key_epoch: Option<i32>,
+    /// A folder that reaches this account through one above it, shared with
+    /// its subfolders: its key sealed under its parent folder's key of
+    /// `parentKeyEpoch`. It has no `namedShareEnvelope` unless it is also
+    /// shared by itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_key_envelope: Option<String>,
     /// An owned folder that needs a new key before it takes new content:
     /// someone who could open it through a folder above no longer may.
     #[serde(skip_serializing_if = "is_false")]
@@ -404,6 +410,10 @@ pub struct ShareCollectionRequest {
     pub can_upload: bool,
     pub can_delete: bool,
     pub upload_quota_bytes: Option<i64>,
+    /// Whether it covers the folders below too (docs/plans/drive-shared-subfolders.md).
+    /// Without it, a new share covers the one folder and an existing one stays as it is.
+    #[serde(default)]
+    pub include_subfolders: Option<bool>,
 }
 
 /// File listing row — mirrors `handlers.FileRow`.
@@ -813,6 +823,7 @@ mod tests {
             name_hash: None,
             name_hash_generation: None,
             parent_key_epoch: None,
+            parent_key_envelope: None,
             rekey_due: false,
             created_at: time::macros::datetime!(2026-09-01 10:00 UTC),
             updated_at: time::macros::datetime!(2026-09-23 12:30 UTC),

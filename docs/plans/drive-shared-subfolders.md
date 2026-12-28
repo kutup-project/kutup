@@ -1,9 +1,9 @@
 # Drive: sharing a folder shares what is in it
 
-**Status:** approved (2026-12-25), slice 1 built. Item 2 of
+**Status:** approved (2026-12-25), slices 1 and 2 built. Item 2 of
 [`drive-parity.md`](drive-parity.md)'s gaps, widened: a public link *and* a
-share with people both cover one folder's own files today, never its
-subfolders, and nothing in the dialogs says so.
+share with people both covered one folder's own files, never its subfolders,
+and nothing in the dialogs said so.
 
 ## Why it is so today
 
@@ -41,7 +41,8 @@ function replaces the separate one-folder checks, so no route is missed. A
 link's routes gain a folder listing and take a folder id.
 
 **Whose rights.** A person's rights on the shared folder hold below it. When
-two shares cover a folder, the wider one counts.
+two shares cover a folder, the wider one counts. An upload quota is over all
+the folders its share covers; with two shares, room in one is enough.
 
 **Removing someone.** They hold every key below, so the whole tree is
 re-keyed, as one folder is today (`drive-share-revocation.md`):
@@ -52,7 +53,9 @@ re-keyed, as one folder is today (`drive-share-revocation.md`):
    client. A marked folder takes no new content until its key is new, and a
    client that was closed goes on at the next sign-in.
 
-**Moving.** Into a shared folder: a confirmation says who will see it. Out of
+**Moving.** Into a shared folder: a confirmation names who gains access (not
+those who open it already); if that can't be found out, nothing moves. The
+server doesn't ask, so the CLI moves without one. Out of
 one: the folder and its tree are re-keyed as above, because those people
 hold its keys.
 
@@ -75,7 +78,11 @@ as Proton's do, and the dialog says so.
    page with folders and breadcrumbs, tree re-key. Built (2026-12-28). The
    page has no "download all", so no ZIP of the tree either: a gap of its own.
 2. **People on this server.** Shared folders open like your own; move
-   confirmations; the existing-share switch in the people list.
+   confirmations; the existing-share switch in the people list. Built
+   (2026-12-29): `kutup_folder_shares(folder, account)` decides every
+   person's access; a folder's access list names who reaches it from above.
+   Listings have the folders below only for clients that ask
+   (`?below=true`), so older ones aren't shown folders they can't open.
 3. **People on other servers, and the CLI.** The federation routes and
    `kutup sync` / `share` over a tree.
 

@@ -679,6 +679,27 @@ pub fn create_folder_in(c: &Client, base: &str, owner: &User, parent: Option<&st
 }
 
 pub fn share(c: &Client, base: &str, owner: &User, folder: &Folder, to: &User, can_upload: bool) {
+    let shared = share_with(
+        c,
+        base,
+        owner,
+        folder,
+        to,
+        json!({ "canUpload": can_upload }),
+    );
+    assert!(shared.is_success(), "share: {shared}");
+}
+
+/// A share with `more` over the plain one: read-only, no quota, and nothing
+/// said of the folders below.
+pub fn share_with(
+    c: &Client,
+    base: &str,
+    owner: &User,
+    folder: &Folder,
+    to: &User,
+    more: Value,
+) -> StatusCode {
     let envelope = NamedShareEnvelopeV1::seal(
         &folder.key,
         &folder.id,
@@ -693,23 +714,52 @@ pub fn share(c: &Client, base: &str, owner: &User, folder: &Folder, to: &User, c
     .unwrap()
     .encode_b64()
     .unwrap();
-    let r = bearer(
+    let mut body = json!({
+        "recipientAccountId": to.id,
+        "namedShareEnvelope": envelope,
+        "canUpload": false,
+        "canDelete": false,
+        "uploadQuotaBytes": null,
+    });
+    for (name, value) in more.as_object().unwrap() {
+        body[name] = value.clone();
+    }
+    bearer(
         c.post(format!(
             "{base}/api/v1/drive/collections/{}/share",
             folder.id
         )),
         &owner.token,
     )
-    .json(&json!({
-        "recipientAccountId": to.id,
-        "namedShareEnvelope": envelope,
-        "canUpload": can_upload,
-        "canDelete": false,
-        "uploadQuotaBytes": null,
-    }))
+    .json(&body)
+    .send()
+    .unwrap()
+    .status()
+}
+
+/// `folder`'s key sealed under `parent`'s, both at their first epoch, as
+/// `PUT …/collections/parent-keys` takes it.
+pub fn parent_key(folder: &Folder, parent: &Folder) -> Value {
+    json!({
+        "id": folder.id,
+        "parentId": parent.id,
+        "keyEpoch": 1,
+        "parentKeyEpoch": 1,
+        "envelope": drive_envelope::seal_b64(&folder.key, &parent.key,
+            DriveEnvelopeContextV1::parent_collection_key(&folder.id, &parent.id, 1, 1).unwrap()).unwrap(),
+    })
+}
+
+pub fn put_keys(c: &Client, base: &str, token: &str, keys: Vec<Value>) -> (StatusCode, Value) {
+    let r = bearer(
+        c.put(format!("{base}/api/v1/drive/collections/parent-keys")),
+        token,
+    )
+    .json(&json!({ "keys": keys }))
     .send()
     .unwrap();
-    assert!(r.status().is_success(), "share: {}", r.status());
+    let status = r.status();
+    (status, r.json().unwrap_or(Value::Null))
 }
 
 /// A sealed file for `folder`: (file id, file key, its first revision and

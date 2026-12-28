@@ -59,9 +59,7 @@ pub(crate) async fn writable_folder(
     let folder: Option<(Uuid, i32, bool)> = sqlx::query_as(
         r#"SELECT c.owner_account_id, c.key_epoch,
                   c.owner_account_id = $2
-                  OR EXISTS(SELECT 1 FROM drive_collection_shares cs
-                            WHERE cs.collection_id = c.id AND cs.recipient_account_id = $2
-                              AND cs.can_upload)
+                  OR EXISTS(SELECT 1 FROM kutup_folder_shares(c.id, $2) cs WHERE cs.can_upload)
            FROM drive_collections c WHERE c.id = $1 AND c.deleted_at IS NULL FOR SHARE"#,
     )
     .bind(collection_id)
@@ -375,10 +373,10 @@ pub async fn move_collection(
             ));
         }
     }
-    // Out of a folder whose link includes subfolders: that link's viewers hold
-    // the moved keys, so it and what is below it need new ones. A link on a
+    // Out of a folder whose link or share includes subfolders: its viewers hold
+    // the moved keys, so it and what is below it need new ones. One on a
     // folder above both places still reaches it.
-    let leaves_link: bool = sqlx::query_scalar(
+    let leaves_access: bool = sqlx::query_scalar(
         r#"WITH RECURSIVE old_place AS (
              SELECT parent_collection_id AS id FROM drive_collections WHERE id = $1
              UNION
@@ -391,13 +389,17 @@ pub async fn move_collection(
            SELECT EXISTS(SELECT 1 FROM drive_public_shares p
                           WHERE p.include_subfolders
                             AND p.target_id IN (SELECT id FROM old_place)
-                            AND p.target_id NOT IN (SELECT id FROM new_place WHERE id IS NOT NULL))"#,
+                            AND p.target_id NOT IN (SELECT id FROM new_place WHERE id IS NOT NULL))
+               OR EXISTS(SELECT 1 FROM drive_collection_shares s
+                          WHERE s.include_subfolders
+                            AND s.collection_id IN (SELECT id FROM old_place)
+                            AND s.collection_id NOT IN (SELECT id FROM new_place WHERE id IS NOT NULL))"#,
     )
     .bind(folder)
     .bind(parent)
     .fetch_one(&mut *tx)
     .await?;
-    if leaves_link {
+    if leaves_access {
         sqlx::query("SELECT kutup_mark_rekey($1, true)")
             .bind(folder)
             .execute(&mut *tx)

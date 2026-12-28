@@ -186,8 +186,7 @@ async fn file_access(
     let row: Option<(bool, Option<bool>)> = sqlx::query_as(&format!(
         r#"SELECT c.owner_account_id = $2,
                   (SELECT bool_or(can) FROM (
-                       SELECT cs.can_upload AS can FROM drive_collection_shares cs
-                        WHERE cs.collection_id = c.id AND cs.recipient_account_id = $2
+                       SELECT cs.can_upload AS can FROM kutup_folder_shares(c.id, $2) cs
                        UNION ALL
                        SELECT fs.can_edit AND {current} FROM drive_file_shares fs
                         WHERE fs.file_id = f.id AND fs.recipient_account_id = $2) shares)

@@ -118,16 +118,11 @@ pub(crate) async fn can_access_collection(
     if owner.unwrap_or(0) > 0 {
         return Ok(true);
     }
-    let shared: Option<i64> = sqlx::query_scalar(
-        r#"SELECT COUNT(*) FROM drive_collection_shares cs
-           JOIN drive_collections c ON c.id = cs.collection_id AND c.deleted_at IS NULL
-           WHERE cs.collection_id = $1 AND cs.recipient_account_id = $2"#,
-    )
-    .bind(coll_id)
-    .bind(user_id)
-    .fetch_optional(pool)
-    .await?;
-    Ok(shared.unwrap_or(0) > 0)
+    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM kutup_folder_shares($1, $2))")
+        .bind(coll_id)
+        .bind(user_id)
+        .fetch_one(pool)
+        .await
 }
 
 /// Access check for a file — owner of its collection, a recipient of the
@@ -140,8 +135,7 @@ pub(crate) async fn can_access_file(
 ) -> Result<bool, sqlx::Error> {
     let row: Option<(Uuid, bool)> = sqlx::query_as(
         r#"SELECT c.owner_account_id,
-                  EXISTS(SELECT 1 FROM drive_collection_shares cs
-                         WHERE cs.collection_id = c.id AND cs.recipient_account_id = $2)
+                  EXISTS(SELECT 1 FROM kutup_folder_shares(c.id, $2))
                   OR EXISTS(SELECT 1 FROM drive_file_shares fs
                             WHERE fs.file_id = f.id AND fs.recipient_account_id = $2)
                   -- A photo in an album its mailbox_owner or a member can open

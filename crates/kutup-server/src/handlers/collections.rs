@@ -3,7 +3,7 @@
 //! CRUD over collections plus local (same-server) sharing. Federated Drive
 //! sharing lives in the unified `drive_federation` feature adapter.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -34,7 +34,11 @@ struct SharedCollectionDbRow {
     epoch_statement_hash: String,
     parent_collection_id: Option<Uuid>,
     color: Option<String>,
-    named_share_envelope: String,
+    /// Its own share; none for a folder reached through one above it.
+    named_share_envelope: Option<String>,
+    parent_key_envelope: Option<String>,
+    parent_key_epoch: Option<i32>,
+    /// What the shares that open it add up to: the wider right counts.
     can_upload: bool,
     can_delete: bool,
     upload_quota_bytes: Option<i64>,
@@ -45,6 +49,42 @@ struct SharedCollectionDbRow {
     owner_signing_public_key: String,
     owner_authority_public_key: String,
     name_hash: Option<String>,
+    share_id: Option<Uuid>,
+}
+
+/// Folders shared with `$1`, by themselves or through one above, that match
+/// `filter` (on `c`, and `cs`: its own share, if any).
+fn shared_rows_sql(filter: &str) -> String {
+    format!(
+        r#"SELECT c.id, c.owner_account_id, kutup_b64(c.name_envelope) AS name_envelope, c.key_epoch,
+                  c.name_revision, kutup_b64(c.epoch_statement) AS epoch_statement,
+                  encode(c.epoch_statement_hash, 'hex') AS epoch_statement_hash,
+                  c.parent_collection_id, c.color, cs.id AS share_id,
+                  kutup_b64(cs.named_share_envelope) AS named_share_envelope,
+                  CASE WHEN r.from_above THEN kutup_b64(c.parent_key_envelope) END AS parent_key_envelope,
+                  CASE WHEN r.from_above THEN c.parent_key_epoch END AS parent_key_epoch,
+                  r.can_upload, r.can_delete, cs.upload_quota_bytes,
+                  c.created_at, GREATEST(c.updated_at,
+                           COALESCE((SELECT MAX(f.updated_at) FROM drive_files f
+                                     WHERE f.collection_id = c.id AND f.deleted_at IS NULL), c.updated_at),
+                           COALESCE((SELECT MAX(sc.created_at) FROM drive_collections sc
+                                     WHERE sc.parent_collection_id = c.id AND sc.deleted_at IS NULL), c.updated_at)) AS updated_at,
+                  mailbox_owner.username AS owner_username,
+                  encode(mailbox_owner.account_incarnation_id, 'hex') AS owner_incarnation_id,
+                  kutup_b64(mailbox_owner.drive_signing_public_key) AS owner_signing_public_key,
+                  kutup_b64(mailbox_owner.account_authority_public_key) AS owner_authority_public_key,
+                  encode(c.name_hash, 'hex') AS name_hash
+           FROM drive_collections c
+           JOIN accounts mailbox_owner ON mailbox_owner.id = c.owner_account_id
+           LEFT JOIN drive_collection_shares cs ON cs.collection_id = c.id AND cs.recipient_account_id = $1
+           CROSS JOIN LATERAL (
+               SELECT bool_or(s.can_upload) AS can_upload, bool_or(s.can_delete) AS can_delete,
+                      bool_or(s.collection_id <> c.id) AS from_above
+                 FROM kutup_folder_shares(c.id, $1) s) r
+           WHERE c.deleted_at IS NULL AND r.can_upload IS NOT NULL
+             AND (cs.id IS NOT NULL OR c.parent_key_envelope IS NOT NULL)
+             AND {filter}"#
+    )
 }
 
 /// Parses a collection-id path param; an invalid UUID is a 404 (Go's scan-fails → 404).
@@ -83,6 +123,16 @@ fn decode_public_key(value: &str) -> AppResult<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Whether a listing has the folders reached through a shared one above them.
+#[derive(Debug, Default, serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct BelowQuery {
+    /// Asked for by clients that open them (`parentKeyEnvelope`); others get
+    /// only what is shared by itself.
+    #[serde(default)]
+    pub below: bool,
+}
+
 /// `GET /api/v1/drive/collections` — mirrors `ListCollections`. Owned collections, then those
 /// shared with the user (with the recipient-specific key + permissions + computed usage).
 #[utoipa::path(
@@ -90,15 +140,17 @@ fn decode_public_key(value: &str) -> AppResult<Vec<u8>> {
     path = "/api/v1/drive/collections",
     tag = "drive",
     security(("BearerAuth" = [])),
+    params(BelowQuery),
     responses((status = 200, description = "Owned + shared collections", body = Vec<CollectionRow>))
 )]
 pub async fn list_collections(
     State(state): State<AppState>,
     user: AuthAccount,
+    Query(query): Query<BelowQuery>,
 ) -> AppResult<Response> {
     let user_id = trusted_uuid(&user.account_id)?;
     // Albums are the Photos app's (GET /api/v1/photos/albums), never Drive folders.
-    Ok(Json(collection_rows(&state, user_id, "folder").await?).into_response())
+    Ok(Json(collection_rows(&state, user_id, "folder", query.below).await?).into_response())
 }
 
 /// The collections of `kind` this account owns or has been given, as the
@@ -107,6 +159,7 @@ pub(crate) async fn collection_rows(
     state: &AppState,
     user_id: Uuid,
     kind: &str,
+    below: bool,
 ) -> AppResult<Vec<CollectionRow>> {
     type OwnRow = (
         Uuid,
@@ -193,6 +246,7 @@ pub(crate) async fn collection_rows(
                 name_hash,
                 name_hash_generation,
                 parent_key_epoch,
+                parent_key_envelope: None,
                 rekey_due,
                 created_at,
                 updated_at,
@@ -200,31 +254,15 @@ pub(crate) async fn collection_rows(
         )
         .collect();
 
-    let shared: Vec<SharedCollectionDbRow> = sqlx::query_as(
-        r#"SELECT c.id, c.owner_account_id, kutup_b64(c.name_envelope) AS name_envelope, c.key_epoch,
-                  c.name_revision, kutup_b64(c.epoch_statement) AS epoch_statement,
-                  encode(c.epoch_statement_hash, 'hex') AS epoch_statement_hash,
-                  c.parent_collection_id, c.color,
-                  kutup_b64(cs.named_share_envelope) AS named_share_envelope,
-                  cs.can_upload, cs.can_delete, cs.upload_quota_bytes,
-                  c.created_at, GREATEST(c.updated_at,
-                           COALESCE((SELECT MAX(f.updated_at) FROM drive_files f
-                                     WHERE f.collection_id = c.id AND f.deleted_at IS NULL), c.updated_at),
-                           COALESCE((SELECT MAX(sc.created_at) FROM drive_collections sc
-                                     WHERE sc.parent_collection_id = c.id AND sc.deleted_at IS NULL), c.updated_at)) AS updated_at,
-                  mailbox_owner.username AS owner_username,
-                  encode(mailbox_owner.account_incarnation_id, 'hex') AS owner_incarnation_id,
-                  kutup_b64(mailbox_owner.drive_signing_public_key) AS owner_signing_public_key,
-                  kutup_b64(mailbox_owner.account_authority_public_key) AS owner_authority_public_key,
-                  encode(c.name_hash, 'hex') AS name_hash
-           FROM drive_collections c
-           JOIN drive_collection_shares cs ON cs.collection_id = c.id
-           JOIN accounts mailbox_owner ON mailbox_owner.id = c.owner_account_id
-           WHERE cs.recipient_account_id = $1 AND c.deleted_at IS NULL AND c.kind = $2
-           ORDER BY c.created_at ASC"#,
-    )
+    let shared: Vec<SharedCollectionDbRow> = sqlx::query_as(&format!(
+        "{} ORDER BY c.created_at ASC",
+        shared_rows_sql(
+            "c.id IN (SELECT kutup_shared_folders($1)) AND c.kind = $2 AND ($3 OR cs.id IS NOT NULL)"
+        )
+    ))
     .bind(user_id)
     .bind(kind)
+    .bind(below)
     .fetch_all(&state.pool)
     .await?;
 
@@ -232,9 +270,10 @@ pub(crate) async fn collection_rows(
         // Compute this user's usage in the shared collection when an upload quota applies.
         let upload_used_bytes = if row.can_upload && row.upload_quota_bytes.is_some() {
             let used: Option<i64> = sqlx::query_scalar(
-                "SELECT COALESCE(SUM(encrypted_size_bytes), 0)::bigint FROM drive_files WHERE collection_id = $1 AND uploader_account_id = $2",
+                "SELECT COALESCE(SUM(encrypted_size_bytes), 0)::bigint FROM drive_files
+                  WHERE collection_id IN (SELECT kutup_share_tree($1)) AND uploader_account_id = $2",
             )
-            .bind(row.id)
+            .bind(row.share_id)
             .bind(user_id)
             .fetch_optional(&state.pool)
             .await?;
@@ -254,7 +293,7 @@ pub(crate) async fn collection_rows(
             owner_account_id: row.owner_account_id.to_string(),
             name_envelope: row.name_envelope,
             owner_key_envelope: None,
-            named_share_envelope: Some(row.named_share_envelope),
+            named_share_envelope: row.named_share_envelope,
             key_epoch: row.key_epoch,
             name_revision: row.name_revision,
             epoch_statement: row.epoch_statement,
@@ -273,7 +312,8 @@ pub(crate) async fn collection_rows(
             is_shared: true,
             name_hash: row.name_hash.clone(),
             name_hash_generation: None,
-            parent_key_epoch: None,
+            parent_key_epoch: row.parent_key_epoch,
+            parent_key_envelope: row.parent_key_envelope,
             rekey_due: false,
             created_at: row.created_at,
             updated_at: row.updated_at,
@@ -505,6 +545,7 @@ pub async fn get_collection(
             name_hash,
             name_hash_generation,
             parent_key_epoch: None,
+            parent_key_envelope: None,
             rekey_due: false,
             id: cid.to_string(),
             owner_account_id: owner.to_string(),
@@ -537,31 +578,11 @@ pub async fn get_collection(
     // recipient-specific sealed key (so the file editor can open a shared note/doc). The
     // owner-only Go GetCollection 404'd here, which left shared-file open broken; serving the
     // share view matches ListCollections + the frontend's FileEditorPage.
-    let shared: Option<SharedCollectionDbRow> = sqlx::query_as(
-        r#"SELECT c.id, c.owner_account_id, kutup_b64(c.name_envelope) AS name_envelope, c.key_epoch,
-                  c.name_revision, kutup_b64(c.epoch_statement) AS epoch_statement,
-                  encode(c.epoch_statement_hash, 'hex') AS epoch_statement_hash,
-                  c.parent_collection_id, c.color,
-                  kutup_b64(cs.named_share_envelope) AS named_share_envelope, cs.can_upload, cs.can_delete, cs.upload_quota_bytes,
-                  c.created_at, GREATEST(c.updated_at,
-                           COALESCE((SELECT MAX(f.updated_at) FROM drive_files f
-                                     WHERE f.collection_id = c.id AND f.deleted_at IS NULL), c.updated_at),
-                           COALESCE((SELECT MAX(sc.created_at) FROM drive_collections sc
-                                     WHERE sc.parent_collection_id = c.id AND sc.deleted_at IS NULL), c.updated_at)) AS updated_at,
-                  mailbox_owner.username AS owner_username,
-                  encode(mailbox_owner.account_incarnation_id, 'hex') AS owner_incarnation_id,
-                  kutup_b64(mailbox_owner.drive_signing_public_key) AS owner_signing_public_key,
-                  kutup_b64(mailbox_owner.account_authority_public_key) AS owner_authority_public_key,
-                  encode(c.name_hash, 'hex') AS name_hash
-           FROM drive_collections c
-           JOIN drive_collection_shares cs ON cs.collection_id = c.id
-           JOIN accounts mailbox_owner ON mailbox_owner.id = c.owner_account_id
-           WHERE c.id = $1 AND cs.recipient_account_id = $2 AND c.deleted_at IS NULL"#,
-    )
-    .bind(coll_id)
-    .bind(user_id)
-    .fetch_optional(&state.pool)
-    .await?;
+    let shared: Option<SharedCollectionDbRow> = sqlx::query_as(&shared_rows_sql("c.id = $2"))
+        .bind(user_id)
+        .bind(coll_id)
+        .fetch_optional(&state.pool)
+        .await?;
 
     let Some(row) = shared else {
         return Err(AppError::not_found("not found"));
@@ -575,13 +596,14 @@ pub async fn get_collection(
     Ok(Json(CollectionRow {
         name_hash: row.name_hash.clone(),
         name_hash_generation: None,
-        parent_key_epoch: None,
+        parent_key_epoch: row.parent_key_epoch,
+        parent_key_envelope: row.parent_key_envelope,
         rekey_due: false,
         id: coll_id.to_string(),
         owner_account_id: row.owner_account_id.to_string(),
         name_envelope: row.name_envelope,
         owner_key_envelope: None,
-        named_share_envelope: Some(row.named_share_envelope),
+        named_share_envelope: row.named_share_envelope,
         key_epoch: row.key_epoch,
         name_revision: row.name_revision,
         epoch_statement: row.epoch_statement,
@@ -867,12 +889,37 @@ pub async fn share_collection(
         )
         .map_err(|_| AppError::bad_request("invalid named share envelope"))?;
 
+    let mut tx = state.pool.begin().await?;
+    // The folder's row first, as a rotation takes it: the share is for the
+    // key it was sealed under.
+    let live: Option<(i32, String)> = sqlx::query_as(
+        "SELECT key_epoch, kind FROM drive_collections WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+    )
+    .bind(coll_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((_, kind)) = live.filter(|(live_epoch, _)| *live_epoch == epoch) else {
+        return Err(AppError::conflict("the folder's key changed; reload"));
+    };
+    if req.include_subfolders == Some(true) && kind != "folder" {
+        return Err(AppError::bad_request("an album has no subfolders"));
+    }
+    let covered: Option<bool> = sqlx::query_scalar(
+        "SELECT include_subfolders FROM drive_collection_shares
+          WHERE collection_id = $1 AND recipient_account_id = $2",
+    )
+    .bind(coll_id)
+    .bind(recipient_id)
+    .fetch_optional(&mut *tx)
+    .await?;
     sqlx::query(
         r#"INSERT INTO drive_collection_shares (collection_id, sharer_account_id, recipient_account_id,
-                                          named_share_envelope, can_upload, can_delete, upload_quota_bytes)
-           VALUES ($1,$2,$3,kutup_unb64($4),$5,$6,$7)
+                                          named_share_envelope, can_upload, can_delete, upload_quota_bytes,
+                                          include_subfolders)
+           VALUES ($1,$2,$3,kutup_unb64($4),$5,$6,$7,$8)
            ON CONFLICT (collection_id, recipient_account_id)
-           DO UPDATE SET named_share_envelope = EXCLUDED.named_share_envelope, can_upload = $5, can_delete = $6, upload_quota_bytes = $7"#,
+           DO UPDATE SET named_share_envelope = EXCLUDED.named_share_envelope, can_upload = $5, can_delete = $6,
+                         upload_quota_bytes = $7, include_subfolders = $8"#,
     )
     .bind(coll_id)
     .bind(sharer_id)
@@ -881,8 +928,17 @@ pub async fn share_collection(
     .bind(req.can_upload)
     .bind(req.can_delete)
     .bind(req.upload_quota_bytes)
-    .execute(&state.pool)
+    .bind(req.include_subfolders.or(covered).unwrap_or(false))
+    .execute(&mut *tx)
     .await?;
+    // No longer below: they hold the keys there, so those folders need new ones.
+    if covered == Some(true) && req.include_subfolders == Some(false) {
+        sqlx::query("SELECT kutup_mark_rekey($1, false)")
+            .bind(coll_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
 
     Ok((
         StatusCode::CREATED,

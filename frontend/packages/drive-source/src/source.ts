@@ -374,6 +374,8 @@ export interface DriveSourceBase {
   useCopy: () => (tree: FolderTree, items: ItemRef[], dest: FolderView) => Promise<void>
   /** Moves into `dest`, then says what happened with an undo; taken names stay where they are. */
   useMove: () => (tree: FolderTree, items: ItemRef[], dest: FolderView) => Promise<void>
+  /** Who gains access to `items` in `dest`, to be asked about first; null when nobody does. */
+  moveAudience?: (items: ItemRef[], dest: FolderView) => Promise<{ people: string[]; links: number } | null>
   /** Whether an item can be moved at all by this source's rules (where to is `moveRefusal`'s). */
   mayMove: (item: ItemRef) => boolean
   /** Whether a failed create or rename means the name is taken (Kutup: 409 with `code: nameTaken`). */

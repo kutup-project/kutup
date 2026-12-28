@@ -55,6 +55,8 @@ export interface Folder {
   isRoot: boolean
   /** Its name's hash in its place; null until filled in (docs/plans/drive-unique-names.md). */
   nameHash?: string | null
+  /** Reached through a shared folder above it, not shared by itself. */
+  fromAbove?: boolean
   /** An owned subfolder: the parent's key epoch its key is sealed under for the parent's links; null when not yet. */
   parentKeyEpoch?: number | null
   /** An owned folder that needs a new key before it takes new content (someone lost access to a folder above). */

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::io::Write;
 
 use aws_sdk_s3::primitives::ByteStream;
-use axum::extract::{Multipart, Path, State};
+use axum::extract::{Multipart, Path, Query, State};
 use axum::http::{HeaderMap, HeaderName, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -125,21 +125,30 @@ pub async fn list_files(
     path = "/api/v1/drive/files",
     tag = "drive",
     security(("BearerAuth" = [])),
+    params(crate::handlers::collections::BelowQuery),
     responses((status = 200, description = "Files in every folder the account can read", body = Vec<FileRow>))
 )]
 pub async fn list_all_files(
     State(state): State<AppState>,
     user: AuthAccount,
+    Query(query): Query<crate::handlers::collections::BelowQuery>,
 ) -> AppResult<Response> {
     let user_id = trusted_uuid(&user.account_id)?;
     let out = file_rows(
         &state.pool,
-        "f.collection_id IN (
+        if query.below {
+            "f.collection_id IN (
+             SELECT c.id FROM drive_collections c
+             WHERE c.deleted_at IS NULL AND c.kind = 'folder'
+               AND (c.owner_account_id = $1 OR c.id IN (SELECT kutup_shared_folders($1))))"
+        } else {
+            "f.collection_id IN (
              SELECT c.id FROM drive_collections c
              WHERE c.deleted_at IS NULL AND c.kind = 'folder'
                AND (c.owner_account_id = $1
                     OR EXISTS (SELECT 1 FROM drive_collection_shares cs
-                               WHERE cs.collection_id = c.id AND cs.recipient_account_id = $1)))",
+                               WHERE cs.collection_id = c.id AND cs.recipient_account_id = $1)))"
+        },
         user_id,
         user_id,
     )
@@ -254,7 +263,7 @@ pub async fn upload(
     let is_owner = owner_account_id == user_id;
     if !is_owner {
         let can_upload: Option<bool> = sqlx::query_scalar(
-            "SELECT can_upload FROM drive_collection_shares WHERE collection_id = $1 AND recipient_account_id = $2",
+            "SELECT COALESCE(bool_or(can_upload), false) FROM kutup_folder_shares($1, $2)",
         )
         .bind(coll_id)
         .bind(user_id)
@@ -745,7 +754,7 @@ async fn require_owner_or_uploader_with_delete(
         return Err(AppError::forbidden("forbidden"));
     }
     let can_delete: Option<bool> = sqlx::query_scalar(
-        "SELECT can_delete FROM drive_collection_shares WHERE collection_id = $1 AND recipient_account_id = $2",
+        "SELECT COALESCE(bool_or(can_delete), false) FROM kutup_folder_shares($1, $2)",
     )
     .bind(coll_id)
     .bind(user_id)

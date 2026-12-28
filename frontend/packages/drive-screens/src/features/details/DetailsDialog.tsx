@@ -102,8 +102,7 @@ function locationTrail(index: FolderTree, folder: FolderView, labels: { myFiles:
   const owned = folder.source === 'owned'
   while (at && !at.isRoot) {
     names.unshift(at.name ?? labels.encrypted)
-    // Someone else's folder is reached by itself: its parents are theirs.
-    if (at.source !== 'owned') break
+    // Someone else's: up to the folder they shared, the last one listed here.
     at = at.parentId ? index.byId.get(at.parentId) : undefined
   }
   return [owned ? labels.myFiles : labels.sharedWithMe, ...names].join(' › ')
@@ -115,9 +114,9 @@ function useWhere(index: FolderTree, target: DetailsTarget): string {
   const labels = { myFiles: t('nav.myFiles'), sharedWithMe: t('nav.shared'), encrypted: t('drive.encrypted') }
   if (target.file) return locationTrail(index, target.folder, labels)
   const { folder } = target
-  if (folder.source !== 'owned') return labels.sharedWithMe
   const parent = folder.parentId ? index.byId.get(folder.parentId) : undefined
-  return parent ? locationTrail(index, parent, labels) : labels.myFiles
+  if (parent) return locationTrail(index, parent, labels)
+  return folder.source === 'owned' ? labels.myFiles : labels.sharedWithMe
 }
 
 /** Someone as the source names them: a name, with the address as its tooltip. */

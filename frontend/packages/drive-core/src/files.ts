@@ -113,7 +113,7 @@ export async function loadAllFiles(
   folders: Folder[],
   queryClient?: ReturnType<typeof useQueryClient>,
 ): Promise<Map<string, DriveFile[]>> {
-  const { data } = await api.get<FileRowLike[]>('/drive/files')
+  const { data } = await api.get<FileRowLike[]>('/drive/files', { params: { below: true } })
   const byId = new Map(folders.filter((f) => f.key && folderLocation(f).kind === 'local').map((f) => [f.id, f]))
   const rows = new Map<string, FileRowLike[]>()
   for (const row of data) {
