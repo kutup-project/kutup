@@ -162,6 +162,18 @@ fn write_parent_keys(client: &Client, sess: &Session, cols: &[Collection]) -> Re
 /// shared folder down. One that does not open keeps no key: whatever needs
 /// it says so, and what is below it can't be opened either.
 fn open_below(client: &Client, sess: &Session, cols: &mut [Collection]) {
+    open_below_with(sess, cols, |parent, key| {
+        Keyring::load(client, parent, key, sess)
+    });
+}
+
+/// [`open_below`], a folder's older keys read as `history` does (a share
+/// from another server has its own route for them).
+pub fn open_below_with(
+    sess: &Session,
+    cols: &mut [Collection],
+    history: impl Fn(&Collection, &[u8]) -> Result<Keyring>,
+) {
     let mut below: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (at, col) in cols.iter().enumerate() {
         if col.is_from_above() {
@@ -193,7 +205,7 @@ fn open_below(client: &Client, sess: &Session, cols: &mut [Collection]) {
                     return Ok(parent_key.clone());
                 }
                 if ring.is_none() {
-                    ring = Some(Keyring::load(client, &parent, &parent_key, sess)?);
+                    ring = Some(history(&parent, &parent_key)?);
                 }
                 ring.as_ref()
                     .ok_or_else(|| anyhow!("no key history"))?

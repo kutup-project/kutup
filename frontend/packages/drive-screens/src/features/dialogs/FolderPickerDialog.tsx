@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { cn } from '@kutup/ui/lib/cn'
 import { folderHex } from '../drive/colors'
 import { useDriveSource } from '@kutup/drive-source/context'
+import { folderItemId } from '@kutup/drive-source/routes'
 import type { FolderTree, FolderView } from '@kutup/drive-source/source'
 import { KindIcon } from '@kutup/drive-ui/KindIcon'
 
@@ -65,12 +66,12 @@ export function FolderPickerDialog({
   const byName = (a: FolderView, b: FolderView) => (a.name ?? '').localeCompare(b.name ?? '')
 
   const row = (folder: FolderView, depth: number, icon?: React.ReactNode) => {
-    const kids = folder.source !== 'remote' ? childrenOf(folder).filter((f) => source.isOpen(f)).sort(byName) : []
+    const kids = childrenOf(folder).filter((f) => source.isOpen(f)).sort(byName)
     const isOpen = expanded.has(folder.id)
     const reason = refusal(folder)
     const label = folder.isRoot ? t('nav.myFiles') : (folder.name ?? t('drive.encrypted'))
     return (
-      <li key={`${folder.source}:${folder.remoteShareId ?? folder.id}`}>
+      <li key={`${folder.source}:${folderItemId(folder)}`}>
         <div className="flex items-center" style={{ paddingLeft: `${depth * 1.25}rem` }}>
           {kids.length > 0 ? (
             <Button

@@ -166,7 +166,7 @@ What people hit first, with whether the fix needs the server or the schema:
 2. ~~**Public folder links with subfolders**~~: built (2026-12-28,
    [`drive-shared-subfolders.md`](drive-shared-subfolders.md), slice 1).
    Sharing a folder's subfolders with people on this server is slice 2, built
-   2026-12-29; with other servers, slice 3.
+   2026-12-29; the CLI is slice 3 and people on other servers slice 4, both built.
 3. ~~**Version history for every file**~~ in Drive (open, restore,
    download, delete one): built (`features/versions/VersionHistoryDialog.tsx`).
 4. ~~**Large downloads in Firefox and Safari**~~: built (2026-12-25,

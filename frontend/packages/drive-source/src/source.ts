@@ -45,6 +45,8 @@ export interface FolderView {
   source: 'owned' | 'shared' | 'remote' | 'file'
   /** Federation: the share a folder on another server is reached through (its route, `/remote/:id`). */
   remoteShareId?: string
+  /** Reached through a shared folder above it, not shared by itself. */
+  fromAbove?: boolean
   /** Federation: the share a single file from another server is reached through. */
   remoteFileShareId?: string
 }
@@ -58,6 +60,8 @@ export interface FolderTree<F extends FolderView = FolderView> {
   looseTopLevel: F[]
   sharedWithMe: F[]
   childrenOf: (id: string) => F[]
+  /** Some are still being asked for (federation): one not found may still turn up. */
+  pending?: boolean
 }
 
 /** A photo's or video's details (Kutup's MediaMetadataV1 names). */

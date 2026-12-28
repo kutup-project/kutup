@@ -438,7 +438,7 @@ export function FolderPage() {
     }
   }
 
-  if (folders.isPending || (folder && source.isOpen(folder) && files.isPending)) return <ListSkeleton label={t('common.loading')} />
+  if (folders.isPending || (!folder && folders.data?.pending) || (folder && source.isOpen(folder) && files.isPending)) return <ListSkeleton label={t('common.loading')} />
   if (folders.isError) {
     return (
       <div className="p-6">

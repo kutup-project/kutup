@@ -95,6 +95,10 @@ pub struct CreateFederatedShareRequest {
     pub can_upload: bool,
     pub can_delete: bool,
     pub upload_quota_bytes: Option<i64>,
+    /// Whether it covers the folders below (docs/plans/drive-shared-subfolders.md).
+    /// Folders only.
+    #[serde(default)]
+    pub include_subfolders: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -218,6 +222,46 @@ pub(crate) struct OutgoingShare {
     key_epoch: i32,
 }
 
+impl OutgoingShare {
+    pub(crate) fn id(&self) -> Uuid {
+        self.id
+    }
+
+    /// The folder a request is about, with its key epoch: the shared one, or
+    /// one below it that the share includes.
+    pub(crate) async fn folder(
+        &self,
+        pool: &sqlx::PgPool,
+        wanted: Option<Uuid>,
+    ) -> AppResult<(Uuid, i32)> {
+        let Some(wanted) = wanted.filter(|folder| *folder != self.collection_id) else {
+            return Ok((self.collection_id, self.key_epoch));
+        };
+        sqlx::query_as(
+            "SELECT id, key_epoch FROM drive_collections
+              WHERE id = $2 AND id IN (SELECT kutup_federated_share_folders($1))",
+        )
+        .bind(self.id)
+        .bind(wanted)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| AppError::not_found("folder not found"))
+    }
+}
+
+/// `?folder=<id>`: a folder below the shared one; the shared one without it.
+/// Both servers read it strictly, as it is signed.
+fn folder_query(query: Option<&str>) -> AppResult<Option<Uuid>> {
+    query
+        .map(|query| {
+            query
+                .strip_prefix("folder=")
+                .ok_or_else(|| AppError::bad_request("invalid query"))
+                .and_then(canonical_uuid)
+        })
+        .transpose()
+}
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct IncomingShareSecret {
     #[sqlx(rename = "owner_server")]
@@ -228,6 +272,8 @@ pub(crate) struct IncomingShareSecret {
 #[derive(Debug)]
 struct ParsedUpload {
     file_id: Uuid,
+    /// A folder below the shared one it goes into; the shared one without it.
+    folder_id: Option<Uuid>,
     metadata_envelope: String,
     file_key_envelope: String,
     /// The name's hash under the folder's hash key (docs/plans/drive-unique-names.md).
@@ -600,6 +646,9 @@ pub async fn create_federated_share(
             "albums are shared with other servers to view only",
         ));
     }
+    if kind != "folder" && request.include_subfolders {
+        return Err(AppError::bad_request("an album has no subfolders"));
+    }
 
     let sender: (String, String) = sqlx::query_as(
         "SELECT encode(account_incarnation_id, 'hex'), kutup_b64(drive_signing_public_key)
@@ -637,8 +686,8 @@ pub async fn create_federated_share(
             (collection_id, sharer_account_id,
              recipient_server, named_share_envelope, capability_hash,
              can_upload, can_delete, upload_quota_bytes, recipient_incarnation_id,
-             recipient_account_id)
-         VALUES ($1,$2,$3,kutup_unb64($4),decode($5, 'hex'),$6,$7,$8,decode($9, 'hex'),$10)",
+             recipient_account_id, include_subfolders)
+         VALUES ($1,$2,$3,kutup_unb64($4),decode($5, 'hex'),$6,$7,$8,decode($9, 'hex'),$10,$11)",
     )
     .bind(collection_id)
     .bind(owner)
@@ -652,6 +701,7 @@ pub async fn create_federated_share(
     // envelope, verified above, names it: docs/plans/device-registration.md).
     .bind(hex::encode(named_share.recipient_incarnation_id))
     .bind(Uuid::parse_str(&recipient.account_id).expect("checked"))
+    .bind(request.include_subfolders)
     .execute(&state.pool)
     .await?;
 
@@ -668,6 +718,68 @@ pub async fn create_federated_share(
         Json(CreateFederatedShareResponse { invite_url }),
     )
         .into_response())
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetFederatedShareSubfoldersRequest {
+    /// Whether the share also opens the folders below its folder.
+    pub include_subfolders: bool,
+}
+
+/// `PUT /api/v1/drive/collections/{id}/federated-shares/{shareId}/subfolders`
+/// — whether a folder's share with someone on another server also opens the
+/// folders below it (docs/plans/drive-shared-subfolders.md). Owner only.
+#[utoipa::path(
+    put,
+    path = "/api/v1/drive/collections/{id}/federated-shares/{shareId}/subfolders",
+    tag = "drive.federation",
+    security(("BearerAuth" = [])),
+    params(("id" = String, Path, description = "Collection id"), ("shareId" = String, Path)),
+    request_body = SetFederatedShareSubfoldersRequest,
+    responses(
+        (status = 204, description = "Changed"),
+        (status = 404, description = "No such share of a folder of this account")
+    )
+)]
+pub async fn set_federated_share_subfolders(
+    State(state): State<AppState>,
+    user: AuthAccount,
+    Path((collection_id, share_id)): Path<(String, String)>,
+    Json(request): Json<SetFederatedShareSubfoldersRequest>,
+) -> AppResult<Response> {
+    let owner = trusted_uuid(&user.account_id)?;
+    let parse = |id: &str| Uuid::parse_str(id).map_err(|_| AppError::not_found("not found"));
+    let (collection_id, share_id) = (parse(&collection_id)?, parse(&share_id)?);
+    let mut tx = state.pool.begin().await?;
+    // The folder's row first, as a rotation takes it.
+    let covered: Option<bool> = sqlx::query_scalar(
+        "SELECT s.include_subfolders FROM drive_collections c
+           JOIN drive_federated_outgoing_shares s ON s.collection_id = c.id
+          WHERE c.id = $1 AND c.owner_account_id = $2 AND c.kind = 'folder'
+            AND c.deleted_at IS NULL AND s.id = $3
+            FOR UPDATE",
+    )
+    .bind(collection_id)
+    .bind(owner)
+    .bind(share_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let covered = covered.ok_or_else(|| AppError::not_found("not found"))?;
+    // Turned off: they hold the keys below, so those folders need new ones.
+    if covered && !request.include_subfolders {
+        sqlx::query("SELECT kutup_mark_rekey($1, false)")
+            .bind(collection_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    sqlx::query("UPDATE drive_federated_outgoing_shares SET include_subfolders = $2 WHERE id = $1")
+        .bind(share_id)
+        .bind(request.include_subfolders)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 /// This server's account under `username` (any spelling), as a signed
@@ -1148,13 +1260,17 @@ pub async fn refresh_incoming_share(
     path = "/api/v1/drive/federation/folder-shares/{shareId}/epochs",
     tag = "drive.federation",
     security(("BearerAuth" = [])),
-    params(("shareId" = String, Path)),
+    params(
+        ("shareId" = String, Path),
+        ("folder" = Option<String>, Query, description = "A folder below the shared one; the shared one without it")
+    ),
     responses((status = 200, description = "Key history, oldest first", body = Vec<crate::handlers::folder_access::EpochLink>))
 )]
 pub async fn proxy_list_epochs(
     State(state): State<AppState>,
     user: AuthAccount,
     Path(share_id): Path<String>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
 ) -> AppResult<Response> {
     // Another server: only for an account that talks to them
     // (crate::federation_switch).
@@ -1164,26 +1280,14 @@ pub async fn proxy_list_epochs(
     )
     .await?;
     let share = incoming_share(&state, &user, &share_id).await?;
-    let response = configured_stack(&state)?
-        .send(
-            &share.remote_domain,
-            drive_spec(
-                Method::GET,
-                "/api/fed/v2/drive/folder-shares/epochs".into(),
-                JSON_CONTENT_TYPE.into(),
-                Vec::new(),
-                Some(&share.remote_capability),
-                MAX_LIST_RESPONSE_BYTES,
-            )?,
-        )
-        .await
-        .map_err(gateway_error)?;
-    Ok((
-        response.status,
-        [(header::CONTENT_TYPE, JSON_CONTENT_TYPE)],
-        response.body,
+    let folder = folder_query(query.as_deref())?;
+    relay_listing(
+        &state,
+        &share,
+        "/api/fed/v2/drive/folder-shares/epochs",
+        folder,
     )
-        .into_response())
+    .await
 }
 
 #[utoipa::path(
@@ -1257,6 +1361,111 @@ pub async fn remove_incoming_share(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
+/// A listing of a share on another server, of the folder asked for, relayed.
+async fn relay_listing(
+    state: &AppState,
+    share: &IncomingShareSecret,
+    path: &str,
+    folder: Option<Uuid>,
+) -> AppResult<Response> {
+    let mut spec = drive_spec(
+        Method::GET,
+        path.to_owned(),
+        JSON_CONTENT_TYPE.into(),
+        Vec::new(),
+        Some(&share.remote_capability),
+        MAX_LIST_RESPONSE_BYTES,
+    )?;
+    spec.query = folder.map(|folder| format!("folder={folder}"));
+    let response = configured_stack(state)?
+        .send(&share.remote_domain, spec)
+        .await
+        .map_err(gateway_error)?;
+    Ok((
+        response.status,
+        [(header::CONTENT_TYPE, JSON_CONTENT_TYPE)],
+        response.body,
+    )
+        .into_response())
+}
+
+/// `GET /api/v1/drive/federation/folder-shares/{shareId}/folders` — the
+/// folders below one shared from another server, relayed.
+#[utoipa::path(
+    get,
+    path = "/api/v1/drive/federation/folder-shares/{shareId}/folders",
+    tag = "drive.federation",
+    security(("BearerAuth" = [])),
+    params(("shareId" = String, Path)),
+    responses(
+        (status = 200, description = "Folders below the shared one; none when the share covers it alone", body = Vec<crate::handlers::shares::FolderBelowRow>),
+        (status = 404, description = "No such share, or its server doesn't list folders")
+    )
+)]
+pub async fn proxy_list_folders(
+    State(state): State<AppState>,
+    user: AuthAccount,
+    Path(share_id): Path<String>,
+) -> AppResult<Response> {
+    // Another server: only for an account that talks to them
+    // (crate::federation_switch).
+    crate::federation_switch::ensure_federates(
+        &state.pool,
+        crate::handlers::trusted_uuid(&user.account_id)?,
+    )
+    .await?;
+    let share = incoming_share(&state, &user, &share_id).await?;
+    relay_listing(
+        &state,
+        &share,
+        "/api/fed/v2/drive/folder-shares/folders",
+        None,
+    )
+    .await
+}
+
+/// `GET /api/fed/v2/drive/folder-shares/folders` — the folders below the
+/// shared one, for a share that includes them
+/// (docs/plans/drive-shared-subfolders.md); none otherwise. Signed.
+#[utoipa::path(
+    get,
+    path = "/api/fed/v2/drive/folder-shares/folders",
+    tag = "drive.federation",
+    responses((status = 200, description = "Signed capability-authorized folder list", body = Vec<crate::handlers::shares::FolderBelowRow>))
+)]
+pub async fn list_folders(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> AppResult<Response> {
+    let federation = configured_stack(&state)?;
+    let authenticated = federation
+        .authenticate_inbound(
+            &headers,
+            "GET",
+            "/api/fed/v2/drive/folder-shares/folders",
+            None,
+            &[],
+            FederationFeature::DriveV1,
+        )
+        .await?;
+    let result: AppResult<Response> = async {
+        let share = outgoing_share(&state, &authenticated, &headers, false).await?;
+        let rows = crate::handlers::shares::folders_below(
+            &state.pool,
+            "SELECT kutup_federated_share_folders($1)",
+            share.id,
+            share.collection_id,
+        )
+        .await?;
+        signed_json(federation, &authenticated, StatusCode::OK, &rows)
+    }
+    .await;
+    match result {
+        Ok(response) => Ok(response),
+        Err(error) => signed_app_error(federation, &authenticated, error),
+    }
+}
+
 pub(crate) async fn incoming_share(
     state: &AppState,
     user: &AuthAccount,
@@ -1280,13 +1489,17 @@ pub(crate) async fn incoming_share(
     path = "/api/v1/drive/federation/folder-shares/{shareId}/files",
     tag = "drive.federation",
     security(("BearerAuth" = [])),
-    params(("shareId" = String, Path)),
+    params(
+        ("shareId" = String, Path),
+        ("folder" = Option<String>, Query, description = "A folder below the shared one; the shared one without it")
+    ),
     responses((status = 200, description = "Verified remote file list", body = Vec<FederatedDriveFile>))
 )]
 pub async fn proxy_list_files(
     State(state): State<AppState>,
     user: AuthAccount,
     Path(share_id): Path<String>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
 ) -> AppResult<Response> {
     // Another server: only for an account that talks to them
     // (crate::federation_switch).
@@ -1296,26 +1509,14 @@ pub async fn proxy_list_files(
     )
     .await?;
     let share = incoming_share(&state, &user, &share_id).await?;
-    let response = configured_stack(&state)?
-        .send(
-            &share.remote_domain,
-            drive_spec(
-                Method::GET,
-                "/api/fed/v2/drive/folder-shares/files".into(),
-                JSON_CONTENT_TYPE.into(),
-                Vec::new(),
-                Some(&share.remote_capability),
-                MAX_LIST_RESPONSE_BYTES,
-            )?,
-        )
-        .await
-        .map_err(gateway_error)?;
-    Ok((
-        response.status,
-        [(header::CONTENT_TYPE, JSON_CONTENT_TYPE)],
-        response.body,
+    let folder = folder_query(query.as_deref())?;
+    relay_listing(
+        &state,
+        &share,
+        "/api/fed/v2/drive/folder-shares/files",
+        folder,
     )
-        .into_response())
+    .await
 }
 
 #[utoipa::path(
@@ -1621,16 +1822,21 @@ pub async fn get_invite(State(state): State<AppState>, headers: HeaderMap) -> Ap
     get,
     path = "/api/fed/v2/drive/folder-shares/files",
     tag = "drive.federation",
+    params(("folder" = Option<String>, Query, description = "A folder below the shared one; the shared one without it")),
     responses((status = 200, description = "Signed capability-authorized file list", body = Vec<FederatedDriveFile>))
 )]
-pub async fn list_files(State(state): State<AppState>, headers: HeaderMap) -> AppResult<Response> {
+pub async fn list_files(
+    State(state): State<AppState>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
+    headers: HeaderMap,
+) -> AppResult<Response> {
     let federation = configured_stack(&state)?;
     let authenticated = federation
         .authenticate_inbound(
             &headers,
             "GET",
             "/api/fed/v2/drive/folder-shares/files",
-            None,
+            query.as_deref(),
             &[],
             FederationFeature::DriveV1,
         )
@@ -1640,6 +1846,9 @@ pub async fn list_files(State(state): State<AppState>, headers: HeaderMap) -> Ap
             Ok(share) => share,
             Err(error) => return signed_app_error(federation, &authenticated, error),
         };
+        let (folder, _) = share
+            .folder(&state.pool, folder_query(query.as_deref())?)
+            .await?;
         let files: Vec<FederatedDriveFile> = sqlx::query_as(&format!(
             "SELECT f.id, f.collection_id, f.uploader_account_id,
                 kutup_b64(f.metadata_envelope) AS metadata_envelope,
@@ -1652,7 +1861,7 @@ pub async fn list_files(State(state): State<AppState>, headers: HeaderMap) -> Ap
             crate::models::FILE_KEY_HISTORY_SQL,
             crate::models::CONTENT_KEY_GENERATION_SQL
         ))
-        .bind(share.collection_id)
+        .bind(folder)
         .fetch_all(&state.pool)
         .await?;
         signed_json(federation, &authenticated, StatusCode::OK, &files)
@@ -1670,16 +1879,21 @@ pub async fn list_files(State(state): State<AppState>, headers: HeaderMap) -> Ap
     get,
     path = "/api/fed/v2/drive/folder-shares/epochs",
     tag = "drive.federation",
+    params(("folder" = Option<String>, Query, description = "A folder below the shared one; the shared one without it")),
     responses((status = 200, description = "Signed capability-authorized key history", body = Vec<crate::handlers::folder_access::EpochLink>))
 )]
-pub async fn list_epochs(State(state): State<AppState>, headers: HeaderMap) -> AppResult<Response> {
+pub async fn list_epochs(
+    State(state): State<AppState>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
+    headers: HeaderMap,
+) -> AppResult<Response> {
     let federation = configured_stack(&state)?;
     let authenticated = federation
         .authenticate_inbound(
             &headers,
             "GET",
             "/api/fed/v2/drive/folder-shares/epochs",
-            None,
+            query.as_deref(),
             &[],
             FederationFeature::DriveV1,
         )
@@ -1689,8 +1903,10 @@ pub async fn list_epochs(State(state): State<AppState>, headers: HeaderMap) -> A
             Ok(share) => share,
             Err(error) => return signed_app_error(federation, &authenticated, error),
         };
-        let chain =
-            crate::handlers::folder_access::epoch_chain(&state.pool, share.collection_id).await?;
+        let (folder, _) = share
+            .folder(&state.pool, folder_query(query.as_deref())?)
+            .await?;
+        let chain = crate::handlers::folder_access::epoch_chain(&state.pool, folder).await?;
         signed_json(federation, &authenticated, StatusCode::OK, &chain)
     }
     .await;
@@ -1751,11 +1967,13 @@ pub async fn download_file(
         };
         let file: Option<Option<String>> = sqlx::query_scalar(
             "SELECT encode(ciphertext_sha256, 'hex')
-         FROM drive_files WHERE id = $1 AND deleted_at IS NULL AND (collection_id = $2
+         FROM drive_files WHERE id = $1 AND deleted_at IS NULL
+            AND (collection_id IN (SELECT kutup_federated_share_folders($3))
              OR id IN (SELECT file_id FROM photos_album_items WHERE album_id = $2))",
         )
         .bind(file_id)
         .bind(share.collection_id)
+        .bind(share.id)
         .fetch_optional(&state.pool)
         .await?;
         let Some(stored_digest) = file else {
@@ -1899,10 +2117,11 @@ pub async fn upload_file(
             Ok(parsed) => parsed,
             Err(error) => return signed_app_error(federation, &authenticated, error),
         };
-        let epoch = u32::try_from(share.key_epoch)
+        let (folder, folder_epoch) = share.folder(&state.pool, parsed.folder_id).await?;
+        let epoch = u32::try_from(folder_epoch)
             .map_err(|_| AppError::conflict("invalid collection epoch"))?;
         let file_id_text = parsed.file_id.to_string();
-        let collection_id_text = share.collection_id.to_string();
+        let collection_id_text = folder.to_string();
         // A new file's key is generation 1, wrapped at the folder's epoch.
         let file_key_context =
             DriveEnvelopeContextV1::file_key(&file_id_text, &collection_id_text, epoch, 1)
@@ -1940,6 +2159,23 @@ pub async fn upload_file(
                 response.0,
                 JSON_CONTENT_TYPE,
                 response.1,
+            );
+        }
+        // The folder's key as the file was sealed under it, held until commit
+        // against a rotation: never one being left for a new key.
+        let live: Option<(i32, bool)> = sqlx::query_as(
+            "SELECT key_epoch, rekey_due FROM drive_collections
+              WHERE id = $1 AND deleted_at IS NULL FOR SHARE",
+        )
+        .bind(folder)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if live != Some((folder_epoch, false)) {
+            tx.rollback().await?;
+            return signed_app_error(
+                federation,
+                &authenticated,
+                AppError::conflict("folder key changed during upload"),
             );
         }
         // The id is ours until commit; a retry or a clash cannot overwrite
@@ -1990,7 +2226,7 @@ pub async fn upload_file(
         // Names are unique in the folder for peers too; checked before any
         // byte is stored, and held until commit.
         {
-            let place = crate::drive_names::Place::Folder(share.collection_id);
+            let place = crate::drive_names::Place::Folder(folder);
             crate::drive_names::lock_place(&mut tx, place).await?;
             if let Err(error) =
                 crate::drive_names::ensure_name_free(&mut tx, place, &parsed.name_hash, None).await
@@ -2029,11 +2265,11 @@ pub async fn upload_file(
                      decode($11, 'hex'),$12,$13,kutup_unb64($14),1)",
             )
             .bind(file_id)
-            .bind(share.collection_id)
+            .bind(folder)
             .bind(share.sharer_account_id)
             .bind(&parsed.metadata_envelope)
             .bind(&parsed.file_key_envelope)
-            .bind(share.key_epoch)
+            .bind(folder_epoch)
             .bind(1_i64)
             .bind(parsed.size)
             .bind(&parsed.digest)
@@ -2156,10 +2392,10 @@ pub async fn delete_file(
         // derived object and charge, by the trash's own path).
         let trashed = sqlx::query(
             "UPDATE drive_files SET deleted_at = NOW(), trash_root_id = id
-         WHERE id = $1 AND collection_id = $2 AND fed_share_id = $3 AND deleted_at IS NULL",
+         WHERE id = $1 AND fed_share_id = $2 AND deleted_at IS NULL
+           AND collection_id IN (SELECT kutup_federated_share_folders($2))",
         )
         .bind(file_id)
-        .bind(share.collection_id)
         .bind(share.id)
         .execute(&mut *tx)
         .await?;
@@ -2234,6 +2470,7 @@ where
         .map_err(|_| AppError::bad_request("invalid multipart form"))?;
     let mut multipart = multer::Multipart::new(body, boundary);
     let mut file_id = None;
+    let mut folder_id = None;
     let mut metadata_envelope = None;
     let mut file_key_envelope = None;
     let mut name_hash = None;
@@ -2252,6 +2489,12 @@ where
                     return Err(AppError::bad_request("duplicate fileId"));
                 }
                 file_id = Some(limited_field_text(field).await?);
+            }
+            Some("folderId") => {
+                if folder_id.is_some() {
+                    return Err(AppError::bad_request("duplicate folderId"));
+                }
+                folder_id = Some(limited_field_text(field).await?);
             }
             Some("metadataEnvelope") => {
                 if metadata_envelope.is_some() {
@@ -2328,6 +2571,7 @@ where
     crate::drive_blob::check_first_metadata_revision(metadata_revision.as_deref())?;
     Ok(ParsedUpload {
         file_id: canonical_uuid(&file_id)?,
+        folder_id: folder_id.as_deref().map(canonical_uuid).transpose()?,
         metadata_envelope: required(metadata_envelope, "metadataEnvelope")?,
         file_key_envelope: required(file_key_envelope, "fileKeyEnvelope")?,
         name_hash: crate::drive_names::require_name_hash(name_hash.as_deref())?,

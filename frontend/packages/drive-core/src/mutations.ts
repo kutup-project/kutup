@@ -188,7 +188,7 @@ export interface ShareInput {
   viewOnlyAcrossServers?: boolean
   /** The user chose to share although the recipient's identity is in doubt (`IdentityNotConfirmed`). */
   identityConfirmed?: boolean
-  /** The folders below too (Drive; an album has none). People on other servers get the one folder for now. */
+  /** The folders below too (Drive; an album has none). */
   includeSubfolders?: boolean
 }
 
@@ -255,6 +255,7 @@ export function useShareFolder() {
       recipientAccountId: remote.accountId,
       namedShareEnvelope,
       ...(input.viewOnlyAcrossServers ? { canUpload: false, canDelete: false, uploadQuotaBytes: null } : permissions),
+      includeSubfolders: input.includeSubfolders === true,
     })
     return { kind: 'federated', account: remote.account, inviteUrl: data.inviteUrl }
   })

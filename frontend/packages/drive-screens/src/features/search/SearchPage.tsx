@@ -9,7 +9,7 @@ import { useDriveSource, useSessionSource } from '@kutup/drive-source/context'
 import type { SearchHitView } from '@kutup/drive-source/search'
 import type { FileView, FolderTree, FolderView } from '@kutup/drive-source/source'
 import { Button } from '@kutup/ui/components/button'
-import { folderPath } from '@kutup/drive-source/routes'
+import { folderItemId, folderPath } from '@kutup/drive-source/routes'
 import { openAddress } from '../drive/openAddress'
 import { Explorer, type ExplorerAction } from '../explorer/Explorer'
 import { useExplorerPrefs } from '../explorer/prefs'
@@ -100,7 +100,7 @@ function IndexSearchPage({ query, filters, setFilters, prefs, updatePrefs }: Pag
       if (!passesFilters(folderSubject(folder), filters, now)) continue
       const item: ExplorerItem = {
         type: 'folder',
-        id: folder.remoteShareId ?? folder.id,
+        id: folderItemId(folder),
         name: folder.name,
         kind: 'folder',
         size: null,
@@ -177,7 +177,7 @@ function ServerSearchPage({ query, filters, setFilters, prefs, updatePrefs }: Pa
         ? { type: 'file', id: hit.file.id, name: hit.file.name ?? '', kind: hit.file.kind, size: hit.file.size, modifiedAt: hit.file.updatedAt }
         : {
             type: 'folder',
-            id: hit.folder.remoteShareId ?? hit.folder.id,
+            id: folderItemId(hit.folder),
             name: hit.folder.name ?? '',
             kind: 'folder',
             size: null,

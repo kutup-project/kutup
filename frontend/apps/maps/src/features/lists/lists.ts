@@ -24,9 +24,9 @@ export interface ListEntry {
   path: string
 }
 
-export function listPath(folder: Pick<Folder, 'id' | 'source' | 'remoteShareId'>, fileId: string): string {
+export function listPath(folder: Pick<Folder, 'id' | 'source' | 'remoteShareId' | 'fromAbove'>, fileId: string): string {
   if (folder.source === 'file') return `/shared/${fileId}`
-  if (folder.source === 'remote' && folder.remoteShareId) return `/remote/${folder.remoteShareId}/${fileId}`
+  if (folder.source === 'remote' && folder.remoteShareId && !folder.fromAbove) return `/remote/${folder.remoteShareId}/${fileId}`
   return `/lists/${folder.id}/${fileId}`
 }
 

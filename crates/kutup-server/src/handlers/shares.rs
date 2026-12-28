@@ -501,7 +501,7 @@ async fn link_tree_has(state: &AppState, root: Uuid, folder: Uuid) -> AppResult<
 /// is left out, with what is below it.
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
-pub struct PublicFolderRow {
+pub struct FolderBelowRow {
     id: Uuid,
     parent_id: Uuid,
     name_envelope: String,
@@ -517,6 +517,32 @@ pub struct PublicFolderRow {
     created_at: OffsetDateTime,
 }
 
+/// The folders `covered` (a query over `$1` = `id`) names besides `top`,
+/// each with its key under its parent's.
+pub(crate) async fn folders_below(
+    pool: &sqlx::PgPool,
+    covered: &str,
+    id: Uuid,
+    top: Uuid,
+) -> AppResult<Vec<FolderBelowRow>> {
+    Ok(sqlx::query_as(&format!(
+        r#"SELECT c.id, c.parent_collection_id AS parent_id,
+                  kutup_b64(c.name_envelope) AS name_envelope, c.name_revision, c.key_epoch,
+                  kutup_b64(c.epoch_statement) AS epoch_statement,
+                  encode(c.epoch_statement_hash, 'hex') AS epoch_statement_hash,
+                  kutup_b64(c.parent_key_envelope) AS parent_key_envelope, c.parent_key_epoch,
+                  c.created_at
+           FROM drive_collections c
+           WHERE c.id IN ({covered}) AND c.id <> $2
+             AND c.parent_key_envelope IS NOT NULL
+           ORDER BY c.created_at"#
+    ))
+    .bind(id)
+    .bind(top)
+    .fetch_all(pool)
+    .await?)
+}
+
 /// `GET /api/v1/drive/public-links/{token}/folders` — every folder below the
 /// shared one, when the link includes them (docs/plans/drive-shared-subfolders.md);
 /// none otherwise. Anonymous.
@@ -525,7 +551,7 @@ pub struct PublicFolderRow {
     path = "/api/v1/drive/public-links/{token}/folders",
     tag = "drive",
     params(("token" = String, Path, description = "Share token (the capability)")),
-    responses((status = 200, description = "Folders below the shared one", body = Vec<PublicFolderRow>))
+    responses((status = 200, description = "Folders below the shared one", body = Vec<FolderBelowRow>))
 )]
 pub async fn list_public_share_folders(
     State(state): State<AppState>,
@@ -535,22 +561,14 @@ pub async fn list_public_share_folders(
 ) -> AppResult<Response> {
     let link = open_folder_link(&state, &token, viewer.signed_in, &proof).await?;
     if !link.include_subfolders {
-        return Ok(Json(Vec::<PublicFolderRow>::new()).into_response());
+        return Ok(Json(Vec::<FolderBelowRow>::new()).into_response());
     }
-    let rows: Vec<PublicFolderRow> = sqlx::query_as(
-        r#"SELECT c.id, c.parent_collection_id AS parent_id,
-                  kutup_b64(c.name_envelope) AS name_envelope, c.name_revision, c.key_epoch,
-                  kutup_b64(c.epoch_statement) AS epoch_statement,
-                  encode(c.epoch_statement_hash, 'hex') AS epoch_statement_hash,
-                  kutup_b64(c.parent_key_envelope) AS parent_key_envelope, c.parent_key_epoch,
-                  c.created_at
-           FROM drive_collections c
-           WHERE c.id IN (SELECT kutup_link_folders($1)) AND c.id <> $1
-             AND c.parent_key_envelope IS NOT NULL
-           ORDER BY c.created_at"#,
+    let rows = folders_below(
+        &state.pool,
+        "SELECT kutup_link_folders($1)",
+        link.target,
+        link.target,
     )
-    .bind(link.target)
-    .fetch_all(&state.pool)
     .await?;
     Ok(Json(rows).into_response())
 }

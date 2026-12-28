@@ -187,3 +187,14 @@ very request.
 **Rules:** before a reload or a navigation, a spec waits for the request
 (`saves`), not for a notice. The same spec failing at the same line twice
 after a package update is a finding about the package, not a flake.
+
+## Spec 34 (disappearing messages): an app bug, fixed 2026-12-29
+
+A local two-server run failed at `34-chat-backup-two-server-recovery.spec.ts:200`:
+a message written right after choosing 30 seconds was still there on both
+sides two minutes later. Its bubble had no countdown, so it had been sent
+without a timer. A message takes the timer the conversation shows, and the
+conversation shows a new one only once it was sent and read back; the other
+side had it first, which is what the spec waits for. A message sent while the
+timer is being set now waits for it and carries it, and is not sent if setting
+it fails (`apps/chat/src/lib/timerChange.ts`).

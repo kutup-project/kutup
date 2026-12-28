@@ -1,6 +1,6 @@
 # Drive: sharing a folder shares what is in it
 
-**Status:** approved (2026-12-25), slices 1 to 3 built. Item 2 of
+**Status:** approved (2026-12-25), all four slices built. Item 2 of
 [`drive-parity.md`](drive-parity.md)'s gaps, widened: a public link *and* a
 share with people both covered one folder's own files, never its subfolders,
 and nothing in the dialogs said so.
@@ -91,7 +91,25 @@ as Proton's do, and the dialog says so.
    `kutup sync` leaves such a folder and all below it alone, where before a
    re-key would have looked like a deletion (and, with `--delete`, removed the
    files here).
-4. **People on other servers.** The federation routes over a tree.
+4. **People on other servers.** Built (2026-12-29). A federated share carries
+   `includeSubfolders` as the others do, and
+   `kutup_federated_share_folders(share)` decides what it reaches.
+   - The share stays one capability. A folder below is named beside it
+     (`?folder=<id>`, in the signed query; `folderId` in an upload), and the
+     owner's server checks it on every request. File routes find the folder
+     from the file.
+   - The recipient's server keeps nothing about the folders below: it relays
+     their list, and the apps ask for it beside the folder list, so a slow or
+     absent server never holds Drive up. Their ids are the other server's
+     choice, so one that is already a folder here is left out.
+   - Turning subfolders off for someone there marks the folders below for a
+     new key, as for people here.
+   - An upload from another server is now refused (`409`) while its folder
+     waits for a new key. Before, it was accepted under the old one.
+   - A server from before this answers the list with `404`: its shares open
+     as the one folder.
+   - In the CLI: `share folders`, and `--folder` on `share files`,
+     `share download` and `share upload`.
 
 Folders created by an editor inside someone else's folder are not in this
 plan: the owner's envelope can't be made by them, so it needs its own design.

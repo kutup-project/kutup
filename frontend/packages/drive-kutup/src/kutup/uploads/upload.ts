@@ -80,6 +80,7 @@ async function uploadRemote(
   )
   form.append('fileKeyEnvelope', record.fileKeyEnvelope)
   form.append('nameHash', nameHash)
+  if (folder.fromAbove) form.append('folderId', folder.id)
   form.append('file', sealed.blob, 'encrypted')
   await api.post(`/drive/federation/folder-shares/${shareId}/files`, form, {
     signal,

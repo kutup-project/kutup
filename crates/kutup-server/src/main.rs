@@ -1720,6 +1720,10 @@ fn build_router(state: AppState) -> Router {
                 .route_layer(DefaultBodyLimit::max(4 * 1024)),
         )
         .route(
+            "/api/v1/drive/collections/:id/federated-shares/:shareId/subfolders",
+            put(drive_federation::set_federated_share_subfolders),
+        )
+        .route(
             "/api/v1/drive/collections/:id/federated-shares",
             post(drive_federation::create_federated_share),
         )
@@ -2429,6 +2433,11 @@ fn build_router(state: AppState) -> Router {
                 .route_layer(from_fn(middleware::rate_limit_fed_users)),
         )
         .route(
+            "/api/fed/v2/drive/folder-shares/folders",
+            get(drive_federation::list_folders)
+                .route_layer(from_fn(middleware::rate_limit_fed_users)),
+        )
+        .route(
             "/api/fed/v2/drive/folder-shares/epochs",
             get(drive_federation::list_epochs)
                 .route_layer(from_fn(middleware::rate_limit_fed_users)),
@@ -2663,6 +2672,10 @@ fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/drive/federation/folder-shares/:shareId/refresh",
             post(drive_federation::refresh_incoming_share),
+        )
+        .route(
+            "/api/v1/drive/federation/folder-shares/:shareId/folders",
+            get(drive_federation::proxy_list_folders),
         )
         .route(
             "/api/v1/drive/federation/folder-shares/:shareId/epochs",

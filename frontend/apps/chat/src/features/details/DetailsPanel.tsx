@@ -9,6 +9,7 @@ import { refreshChat, useChat } from '../../app/chatStore'
 import { Avatar } from '@kutup/ui/components/avatar'
 import { DISAPPEARING_PRESETS } from '../../lib/disappearing'
 import { chatErrorMessage } from '../../lib/errors'
+import { changeTimer } from '../../lib/timerChange'
 import { ContactEntry } from '../contacts/ContactEntry'
 import type { ConversationModel } from '../thread/useConversationModel'
 import { ChatGroupDetails } from './ChatGroupDetails'
@@ -119,9 +120,11 @@ function DisappearingSection({ model }: { model: ConversationModel }) {
     if (!service || busy || seconds === model.timerSeconds) return
     setBusy(true)
     try {
-      const summary = await service.sendDisappearingTimer(model.conversation, seconds)
-      if (summary.safetyNumberChanges.length > 0) toast.warning(t('chat.safetyNumberChanged'))
-      await refreshChat()
+      await changeTimer(model.key, seconds, async () => {
+        const summary = await service.sendDisappearingTimer(model.conversation, seconds)
+        if (summary.safetyNumberChanges.length > 0) toast.warning(t('chat.safetyNumberChanged'))
+        await refreshChat()
+      })
     } catch (error) {
       toast.error(chatErrorMessage(error, t))
     } finally {

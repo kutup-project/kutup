@@ -1,9 +1,10 @@
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { createOwnedCollectionV1, openOwnedCollectionV1, openSharedCollectionV1 } from '@kutup/crypto'
 import api from '@kutup/session/client'
 import type { CollectionRow } from '@kutup/session/api-types'
 import { openFoldersBelow } from './foldersBelow'
+import { askRemoteBelow, followRemoteBelow, withRemoteBelow } from './remoteBelow'
 import { useDriveIdentity, type DriveIdentity } from './identity'
 import { ROOT_NAME, type Folder } from './model'
 import { atTopLevel, nameFieldsIn } from './names'
@@ -166,6 +167,8 @@ export interface FolderIndex {
   looseTopLevel: Folder[]
   sharedWithMe: Folder[]
   childrenOf: (id: string) => Folder[]
+  /** Another server has not listed its folders yet: one not found may still turn up. */
+  pending?: boolean
 }
 
 function index(folders: Folder[]): FolderIndex {
@@ -192,7 +195,8 @@ function index(folders: Folder[]): FolderIndex {
   }
 }
 
-async function loadFolders(me: DriveIdentity): Promise<FolderIndex> {
+/** The folders, and `follow`: to call once they are in use, for what other servers answer after. */
+async function loadFolders(me: DriveIdentity): Promise<{ folders: FolderIndex; follow: (onChange: () => void) => void }> {
   const fetchAll = async () => {
     const [{ data: rows }, { data: shares }] = await Promise.all([
       api.get<CollectionRowWithTimes[]>('/drive/collections', { params: { below: true } }),
@@ -207,10 +211,15 @@ async function loadFolders(me: DriveIdentity): Promise<FolderIndex> {
       local.filter((f) => f.source === 'shared'),
     )
     const remote = (await Promise.all(shares.map((s) => openRemote(s, me)))).filter((f): f is Folder => f !== null)
-    return [...local, ...below, ...remote]
+    const shareIds = remote.map((f) => f.remoteShareId!)
+    for (const shareId of shareIds) void askRemoteBelow(shareId)
+    // Those here last: an id another server gives never stands for one of them.
+    const here = [...local, ...below]
+    const { folders, pending, drawn } = await withRemoteBelow(remote, here.map((f) => f.id))
+    return { all: [...folders, ...here], pending, follow: (onChange: () => void) => followRemoteBelow(shareIds, drawn, onChange) }
   }
-  let folders = await fetchAll()
-  if (!folders.some((f) => f.isRoot)) {
+  let loaded = await fetchAll()
+  if (!loaded.all.some((f) => f.isRoot)) {
     // First visit: every account keeps its top-level files in one root folder.
     const created = await createOwnedCollectionV1(me, me.accountId, ROOT_NAME, null)
     try {
@@ -219,9 +228,9 @@ async function loadFolders(me: DriveIdentity): Promise<FolderIndex> {
       // Another tab made it first: its name is taken at the top level.
       if (!(isAxiosError(error) && error.response?.status === 409)) throw error
     }
-    folders = await fetchAll()
+    loaded = await fetchAll()
   }
-  return index(folders)
+  return { folders: { ...index(loaded.all), pending: loaded.pending }, follow: loaded.follow }
 }
 
 /** Every folder the account can see — owned, shared with it, and federated — decrypted. */
@@ -238,11 +247,14 @@ export function cachedFolderIndex(queryClient: QueryClient): FolderIndex | undef
 
 export function useFolders() {
   const identity = useDriveIdentity()
+  const queryClient = useQueryClient()
   return useQuery({
     queryKey: [...foldersKey, identity.data?.accountId],
     enabled: identity.isSuccess,
     queryFn: async () => {
-      const folders = await loadFolders(identity.data!)
+      const { folders, follow } = await loadFolders(identity.data!)
+      // After this result is the query's: invalidating a first load does nothing.
+      setTimeout(() => follow(() => void queryClient.invalidateQueries({ queryKey: foldersKey })))
       return folders
     },
   })

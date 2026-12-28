@@ -284,9 +284,10 @@ async fn remote_access(
         "SELECT s.can_upload AND f.key_epoch = c.key_epoch,
                 s.recipient_account_id, encode(s.recipient_incarnation_id, 'hex')
          FROM drive_federated_outgoing_shares s
-         JOIN drive_collections c ON c.id = s.collection_id AND c.deleted_at IS NULL
-         JOIN drive_files f ON f.collection_id = c.id AND f.deleted_at IS NULL
-         WHERE s.capability_hash = decode($1, 'hex') AND s.recipient_server = $2 AND f.id = $3
+         JOIN drive_files f ON f.id = $3 AND f.deleted_at IS NULL
+         JOIN drive_collections c ON c.id = f.collection_id AND c.deleted_at IS NULL
+         WHERE s.capability_hash = decode($1, 'hex') AND s.recipient_server = $2
+           AND c.id IN (SELECT kutup_federated_share_folders(s.id))
            -- An mailbox_owner that doesn't talk to other servers has, to them, no
            -- shares (crate::federation_switch).
            AND kutup_account_federates(c.owner_account_id)",

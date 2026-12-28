@@ -19,7 +19,7 @@ import { claimRevisionAuthor, versionAuthor } from './revisionAuthors'
 /** What finding a folder's keys needs: its current key and where its history is. */
 export type KeyringFolder = Pick<
   Folder,
-  'id' | 'source' | 'remoteShareId' | 'key' | 'keyEpoch' | 'ownerAccountId' | 'ownerAuthorityPublicKey' | 'epochStatementHash'
+  'id' | 'source' | 'remoteShareId' | 'fromAbove' | 'key' | 'keyEpoch' | 'ownerAccountId' | 'ownerAuthorityPublicKey' | 'epochStatementHash'
 >
 
 const keyrings = new Map<string, Promise<Uint8Array[]>>()
@@ -30,6 +30,7 @@ async function history(folder: KeyringFolder): Promise<EpochLinkV1[]> {
     location.kind === 'local'
       ? `/drive/collections/${location.collectionId}/epochs`
       : `/drive/federation/folder-shares/${location.shareId}/epochs`,
+    location.kind === 'remote' && location.below ? { params: location.below } : undefined,
   )
   return data
 }
