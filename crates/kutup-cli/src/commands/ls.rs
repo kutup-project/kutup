@@ -37,20 +37,23 @@ pub fn run(profile: &str, json: bool, tree: bool, folder_id: Option<&str>) -> Re
     let ctx = require_session(profile)?;
     let roots = ctx.session.roots()?;
 
-    let cols = ctx.client.list_collections()?;
+    let cols = crate::folders::list(&ctx.client, &ctx.session)?;
     let cols = decrypt_collections(cols, &roots, &ctx.session);
 
     let filter_parent = folder_id.map(|s| s.to_string());
 
     if tree && filter_parent.is_none() {
-        print_col_tree(&cols, "", 0);
+        let top = cols
+            .iter()
+            .filter(|c| crate::folders::is_top_level(c, &cols));
+        print_col_tree(&cols, top, 0);
         return Ok(());
     }
 
     let mut entries: Vec<LsEntry> = Vec::new();
     for col in &cols {
         let keep = match &filter_parent {
-            None => col.parent_collection_id.is_none(),
+            None => crate::folders::is_top_level(col, &cols),
             Some(parent) => col.parent_collection_id.as_deref() == Some(parent.as_str()),
         };
         if !keep {
@@ -109,14 +112,18 @@ pub fn run(profile: &str, json: bool, tree: bool, folder_id: Option<&str>) -> Re
     Ok(())
 }
 
-fn print_col_tree(cols: &[Collection], parent_id: &str, depth: usize) {
+fn print_col_tree<'a>(
+    cols: &'a [Collection],
+    level: impl Iterator<Item = &'a Collection>,
+    depth: usize,
+) {
     let prefix = "  ".repeat(depth);
-    for col in cols {
-        let p_id = col.parent_collection_id.as_deref().unwrap_or("");
-        if p_id != parent_id {
-            continue;
-        }
+    for col in level {
         println!("{prefix}📁  {}  ({})", col.name, col.id);
-        print_col_tree(cols, &col.id, depth + 1);
+        let below: Vec<&Collection> = cols
+            .iter()
+            .filter(|c| c.parent_collection_id.as_deref() == Some(&col.id))
+            .collect();
+        print_col_tree(cols, below.into_iter(), depth + 1);
     }
 }

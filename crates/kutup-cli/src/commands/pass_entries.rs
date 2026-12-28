@@ -192,7 +192,7 @@ pub(crate) fn open_vault(profile: &str, name: &str) -> Result<Opened> {
     let ctx = require_session(profile)?;
     let roots = ctx.session.roots()?;
     let mut found = Vec::new();
-    for col in ctx.client.list_collections()? {
+    for col in crate::folders::list(&ctx.client, &ctx.session)? {
         let Ok(col_key) = decrypt_collection_key(&col, &roots, &ctx.session) else {
             continue;
         };

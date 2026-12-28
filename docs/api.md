@@ -1846,7 +1846,9 @@ versions and moves into it answer `409`, as when its key changed. Both are in th
 (docs/plans/drive-shared-subfolders.md), for clients that can open them:
 without it only folders shared by themselves are listed. Such a row has
 `isShared: true` and, instead of `namedShareEnvelope`, `parentKeyEnvelope` (its
-key sealed under its parent's, purpose 17) and `parentKeyEpoch`. Clients open
+key sealed under its parent's, purpose 17) and `parentKeyEpoch`; both are
+absent while the owner's apps haven't sealed it yet (just made, moved or
+re-keyed), so a client can tell a closed folder from a deleted one. Clients open
 from the shared folder down and check each key against the owner's signed
 statement. Its rights are the widest of the shares that open it.
 

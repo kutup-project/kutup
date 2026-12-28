@@ -83,7 +83,7 @@ pub fn find_file_and_key(
     sess: &Session,
     file_id: &str,
 ) -> Result<FoundFile> {
-    let cols = client.list_collections()?;
+    let cols = crate::folders::list(client, sess)?;
     for col in cols {
         let Ok(col_key) = crate::collection_crypto::open_key(&col, roots, sess) else {
             continue;

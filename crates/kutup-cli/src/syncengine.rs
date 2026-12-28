@@ -126,12 +126,24 @@ pub(crate) enum DirAction {
 pub(crate) struct Unknown {
     pub dirs: BTreeSet<String>,
     pub files: BTreeSet<String>,
+    /// Folders that are on Drive but did not open, with all below them: a
+    /// shared folder's subfolder waits closed while its owner's apps give
+    /// it a new key (docs/plans/drive-shared-subfolders.md).
+    pub trees: BTreeSet<String>,
 }
 
 impl Unknown {
     /// Whether `rel` is one of them (its own entry, or in such a folder).
     pub fn covers(&self, rel: &str) -> bool {
-        self.files.contains(rel) || self.dirs.contains(split_rel(rel).0)
+        self.files.contains(rel) || self.dirs.contains(split_rel(rel).0) || self.covers_dir(rel)
+    }
+
+    /// Whether folder `rel` is in a tree that did not open.
+    pub fn covers_dir(&self, rel: &str) -> bool {
+        self.trees.iter().any(|tree| {
+            rel.strip_prefix(tree.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
     }
 }
 
@@ -313,7 +325,12 @@ pub fn sync(
     let pair = sync_pair_id(collection_id, &canonical_root.to_string_lossy());
 
     // Remote tree: root collection + its (transitive) sub-collections.
-    let cols = client.list_collections().context("list collections")?;
+    let cols = if opts.dry_run {
+        crate::folders::read(client, sess)
+    } else {
+        crate::folders::list(client, sess)
+    }
+    .context("list collections")?;
     let root_col = cols
         .iter()
         .find(|c| c.id == collection_id)
@@ -340,16 +357,20 @@ pub fn sync(
             keys: root_keys,
         },
     );
+    // On Drive, but not opened this run (see `Unknown::trees`).
+    let mut closed: BTreeSet<&str> = BTreeSet::new();
     // Walk down, mapping decrypted sub-collection names to rel dirs.
     let mut stack: Vec<(String, String)> = vec![(String::new(), collection_id.to_string())];
     while let Some((rel, col_id)) = stack.pop() {
         for sub in children.get(col_id.as_str()).into_iter().flatten() {
             let Ok(key) = decrypt_collection_key(sub, &roots, sess) else {
                 result.errors.push(format!("decrypt folder key {}", sub.id));
+                closed.insert(&sub.id);
                 continue;
             };
             let Ok(keys) = crate::keyring::Keyring::load(client, sub, &key, sess) else {
                 result.errors.push(format!("folder key history {}", sub.id));
+                closed.insert(&sub.id);
                 continue;
             };
             let name = match crate::collection_crypto::open_name(sub, &key) {
@@ -358,6 +379,7 @@ pub fn sync(
                     result
                         .errors
                         .push(format!("decrypt folder name {}", sub.id));
+                    closed.insert(&sub.id);
                     continue;
                 }
             };
@@ -370,6 +392,7 @@ pub fn sync(
             }
             let Ok(hash_key) = crate::names::folder_hash_key(&keys, &sub.id) else {
                 result.errors.push(format!("folder hash key {}", sub.id));
+                closed.insert(&sub.id);
                 continue;
             };
             stack.push((sub_rel.clone(), sub.id.clone()));
@@ -415,7 +438,14 @@ pub fn sync(
     let mut remote_entries: BTreeMap<String, RemoteEntry> = BTreeMap::new();
     // What Drive holds is unknown this run for these: they get no action at
     // all (their base stays), never one planned as if the remote were gone.
-    let mut unknown = Unknown::default();
+    let mut unknown = Unknown {
+        trees: base_dirs
+            .iter()
+            .filter(|(_, id)| closed.contains(id.as_str()))
+            .map(|(rel, _)| rel.clone())
+            .collect(),
+        ..Default::default()
+    };
     for (rel_dir, dir) in &remote_dirs {
         let files = match client.list_files(&dir.collection_id) {
             Ok(f) => f,
@@ -482,6 +512,8 @@ pub fn sync(
         .map(|(rel, d)| (rel.clone(), d.collection_id.clone()))
         .collect();
     let mut dir_actions = plan_dirs(&base_dirs, &local_dirs, &remote_dir_ids, opts.delete);
+    dir_actions.retain(|(rel, _)| !unknown.covers_dir(rel));
+    let mut made_folders = false;
     dir_actions.sort_by_key(|(rel, a)| {
         let depth = rel.matches('/').count();
         // Creations top-down, deletions bottom-up.
@@ -529,6 +561,7 @@ pub fn sync(
                         sess,
                     ) {
                         Ok((id, key)) => {
+                            made_folders = true;
                             let _ = store.put_sync_dir(
                                 &pair,
                                 &rel,
@@ -577,6 +610,11 @@ pub fn sync(
             }
             del => deferred_dir_deletes.push((rel, del)),
         }
+    }
+
+    if made_folders {
+        // Whoever the synced folder is shared with opens them from it.
+        crate::folders::settle(client, sess);
     }
 
     // --- files ---
@@ -1602,6 +1640,16 @@ mod tests {
             "a subfolder is listed on its own"
         );
         assert!(!unknown.covers("photos"));
+
+        // A folder that did not open is left alone with all below it.
+        unknown.trees.insert("work/shared".into());
+        for rel in ["work/shared", "work/shared/deep", "work/shared/deep/er"] {
+            assert!(unknown.covers_dir(rel), "{rel}");
+        }
+        assert!(unknown.covers("work/shared/deep/a.dat"));
+        assert!(!unknown.covers_dir("work"));
+        assert!(!unknown.covers_dir("work/shared2"));
+        assert!(!unknown.covers("work/a.dat"));
     }
 
     /// Until the CLI syncs Yjs-backed files as a Yjs peer, they are never

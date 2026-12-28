@@ -205,7 +205,7 @@ pub struct AccountMe {
 
 // --- Collections ---
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Collection {
     pub id: String,
@@ -254,9 +254,42 @@ pub struct Collection {
     /// Its name's hash in its place, once known.
     #[serde(default)]
     pub name_hash: Option<String>,
+    /// Its key sealed under its parent folder's key of `parent_key_epoch`
+    /// (docs/plans/drive-shared-subfolders.md): sent to whoever reaches it
+    /// from a shared folder above. The owner gets the epoch alone.
+    #[serde(default)]
+    pub parent_key_envelope: Option<String>,
+    #[serde(default)]
+    pub parent_key_epoch: Option<u32>,
+    /// Someone lost access to it from above: it takes nothing new until its
+    /// owner gives it a new key.
+    #[serde(default)]
+    pub rekey_due: bool,
+    /// The key opened from its parent's (`crate::folders`); never serialized.
+    #[serde(skip)]
+    pub key_from_parent: Option<Vec<u8>>,
     /// Decrypted client-side; never serialized.
     #[serde(skip)]
     pub name: String,
+}
+
+impl Collection {
+    /// Reached through a shared folder above it, not shared by itself.
+    pub fn is_from_above(&self) -> bool {
+        self.is_shared && self.named_share_envelope.is_none()
+    }
+}
+
+/// A subfolder's key sealed under its parent's, for the server to hand to
+/// whoever the parent is shared with.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParentKey {
+    pub id: String,
+    pub parent_id: String,
+    pub key_epoch: u32,
+    pub parent_key_epoch: u32,
+    pub envelope: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -429,6 +462,8 @@ pub struct ShareRequest {
     pub can_delete: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upload_quota_bytes: Option<i64>,
+    /// The folders below it too (docs/plans/drive-shared-subfolders.md).
+    pub include_subfolders: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -464,6 +499,8 @@ pub struct PublicShareRequest {
     /// so the owner can list, copy and keep the link across a folder-key
     /// rotation (docs/plans/drive-share-revocation.md).
     pub owner_link_key_envelope: String,
+    /// The folders below it too (docs/plans/drive-shared-subfolders.md).
+    pub include_subfolders: bool,
 }
 
 #[derive(Debug, Deserialize)]

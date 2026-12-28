@@ -10,9 +10,10 @@ use anyhow::{bail, Context, Result};
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 
-use crate::api::Collection;
-use crate::context::{require_session, Ctx};
+use crate::api::{Client, Collection};
+use crate::context::require_session;
 use crate::errors::NotFound;
+use crate::session::Session;
 use kutup_crypto::account_ref::AccountRef;
 use kutup_crypto::collection_epoch::CollectionEpochStatementV1;
 use kutup_crypto::collection_keyring;
@@ -69,10 +70,8 @@ struct Access {
     federated_shares: Vec<Federated>,
 }
 
-fn load_access(ctx: &Ctx, collection_id: &str) -> Result<Access> {
-    let resp = ctx
-        .client
-        .get(&format!("/drive/collections/{collection_id}/access"))?;
+fn load_access(client: &Client, collection_id: &str) -> Result<Access> {
+    let resp = client.get(&format!("/drive/collections/{collection_id}/access"))?;
     crate::api::decode_json(resp).context("load folder access (owner only)")
 }
 
@@ -80,10 +79,26 @@ fn b64() -> base64::engine::GeneralPurpose {
     base64::engine::general_purpose::STANDARD
 }
 
+/// Whose access a re-key takes away: account ids, link ids, federated share
+/// ids. Empty: everyone keeps theirs.
+#[derive(Default)]
+struct Removed {
+    members: Vec<String>,
+    links: Vec<String>,
+    federated: Vec<String>,
+}
+
+/// A new key for `col` with everyone who has access keeping it: someone lost
+/// theirs to a folder above (`crate::folders`).
+pub(crate) fn keep_everyone(client: &Client, sess: &Session, col: &Collection) -> Result<()> {
+    let access = load_access(client, &col.id)?;
+    rotate(client, sess, col, &access, &Removed::default()).map(|_| ())
+}
+
 /// `kutup share access <folder>`
 pub fn list(profile: &str, json: bool, collection_id: &str) -> Result<()> {
     let ctx = require_session(profile)?;
-    let access = load_access(&ctx, collection_id)?;
+    let access = load_access(&ctx.client, collection_id)?;
     if json {
         return crate::output::print_json(&access);
     }
@@ -117,9 +132,7 @@ pub fn list(profile: &str, json: bool, collection_id: &str) -> Result<()> {
 /// public link's id.
 pub fn remove(profile: &str, json: bool, collection_id: &str, who: &str, yes: bool) -> Result<()> {
     let ctx = require_session(profile)?;
-    let roots = ctx.session.roots()?;
-    let identity = AccountIdentityKeysV1::derive(&roots.identity)?;
-    let cols = ctx.client.list_collections()?;
+    let cols = crate::folders::list(&ctx.client, &ctx.session)?;
     let col: &Collection = cols
         .iter()
         .find(|c| c.id == collection_id)
@@ -127,22 +140,16 @@ pub fn remove(profile: &str, json: bool, collection_id: &str, who: &str, yes: bo
     if col.is_shared {
         bail!("only the owner can remove access to a folder");
     }
-    let key = crate::cryptohelpers::decrypt_collection_key(col, &roots, &ctx.session)?;
-    let name = crate::collection_crypto::open_name(col, &key)?;
-    let access = load_access(&ctx, collection_id)?;
-    if access.key_epoch != col.key_epoch || access.epoch_statement_hash != col.epoch_statement_hash
-    {
-        bail!("the folder's key changed meanwhile; run the command again");
-    }
+    let access = load_access(&ctx.client, collection_id)?;
 
     let who_lower = who.to_lowercase();
-    let removed_member: Vec<String> = access
+    let members: Vec<String> = access
         .members
         .iter()
         .filter(|m| m.account.to_lowercase() == who_lower || m.account_id == who)
         .map(|m| m.account_id.clone())
         .collect();
-    let removed_federated: Vec<String> = access
+    let federated: Vec<String> = access
         .federated_shares
         .iter()
         .filter(|f| {
@@ -151,19 +158,52 @@ pub fn remove(profile: &str, json: bool, collection_id: &str, who: &str, yes: bo
         })
         .map(|f| f.id.clone())
         .collect();
-    let removed_links: Vec<String> = access
+    let links: Vec<String> = access
         .public_links
         .iter()
         .filter(|l| l.id == who)
         .map(|l| l.id.clone())
         .collect();
-    if removed_member.is_empty() && removed_federated.is_empty() && removed_links.is_empty() {
+    if members.is_empty() && federated.is_empty() && links.is_empty() {
         return Err(NotFound(format!("{who} does not have access to this folder")).into());
     }
     crate::commands::confirm(
         &format!("Remove {who}? The folder moves to a new key they never get."),
         yes,
     )?;
+
+    let removed = Removed {
+        members,
+        links,
+        federated,
+    };
+    let next = rotate(&ctx.client, &ctx.session, col, &access, &removed)?;
+    // They hold the keys below too, if their access included subfolders.
+    crate::folders::settle(&ctx.client, &ctx.session);
+    if json {
+        crate::output::print_json(&serde_json::json!({ "removed": who, "keyEpoch": next }))?;
+    } else {
+        println!("Removed {who}. The folder now uses key epoch {next}.");
+    }
+    Ok(())
+}
+
+/// Moves `col` to its next key, sealed to everyone in `access` but
+/// `removed`; the server applies it whole or not at all. Returns the epoch.
+fn rotate(
+    client: &Client,
+    sess: &Session,
+    col: &Collection,
+    access: &Access,
+    removed: &Removed,
+) -> Result<u32> {
+    if access.key_epoch != col.key_epoch || access.epoch_statement_hash != col.epoch_statement_hash
+    {
+        bail!("the folder's key changed meanwhile; run the command again");
+    }
+    let roots = sess.roots()?;
+    let identity = AccountIdentityKeysV1::derive(&roots.identity)?;
+    let (key, name) = crate::folders::open(col, sess)?;
 
     // The next epoch.
     let next = col.key_epoch + 1;
@@ -192,7 +232,7 @@ pub fn remove(profile: &str, json: bool, collection_id: &str, who: &str, yes: bo
         &new_key,
         context(DriveEnvelopePurpose::CollectionName, col.name_revision + 1)?,
     )?;
-    let sender = ctx.session.person()?;
+    let sender = sess.person()?;
     let seal = |public_key: &str, person: &AccountRef, incarnation: &str| -> Result<String> {
         NamedShareEnvelopeV1::seal(
             &new_key,
@@ -212,7 +252,7 @@ pub fn remove(profile: &str, json: bool, collection_id: &str, who: &str, yes: bo
     let members = access
         .members
         .iter()
-        .filter(|m| !removed_member.contains(&m.account_id))
+        .filter(|m| !removed.members.contains(&m.account_id))
         .map(|m| {
             Ok(serde_json::json!({
                 "accountId": m.account_id,
@@ -227,7 +267,7 @@ pub fn remove(profile: &str, json: bool, collection_id: &str, who: &str, yes: bo
     let links = access
         .public_links
         .iter()
-        .filter(|l| !removed_links.contains(&l.id))
+        .filter(|l| !removed.links.contains(&l.id))
         .map(|l| {
             let link_key = drive_envelope::open_under_drive_root(
                 &l.owner_link_key_envelope,
@@ -248,13 +288,13 @@ pub fn remove(profile: &str, json: bool, collection_id: &str, who: &str, yes: bo
     let federated = access
         .federated_shares
         .iter()
-        .filter(|f| !removed_federated.contains(&f.id))
+        .filter(|f| !removed.federated.contains(&f.id))
         .map(|f| {
             // Their Drive key through their server, by their account id, for
             // the same account incarnation.
             let person = AccountRef::new(&f.recipient_server, &f.recipient_account_id)
                 .context("federated recipient")?;
-            let remote = ctx.client.get_account(&person)?;
+            let remote = client.get_account(&person)?;
             if remote.server != person.server || remote.account_id != person.account_id {
                 bail!("the lookup of {} answered for another account", remote.account);
             }
@@ -269,7 +309,7 @@ pub fn remove(profile: &str, json: bool, collection_id: &str, who: &str, yes: bo
         })
         .collect::<Result<Vec<_>>>()?;
 
-    let resp = ctx.client.post_json(
+    let resp = client.post_json(
         &format!("/drive/collections/{}/rotate", col.id),
         &serde_json::json!({
             "fromEpoch": col.key_epoch,
@@ -281,9 +321,9 @@ pub fn remove(profile: &str, json: bool, collection_id: &str, who: &str, yes: bo
             "publicLinks": links,
             "federatedShares": federated,
             "removed": {
-                "members": removed_member,
-                "publicLinks": removed_links,
-                "federatedShares": removed_federated,
+                "members": removed.members,
+                "publicLinks": removed.links,
+                "federatedShares": removed.federated,
             },
         }),
     )?;
@@ -291,10 +331,5 @@ pub fn remove(profile: &str, json: bool, collection_id: &str, who: &str, yes: bo
         bail!("who has access changed meanwhile; run the command again");
     }
     crate::api::check_ok(resp).context("rotate folder key")?;
-    if json {
-        crate::output::print_json(&serde_json::json!({ "removed": who, "keyEpoch": next }))?;
-    } else {
-        println!("Removed {who}. The folder now uses key epoch {next}.");
-    }
-    Ok(())
+    Ok(next)
 }

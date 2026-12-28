@@ -132,14 +132,16 @@ fn a_share_covers_the_folders_below_only_when_it_includes_them() {
     assert_eq!(live.files_status(&bob.token, &child), StatusCode::FORBIDDEN);
     assert_ne!(download(&c, &base, &bob.token, &file.id).0, StatusCode::OK);
 
-    // Including them. The listing has one once the owner's copy of its key
-    // is there, and only for a client that asks.
+    // Including them, only for a client that asks. One is listed closed until
+    // the owner's copy of its key is there: a client must not take it for gone.
     let include = |more: Value| share_with(&c, &base, &owner, &top, &bob, more);
     assert_eq!(
         include(json!({ "includeSubfolders": true })),
         StatusCode::CREATED
     );
-    assert!(live.row(&bob.token, &child.id).is_none(), "no copy yet");
+    let closed = live.row(&bob.token, &child.id).expect("listed, closed");
+    assert!(closed.get("parentKeyEnvelope").is_none_or(Value::is_null));
+    assert!(closed.get("namedShareEnvelope").is_none_or(Value::is_null));
     let (_, body) = put_keys(
         &c,
         &base,

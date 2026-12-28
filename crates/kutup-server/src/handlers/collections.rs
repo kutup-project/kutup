@@ -53,7 +53,9 @@ struct SharedCollectionDbRow {
 }
 
 /// Folders shared with `$1`, by themselves or through one above, that match
-/// `filter` (on `c`, and `cs`: its own share, if any).
+/// `filter` (on `c`, and `cs`: its own share, if any). One whose owner's app
+/// has not sealed its key under its parent's yet is listed without it, so a
+/// client can tell a folder that is closed for now from one that is gone.
 fn shared_rows_sql(filter: &str) -> String {
     format!(
         r#"SELECT c.id, c.owner_account_id, kutup_b64(c.name_envelope) AS name_envelope, c.key_epoch,
@@ -82,7 +84,6 @@ fn shared_rows_sql(filter: &str) -> String {
                       bool_or(s.collection_id <> c.id) AS from_above
                  FROM kutup_folder_shares(c.id, $1) s) r
            WHERE c.deleted_at IS NULL AND r.can_upload IS NOT NULL
-             AND (cs.id IS NOT NULL OR c.parent_key_envelope IS NOT NULL)
              AND {filter}"#
     )
 }

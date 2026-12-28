@@ -333,7 +333,7 @@ pub fn run(profile: &str, json: bool, cmd: &PassCmd) -> Result<()> {
 
 fn locate(ctx: &crate::context::Ctx, file_id: &str) -> Result<FoundFile> {
     let roots = ctx.session.roots()?;
-    let cols = ctx.client.list_collections()?;
+    let cols = crate::folders::list(&ctx.client, &ctx.session)?;
     locate_file(&ctx.client, &roots, &ctx.session, &cols, file_id)
 }
 

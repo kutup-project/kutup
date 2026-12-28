@@ -180,7 +180,7 @@ fn check_names(
 ) -> Result<NameCheck> {
     let roots = ctx.session.roots()?;
     let cols = crate::cryptohelpers::decrypt_collections(
-        ctx.client.list_collections()?,
+        crate::folders::list(&ctx.client, &ctx.session)?,
         &roots,
         &ctx.session,
     );
@@ -271,7 +271,7 @@ fn place_hash_key(
 
 fn rename_file(ctx: &SessionContext, id: &str, new_name: &str) -> Result<()> {
     let roots = ctx.session.roots()?;
-    let cols = ctx.client.list_collections()?;
+    let cols = crate::folders::list(&ctx.client, &ctx.session)?;
     // A new name is new content: never under a key the folder has left.
     let found = rekey_if_behind(
         &ctx.client,
@@ -288,7 +288,7 @@ fn rename_file(ctx: &SessionContext, id: &str, new_name: &str) -> Result<()> {
 
 fn rename_folder(ctx: &SessionContext, id: &str, new_name: &str) -> Result<()> {
     let roots = ctx.session.roots()?;
-    let cols = ctx.client.list_collections()?;
+    let cols = crate::folders::list(&ctx.client, &ctx.session)?;
     let col = find_folder(&cols, id)?;
     // The server updates only owner-scoped rows; fail with a real reason
     // instead of its opaque 404.
@@ -314,7 +314,7 @@ fn move_folder(
     id: &str,
     destination: &Destination<'_>,
 ) -> Result<Option<String>> {
-    let cols = ctx.client.list_collections()?;
+    let cols = crate::folders::list(&ctx.client, &ctx.session)?;
     let col = find_folder(&cols, id)?;
     if col.is_shared {
         bail!("only the owner can move a shared folder");
@@ -356,6 +356,8 @@ fn move_folder(
             crate::names::hash_generation(&roots, parent.as_deref()),
         )
         .context("move folder")?;
+    // Its key under the new parent's; new keys if someone lost it by the move.
+    crate::folders::settle(&ctx.client, &ctx.session);
     Ok(parent)
 }
 
@@ -367,7 +369,7 @@ fn move_file(ctx: &SessionContext, id: &str, to: &str) -> Result<String> {
     let mut attempt = 0;
     loop {
         attempt += 1;
-        let cols = ctx.client.list_collections()?;
+        let cols = crate::folders::list(&ctx.client, &ctx.session)?;
         let Some(dest) = cols.iter().find(|c| c.id == to) else {
             return Err(destination_not_found(ctx, to, "file"));
         };
@@ -513,6 +515,7 @@ mod tests {
             can_delete: false,
             upload_quota_bytes: None,
             name: String::new(),
+            ..Default::default()
         }
     }
 

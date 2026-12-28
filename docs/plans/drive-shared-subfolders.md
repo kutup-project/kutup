@@ -1,6 +1,6 @@
 # Drive: sharing a folder shares what is in it
 
-**Status:** approved (2026-12-25), slices 1 and 2 built. Item 2 of
+**Status:** approved (2026-12-25), slices 1 to 3 built. Item 2 of
 [`drive-parity.md`](drive-parity.md)'s gaps, widened: a public link *and* a
 share with people both covered one folder's own files, never its subfolders,
 and nothing in the dialogs said so.
@@ -83,8 +83,15 @@ as Proton's do, and the dialog says so.
    person's access; a folder's access list names who reaches it from above.
    Listings have the folders below only for clients that ask
    (`?below=true`), so older ones aren't shown folders they can't open.
-3. **People on other servers, and the CLI.** The federation routes and
-   `kutup sync` / `share` over a tree.
+3. **The CLI.** Built (2026-12-29), `crates/kutup-cli/src/folders.rs`: `ls`,
+   `download`, `sync`, `upload` and the rest reach what is below a shared
+   folder; new shares and links include it; the owner's CLI writes the copies
+   and the new keys as the apps do, so an account without a browser works too.
+   The server lists a folder whose copy is missing for now, without it:
+   `kutup sync` leaves such a folder and all below it alone, where before a
+   re-key would have looked like a deletion (and, with `--delete`, removed the
+   files here).
+4. **People on other servers.** The federation routes over a tree.
 
 Folders created by an editor inside someone else's folder are not in this
 plan: the owner's envelope can't be made by them, so it needs its own design.

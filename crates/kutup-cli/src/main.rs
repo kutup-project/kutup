@@ -15,6 +15,7 @@ mod drive_signer;
 mod editor_kind;
 mod errors;
 mod file_crypto;
+mod folders;
 mod identity;
 mod keyring;
 mod mimetype;

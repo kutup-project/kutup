@@ -326,13 +326,15 @@ while :; do
   sleep 1
 done
 
-# The kutup CLI end to end, as a person runs it: Drive (scripts/verify-cli.sh),
+# The kutup CLI end to end, as a person runs it: Drive (scripts/verify-cli.sh,
+# scripts/verify-cli-shared-folders.sh),
 # then Kutup Pass sync between two machines and its SSH agent, then a
 # master-key rotation on two devices (docs/plans/mk-rotation-exercise.md).
 # Each makes its own account with `kutup register`. After the purge checks
 # above, which expect no account's bytes left.
-for check in verify-cli verify-pass-sync verify-pass-ssh verify-mk-rotation; do
-  KUTUP_SERVER="http://127.0.0.1:$port" "$root_dir/scripts/$check.sh"
+for check in verify-cli verify-cli-shared-folders verify-pass-sync verify-pass-ssh verify-mk-rotation; do
+  KUTUP_PSQL="docker exec -i $(compose ps -q postgres) psql --username $POSTGRES_USER --dbname $POSTGRES_DB -v ON_ERROR_STOP=1" \
+    KUTUP_SERVER="http://127.0.0.1:$port" "$root_dir/scripts/$check.sh"
 done
 
 # Live tests no gate ran before 2026-12-08: Drive blocks, commits, integrity,

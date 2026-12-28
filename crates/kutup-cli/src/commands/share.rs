@@ -152,7 +152,11 @@ pub fn run(profile: &str, json: bool, cmd: &ShareCmd) -> Result<()> {
 /// Looks up an owned collection and returns its record plus unwrapped key.
 fn owned_collection(ctx: &Ctx, collection_id: &str) -> Result<(Collection, Vec<u8>)> {
     let roots = ctx.session.roots()?;
-    let cols = decrypt_collections(ctx.client.list_collections()?, &roots, &ctx.session);
+    let cols = decrypt_collections(
+        crate::folders::list(&ctx.client, &ctx.session)?,
+        &roots,
+        &ctx.session,
+    );
     let col = find_collection(&cols, collection_id)
         .ok_or_else(|| NotFound(format!("collection {collection_id} not found")))?;
     let key =
@@ -226,6 +230,7 @@ fn share_folder(
                 can_upload: upload,
                 can_delete: delete,
                 upload_quota_bytes: None,
+                include_subfolders: true,
             },
         )
         .context("share")?;
@@ -384,6 +389,7 @@ fn share_public(profile: &str, json: bool, collection_id: &str) -> Result<()> {
             collection_key_envelope,
             expires_in_hours: None,
             owner_link_key_envelope,
+            include_subfolders: true,
         })
         .context("create public share")?;
 
@@ -440,6 +446,7 @@ fn unwrap_shared_collection_key(s: &IncomingShare, sess: &Session) -> Result<Vec
         can_delete: s.can_delete,
         upload_quota_bytes: s.upload_quota_bytes,
         name: String::new(),
+        ..Default::default()
     };
     crate::collection_crypto::open_key(&collection, &sess.roots()?, sess)
 }
@@ -714,6 +721,7 @@ fn decrypt_incoming_name(s: &IncomingShare, sess: &Session) -> Result<String> {
         can_delete: s.can_delete,
         upload_quota_bytes: s.upload_quota_bytes,
         name: String::new(),
+        ..Default::default()
     };
     crate::collection_crypto::open_name(&collection, &col_key)
 }
