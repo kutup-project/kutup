@@ -75,6 +75,20 @@ pub(crate) async fn writable_folder(
     }
 }
 
+/// Whether the folder waits for a new key (`rekey_due`): nothing new is
+/// sealed under the one it has.
+pub(crate) async fn rekey_due(
+    tx: &mut Transaction<'_, Postgres>,
+    collection_id: Uuid,
+) -> AppResult<bool> {
+    Ok(
+        sqlx::query_scalar("SELECT rekey_due FROM drive_collections WHERE id = $1")
+            .bind(collection_id)
+            .fetch_one(&mut **tx)
+            .await?,
+    )
+}
+
 /// `POST /api/v1/drive/files/{id}/move` — move a file to another folder of the same
 /// owner. Needs edit rights on both. The client re-seals only the file's
 /// key for the destination; a file its source folder has rotated past is
@@ -133,7 +147,7 @@ pub async fn move_file(
     if wrapped_at != source_epoch {
         return Err(AppError::conflict("file needs a re-key"));
     }
-    if target_epoch != req.to_key_epoch {
+    if target_epoch != req.to_key_epoch || rekey_due(&mut tx, to).await? {
         return Err(AppError::conflict("folder key changed"));
     }
     validate_envelope(
@@ -270,6 +284,7 @@ pub async fn set_parent_keys(
                FROM drive_collections p
               WHERE c.id = $1 AND c.owner_account_id = $3 AND c.parent_collection_id = $2
                 AND c.key_epoch = $4 AND c.deleted_at IS NULL
+                AND NOT c.rekey_due AND NOT p.rekey_due
                 AND p.id = $2 AND p.owner_account_id = $3 AND p.key_epoch = $5",
         )
         .bind(folder)
@@ -359,6 +374,34 @@ pub async fn move_collection(
                 "a folder cannot move into itself or a folder inside it",
             ));
         }
+    }
+    // Out of a folder whose link includes subfolders: that link's viewers hold
+    // the moved keys, so it and what is below it need new ones. A link on a
+    // folder above both places still reaches it.
+    let leaves_link: bool = sqlx::query_scalar(
+        r#"WITH RECURSIVE old_place AS (
+             SELECT parent_collection_id AS id FROM drive_collections WHERE id = $1
+             UNION
+             SELECT c.parent_collection_id FROM drive_collections c JOIN old_place o ON c.id = o.id
+           ), new_place AS (
+             SELECT $2::uuid AS id
+             UNION
+             SELECT c.parent_collection_id FROM drive_collections c JOIN new_place n ON c.id = n.id
+           )
+           SELECT EXISTS(SELECT 1 FROM drive_public_shares p
+                          WHERE p.include_subfolders
+                            AND p.target_id IN (SELECT id FROM old_place)
+                            AND p.target_id NOT IN (SELECT id FROM new_place WHERE id IS NOT NULL))"#,
+    )
+    .bind(folder)
+    .bind(parent)
+    .fetch_one(&mut *tx)
+    .await?;
+    if leaves_link {
+        sqlx::query("SELECT kutup_mark_rekey($1, true)")
+            .bind(folder)
+            .execute(&mut *tx)
+            .await?;
     }
     let name_hash = crate::drive_names::require_name_hash(req.name_hash.as_deref())?;
     let place = crate::drive_names::Place::of(parent, user_id);

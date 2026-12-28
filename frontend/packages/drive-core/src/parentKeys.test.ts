@@ -1,18 +1,21 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Folder } from './model'
 
-const put = vi.hoisted(() => vi.fn(async (_url: string, body: { keys: unknown[] }) => ({ data: { stored: body.keys.length } })))
+const put = vi.hoisted(() => vi.fn((_url: string, body: { keys: unknown[] }) => Promise.resolve({ data: { stored: body.keys.length } })))
 vi.mock('@kutup/session/client', () => ({ default: { put } }))
+vi.mock('./identity', () => ({ useDriveIdentity: vi.fn() }))
+const access = vi.hoisted(() => ({ loadAccess: vi.fn(() => Promise.resolve({})), rotateFolder: vi.fn((f: { id: string }) => (f.id === 'raced' ? Promise.reject(new Error('409')) : Promise.resolve())) }))
+vi.mock('./access', () => access)
 vi.mock('./folders', () => ({ foldersKey: ['folders'], useFolders: vi.fn() }))
 vi.mock('@kutup/crypto/folderTree', () => ({
-  sealFolderKeyForParentV1: async (_key: Uint8Array, _parent: Uint8Array, c: { folderId: string; parentFolderId: string; folderEpoch: number; parentEpoch: number }) =>
-    `${c.folderId}@${c.folderEpoch}<${c.parentFolderId}@${c.parentEpoch}`,
+  sealFolderKeyForParentV1: (_key: Uint8Array, _parent: Uint8Array, c: { folderId: string; parentFolderId: string; folderEpoch: number; parentEpoch: number }) =>
+    Promise.resolve(`${c.folderId}@${c.folderEpoch}<${c.parentFolderId}@${c.parentEpoch}`),
 }))
-import { dueParentKeys, writeParentKeys } from './parentKeys'
+import { dueParentKeys, dueRekeys, rekeyFolders, writeParentKeys } from './parentKeys'
 
 const key = new Uint8Array(32)
 const folder = (id: string, over: Partial<Folder> = {}) =>
-  ({ id, source: 'owned', parentId: null, key, keyEpoch: 1, parentKeyEpoch: null, ...over }) as Folder
+  ({ id, source: 'owned', name: id, parentId: null, key, keyEpoch: 1, parentKeyEpoch: null, ...over }) as Folder
 const indexOf = (...all: Folder[]) => ({ all, byId: new Map(all.map((f) => [f.id, f])) })
 
 describe("folder keys under their parents' keys", () => {
@@ -40,6 +43,25 @@ describe("folder keys under their parents' keys", () => {
       ),
     )
     expect(due).toEqual([])
+  })
+
+  it('wait while either folder needs a new key', () => {
+    const top = folder('top', { rekeyDue: true })
+    expect(dueParentKeys(indexOf(top, folder('a', { parentId: 'top' })))).toEqual([])
+    expect(dueParentKeys(indexOf(folder('top'), folder('a', { parentId: 'top', rekeyDue: true })))).toEqual([])
+  })
+
+  it('re-key from the top down, one failure not stopping the rest', async () => {
+    const due = dueRekeys(
+      indexOf(
+        folder('deep', { parentId: 'raced', rekeyDue: true }),
+        folder('raced', { parentId: 'top', rekeyDue: true }),
+        folder('top'),
+      ),
+    )
+    expect(due.map((f) => f.id)).toEqual(['raced', 'deep'])
+    expect(await rekeyFolders(due, {} as never)).toBe(1)
+    expect(access.rotateFolder).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'deep' }), {}, {}, { members: [], publicLinks: [], federatedShares: [] })
   })
 
   it('go to the server in batches, each naming both epochs', async () => {

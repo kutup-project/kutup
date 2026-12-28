@@ -1,6 +1,6 @@
 # Drive: sharing a folder shares what is in it
 
-**Status:** approved (2026-12-25), slice 1 in progress. Item 2 of
+**Status:** approved (2026-12-25), slice 1 built. Item 2 of
 [`drive-parity.md`](drive-parity.md)'s gaps, widened: a public link *and* a
 share with people both cover one folder's own files today, never its
 subfolders, and nothing in the dialogs says so.
@@ -29,10 +29,11 @@ nullable column pair on `drive_collections` holds it with the parent's epoch.
 The owner's own envelope stays, so nothing of theirs depends on the tree.
 Top-level folders and albums have none.
 
-**Who writes it.** The owner's client: when a folder is created, moved or
-re-keyed (its own wrap, and its children's when it is the parent). For
-folders that exist today, the owner's client adds the missing wraps when the
-owner next shares a folder or turns subfolders on for one. Additive: no wipe.
+**Who writes it.** The owner's client, in one place (`useKeepParentKeys`):
+whenever its folder list shows an owned subfolder whose copy is missing or
+under an older key of the parent, it writes that copy. That covers folders
+made, moved or re-keyed anywhere (another app, the CLI) and those that exist
+today, with no step in each of those requests. Additive: no wipe.
 
 **Access.** The server lets a share or link read a folder when the folder is
 the shared one or lies below it, live all the way up. One shared SQL
@@ -55,7 +56,9 @@ re-keyed, as one folder is today (`drive-share-revocation.md`):
 one: the folder and its tree are re-keyed as above, because those people
 hold its keys.
 
-**Limits.** Folders per re-key batch and tree depth are site settings.
+**Limits.** The re-key goes folder by folder, so it needs no batch size; one
+request carries at most 500 copies, a bound on the request rather than a
+limit anyone meets.
 
 ## Shares that exist today
 
@@ -69,7 +72,8 @@ as Proton's do, and the dialog says so.
 
 1. **Keys and public links.** The envelope and vectors (Rust, WASM), the
    column, wraps on create, move and re-key, the access function, the link
-   page with folders, breadcrumbs and a ZIP with its subfolders, tree re-key.
+   page with folders and breadcrumbs, tree re-key. Built (2026-12-28). The
+   page has no "download all", so no ZIP of the tree either: a gap of its own.
 2. **People on this server.** Shared folders open like your own; move
    confirmations; the existing-share switch in the people list.
 3. **People on other servers, and the CLI.** The federation routes and

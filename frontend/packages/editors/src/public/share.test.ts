@@ -11,7 +11,7 @@ vi.mock('../../../crypto/src/rustWasm', async () => {
     import.meta.url,
   ))
   await module.default({ module_or_path: wasm })
-  return { getCryptoWasm: async () => module }
+  return { getCryptoWasm: () => Promise.resolve(module) }
 })
 
 
@@ -19,7 +19,7 @@ const http = vi.hoisted(() => ({ get: vi.fn(), interceptors: { request: { use: v
 vi.mock('@kutup/session/client', () => ({ default: http }))
 vi.mock('@kutup/drive-core/playback', () => ({ openPublicPlayback: vi.fn() }))
 vi.mock('@kutup/session/store', () => ({ getAccessToken: () => null }))
-vi.mock('@kutup/session/apps', () => ({ goToLinkHome: async () => false }))
+vi.mock('@kutup/session/apps', () => ({ goToLinkHome: () => Promise.resolve(false) }))
 
 import { deriveAccountIdentityKeys, sealPublicLinkCollectionKeyV1 } from '@kutup/crypto'
 import { asIdentityRoot } from '@kutup/crypto/accountRoots.testing'
@@ -78,7 +78,7 @@ async function serve(folders: unknown[], includeSubfolders = true) {
     ],
   }
   http.get.mockReset()
-  http.get.mockImplementation(async (url: string) => ({ data: answers[url.replace('/drive/public-links/tok', '')] }))
+  http.get.mockImplementation((url: string) => Promise.resolve({ data: answers[url.replace('/drive/public-links/tok', '')] }))
 }
 
 describe("a link's folders below the shared one", () => {

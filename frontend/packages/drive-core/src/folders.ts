@@ -102,6 +102,7 @@ export async function openRow(row: CollectionRowWithTimes, me: DriveIdentity): P
     isRoot: owned && !row.parentCollectionId && result?.name === ROOT_NAME,
     nameHash: row.nameHash ?? null,
     parentKeyEpoch: row.parentKeyEpoch ?? null,
+    rekeyDue: row.rekeyDue === true,
   }
 }
 

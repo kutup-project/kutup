@@ -8,6 +8,7 @@
 //!   KUTUP_LIVE_SERVER=http://localhost:3000 \
 //!     cargo test -p kutup-server --test link_subfolders_live -- --nocapture
 
+use kutup_crypto::collection_epoch::CollectionEpochStatementV1;
 use kutup_crypto::drive_envelope::{self, DriveEnvelopeContextV1, DriveEnvelopePurpose};
 use reqwest::blocking::Client;
 use reqwest::StatusCode;
@@ -177,6 +178,27 @@ fn a_link_opens_the_folders_below_only_when_it_includes_them() {
         StatusCode::NOT_FOUND
     );
     assert_eq!(status(&c, &download), StatusCode::FORBIDDEN);
+    // Its viewers held the keys below: those folders wait for new ones, and
+    // take nothing under the old.
+    let due = |id: &str| -> bool {
+        let rows: Value = bearer(
+            c.get(format!("{base}/api/v1/drive/collections")),
+            &owner.token,
+        )
+        .send()
+        .unwrap()
+        .json()
+        .unwrap();
+        let rows = rows.as_array().unwrap().clone();
+        rows.iter().find(|f| f["id"] == id).unwrap()["rekeyDue"] == true
+    };
+    assert!(due(&child.id) && due(&grandchild.id));
+    assert!(!due(&top.id) && !due(&beside.id));
+    let late = seal_file(&grandchild, &uuid(), b"too early");
+    assert_eq!(
+        upload(&c, &base, &owner.token, &grandchild, &late).status(),
+        StatusCode::CONFLICT
+    );
     assert_eq!(set(true, &owner.token), StatusCode::NO_CONTENT);
     assert_eq!(status(&c, &download), StatusCode::OK);
 
@@ -206,6 +228,54 @@ fn a_link_opens_the_folders_below_only_when_it_includes_them() {
         .iter()
         .any(|f| f["id"] == child.id.as_str()));
     let (_, body) = put_keys(&c, &base, &owner.token, vec![parent_key(&child, &top)]);
+    assert_eq!(body["stored"], 0, "not before its new key");
+    // The new key, as the owner's client makes it.
+    let mut key = [0u8; 32];
+    kutup_crypto::primitives::random(&mut key);
+    let before: Value = bearer(
+        c.get(format!("{base}/api/v1/drive/collections/{}", child.id)),
+        &owner.token,
+    )
+    .send()
+    .unwrap()
+    .json()
+    .unwrap();
+    let at = |purpose, revision| {
+        DriveEnvelopeContextV1::new(purpose, 2, revision, &child.id, &owner.id).unwrap()
+    };
+    let rotated = bearer(
+        c.post(format!(
+            "{base}/api/v1/drive/collections/{}/rotate",
+            child.id
+        )),
+        &owner.token,
+    )
+    .json(&json!({
+        "fromEpoch": 1,
+        "epochStatement": CollectionEpochStatementV1::create(&child.id, &owner.id, 2,
+            Some(before["epochStatementHash"].as_str().unwrap()), &key,
+            owner.identity.authority_signing_key()).unwrap().encode_b64(),
+        "ownerKeyEnvelope": owner_collection_key(&key, &owner, &child.id, 2),
+        "previousKeyEnvelope": drive_envelope::seal_b64(&child.key, &key,
+            at(DriveEnvelopePurpose::PreviousCollectionKey, 1)).unwrap(),
+        "nameEnvelope": drive_envelope::seal_b64(b"Integrity", &key,
+            at(DriveEnvelopePurpose::CollectionName, 2)).unwrap(),
+    }))
+    .send()
+    .unwrap();
+    assert_eq!(
+        rotated.status(),
+        StatusCode::OK,
+        "{}",
+        rotated.text().unwrap()
+    );
+    assert!(!due(&child.id));
+    let fresh = json!({
+        "id": child.id, "parentId": top.id, "keyEpoch": 2, "parentKeyEpoch": 1,
+        "envelope": drive_envelope::seal_b64(&key, &top.key,
+            DriveEnvelopeContextV1::parent_collection_key(&child.id, &top.id, 2, 1).unwrap()).unwrap(),
+    });
+    let (_, body) = put_keys(&c, &base, &owner.token, vec![fresh]);
     assert_eq!(body["stored"], 1);
     assert_eq!(json_of("/folders").as_array().unwrap().len(), 2);
 

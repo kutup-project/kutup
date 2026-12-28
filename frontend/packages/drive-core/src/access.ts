@@ -81,7 +81,7 @@ function memberRef(me: DriveIdentity, member: AccessMember): AccountRef {
   return { server: me.accountRef.server, accountId: member.accountId }
 }
 
-async function loadAccess(folderId: string): Promise<FolderAccess> {
+export async function loadAccess(folderId: string): Promise<FolderAccess> {
   return (await api.get<FolderAccess>(`/drive/collections/${folderId}/access`)).data
 }
 

@@ -19,6 +19,7 @@ import {
   sealOwnerLinkSecretV1,
 } from '@kutup/crypto/publicLink'
 import api from '@kutup/session/client'
+import { foldersKey } from './folders'
 import { useDriveIdentity, type DriveIdentity } from './identity'
 
 /** What a link's settings need of it: its owner's listing (folder or file access). */
@@ -162,6 +163,8 @@ export function useSaveLinkSettings() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ['folder-access'] }),
         queryClient.invalidateQueries({ queryKey: ['file-access'] }),
+        // Subfolders turned off: the folders below wait for new keys (parentKeys.ts).
+        queryClient.invalidateQueries({ queryKey: foldersKey }),
       ]),
   })
 }

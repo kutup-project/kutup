@@ -335,6 +335,10 @@ pub struct CollectionRow {
     /// absent until the owner's client writes that copy. In the listing only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_key_epoch: Option<i32>,
+    /// An owned folder that needs a new key before it takes new content:
+    /// someone who could open it through a folder above no longer may.
+    #[serde(skip_serializing_if = "is_false")]
+    pub rekey_due: bool,
     #[serde(with = "time::serde::rfc3339")]
     #[schema(value_type = String, format = DateTime)]
     pub created_at: time::OffsetDateTime,
@@ -809,6 +813,7 @@ mod tests {
             name_hash: None,
             name_hash_generation: None,
             parent_key_epoch: None,
+            rekey_due: false,
             created_at: time::macros::datetime!(2026-09-01 10:00 UTC),
             updated_at: time::macros::datetime!(2026-09-23 12:30 UTC),
         };
@@ -833,6 +838,7 @@ mod tests {
             collection_key_epoch: 1,
             owner_account_id: "u1".into(),
             expires_at: None,
+            include_subfolders: false,
             key_revision: 1,
             password_link_key_envelope: None,
         };

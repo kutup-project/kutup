@@ -124,6 +124,7 @@ pub(crate) async fn collection_rows(
         Option<String>,
         Option<i32>,
         Option<i32>,
+        bool,
     );
     let own: Vec<OwnRow> = sqlx::query_as(
         r#"SELECT c.id, c.owner_account_id, kutup_b64(c.name_envelope) AS name_envelope,
@@ -137,7 +138,7 @@ pub(crate) async fn collection_rows(
                            COALESCE((SELECT MAX(sc.created_at) FROM drive_collections sc
                                      WHERE sc.parent_collection_id = c.id AND sc.deleted_at IS NULL), c.updated_at)) AS updated_at,
                   encode(c.name_hash, 'hex') AS name_hash, c.name_hash_generation,
-                  c.parent_key_epoch
+                  c.parent_key_epoch, c.rekey_due
            FROM drive_collections c WHERE c.owner_account_id = $1 AND c.deleted_at IS NULL
              AND c.kind = $2
            ORDER BY c.created_at ASC"#,
@@ -166,6 +167,7 @@ pub(crate) async fn collection_rows(
                 name_hash,
                 name_hash_generation,
                 parent_key_epoch,
+                rekey_due,
             )| CollectionRow {
                 id: id.to_string(),
                 owner_account_id: owner.to_string(),
@@ -191,6 +193,7 @@ pub(crate) async fn collection_rows(
                 name_hash,
                 name_hash_generation,
                 parent_key_epoch,
+                rekey_due,
                 created_at,
                 updated_at,
             },
@@ -271,6 +274,7 @@ pub(crate) async fn collection_rows(
             name_hash: row.name_hash.clone(),
             name_hash_generation: None,
             parent_key_epoch: None,
+            rekey_due: false,
             created_at: row.created_at,
             updated_at: row.updated_at,
         });
@@ -501,6 +505,7 @@ pub async fn get_collection(
             name_hash,
             name_hash_generation,
             parent_key_epoch: None,
+            rekey_due: false,
             id: cid.to_string(),
             owner_account_id: owner.to_string(),
             name_envelope: name,
@@ -571,6 +576,7 @@ pub async fn get_collection(
         name_hash: row.name_hash.clone(),
         name_hash_generation: None,
         parent_key_epoch: None,
+        rekey_due: false,
         id: coll_id.to_string(),
         owner_account_id: row.owner_account_id.to_string(),
         name_envelope: row.name_envelope,

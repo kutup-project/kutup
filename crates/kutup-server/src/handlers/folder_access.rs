@@ -841,6 +841,23 @@ pub async fn rotate(
             return Err(AppError::conflict("the folder's links changed; reload"));
         }
     }
+    // Whoever loses a link that included subfolders holds the keys below too:
+    // those folders take nothing new until they are re-keyed.
+    let below: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM drive_public_shares
+                        WHERE target_id = $1 AND share_type = 'collection' AND id = ANY($2)
+                          AND include_subfolders)",
+    )
+    .bind(collection_id)
+    .bind(&req.removed.public_links)
+    .fetch_one(&mut *tx)
+    .await?;
+    if below {
+        sqlx::query("SELECT kutup_mark_rekey($1, false)")
+            .bind(collection_id)
+            .execute(&mut *tx)
+            .await?;
+    }
     // A blocked link is kept, hidden from its owner: the block outlives it
     // until an operator lifts it (crate::public_sharing).
     sqlx::query(

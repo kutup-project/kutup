@@ -394,6 +394,19 @@ pub async fn set_subfolders(
 ) -> AppResult<Response> {
     let owner =
         Uuid::parse_str(&user.account_id).map_err(|_| AppError::internal("invalid user id"))?;
+    let mut tx = state.pool.begin().await?;
+    // Turned off: its viewers hold the keys below, so those folders need new ones.
+    if !req.include_subfolders {
+        sqlx::query(
+            "SELECT kutup_mark_rekey(target_id, false) FROM drive_public_shares
+              WHERE token = $1 AND owner_account_id = $2 AND owner_removed_at IS NULL
+                AND include_subfolders",
+        )
+        .bind(&token)
+        .bind(owner)
+        .execute(&mut *tx)
+        .await?;
+    }
     let updated = sqlx::query(
         "UPDATE drive_public_shares p SET include_subfolders = $3
           WHERE p.token = $1 AND p.owner_account_id = $2 AND p.owner_removed_at IS NULL
@@ -404,11 +417,12 @@ pub async fn set_subfolders(
     .bind(&token)
     .bind(owner)
     .bind(req.include_subfolders)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
     if updated.rows_affected() == 0 {
         return Err(AppError::not_found("not found"));
     }
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
