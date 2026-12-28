@@ -961,7 +961,7 @@ pub(super) async fn landing_check(
     if owner != user_id && can_upload != Some(true) {
         return Err(AppError::forbidden("forbidden"));
     }
-    if epoch != key_epoch {
+    if epoch != key_epoch || crate::handlers::drive_move::rekey_due(tx, coll_id).await? {
         return Err(AppError::conflict("folder key changed during upload"));
     }
     if !crate::drive_writes::claim_file_id(tx, file_id, Some(upload_id)).await? {

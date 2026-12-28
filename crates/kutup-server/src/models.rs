@@ -330,6 +330,15 @@ pub struct CollectionRow {
     /// hash's key came from (docs/plans/identity-rotation.md §3).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name_hash_generation: Option<i32>,
+    /// An owned folder inside another: the parent's key epoch its key is
+    /// sealed under for the parent's links (docs/plans/drive-shared-subfolders.md);
+    /// absent until the owner's client writes that copy. In the listing only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_key_epoch: Option<i32>,
+    /// An owned folder that needs a new key before it takes new content:
+    /// someone who could open it through a folder above no longer may.
+    #[serde(skip_serializing_if = "is_false")]
+    pub rekey_due: bool,
     #[serde(with = "time::serde::rfc3339")]
     #[schema(value_type = String, format = DateTime)]
     pub created_at: time::OffsetDateTime,
@@ -551,6 +560,9 @@ pub struct CreateShareRequest {
     pub target_id: String,
     pub collection_key_envelope: String,
     pub expires_in_hours: Option<i32>,
+    /// A folder link that also opens the folders below it.
+    #[serde(default)]
+    pub include_subfolders: bool,
 }
 
 /// `POST /api/v1/drive/public-links` result — mirrors `handlers.CreateShareResult`.
@@ -572,6 +584,8 @@ pub struct PublicShareResponse {
     pub owner_account_id: String,
     #[serde(with = "time::serde::rfc3339::option")]
     pub expires_at: Option<OffsetDateTime>,
+    /// Whether it also opens the folders below its folder (`…/folders`).
+    pub include_subfolders: bool,
     /// The link key's revision.
     pub key_revision: i32,
     /// A password-protected link opened with `X-Kutup-Link-Proof`: the
@@ -798,6 +812,8 @@ mod tests {
             is_shared: false,
             name_hash: None,
             name_hash_generation: None,
+            parent_key_epoch: None,
+            rekey_due: false,
             created_at: time::macros::datetime!(2026-09-01 10:00 UTC),
             updated_at: time::macros::datetime!(2026-09-23 12:30 UTC),
         };
@@ -822,6 +838,7 @@ mod tests {
             collection_key_epoch: 1,
             owner_account_id: "u1".into(),
             expires_at: None,
+            include_subfolders: false,
             key_revision: 1,
             password_link_key_envelope: None,
         };

@@ -27,9 +27,9 @@ describe('kutupPublicSource', () => {
 
   it('loads the app origins before the share (an Office address needs them)', async () => {
     share.loadShare.mockImplementation(() => Promise.resolve((order.push('share'), { shareType: 'file', ownerAccount: 'a@x', files: [] })))
-    await source.loadShare('tok', 'pw')
+    await source.loadShare('tok', 'pw', 'fo1')
     expect(order).toEqual(['directory', 'share'])
-    expect(share.loadShare).toHaveBeenCalledWith('tok', 'pw')
+    expect(share.loadShare).toHaveBeenCalledWith('tok', 'pw', 'fo1')
   })
 
   it('reads a file only when its key opened, and plays it only when its content is known too', () => {
@@ -49,6 +49,6 @@ describe('kutupPublicSource', () => {
     await source.openPlayback('tok', f, signal)
     expect(share.openPublicFilePlayback).toHaveBeenCalledWith('tok', f, signal, undefined, undefined)
     window.location.hash = '#key'
-    expect(source.documentUrl?.('tok', f)).toBe('office/tok/f1#key')
+    expect(source.documentUrl?.('tok', f, null)).toBe('office/tok/f1#key')
   })
 })

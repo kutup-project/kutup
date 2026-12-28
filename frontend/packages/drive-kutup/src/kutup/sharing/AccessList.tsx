@@ -253,6 +253,7 @@ export function AccessList({ folder }: { folder: Folder }) {
       <LinkSettingsDialog
         link={settings}
         target={folder.key ? { kind: 'collection', id: folder.id, key: folder.key, epoch: folder.keyEpoch } : null}
+        subfolders
         onClose={() => setSettings(null)}
       />
     </section>

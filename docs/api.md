@@ -1836,6 +1836,27 @@ latest of the folder's own change (rename, colour), its newest direct file
 change (upload, rename, or a new saved version), and its newest direct
 subfolder. `GET /api/v1/drive/collections/:id` returns the same fields.
 
+An owned folder inside another also has `parentKeyEpoch`, the parent's key
+epoch its key is sealed under (below), absent until written; and `rekeyDue:
+true` while it waits for a new key: someone who could open it through a folder
+above no longer may. Until its owner re-keys it (`…/rotate`), uploads, new
+versions and moves into it answer `409`, as when its key changed. Both are in the listing only.
+
+### PUT /api/v1/drive/collections/parent-keys
+
+Auth, owner only. The folders' keys, each sealed under its parent folder's key
+(Drive envelope purpose 17), so that a link to a folder opens those below it
+([`plans/drive-shared-subfolders.md`](plans/drive-shared-subfolders.md)). The
+owner's apps write the missing and outdated ones by themselves.
+
+```json
+{ "keys": [{ "id": "…", "parentId": "…", "keyEpoch": 1, "parentKeyEpoch": 2, "envelope": "base64" }] }
+```
+
+At most 500. `200 { "stored": 1 }`: one whose folder moved, was re-keyed or
+waits for a new key (`rekeyDue`) is skipped. An envelope for another folder,
+parent or epoch is `400`. Moving or re-keying a folder drops its copy.
+
 `canUpload`, `canDelete`, `uploadQuotaBytes`, `uploadUsedBytes`, `isShared`, and
 the owner identity fields are present only on shared collections (the owner has
 full rights implicitly). Clients verify the named-share signature, recipient
@@ -4481,7 +4502,8 @@ reaches (any link to the same target, or for a file, to its folder);
 active; `410 sharingOff` while public links are off for the server or the
 owner's account. Its answers are never cached (`Cache-Control: no-store`).
 
-A block belongs to what a link reaches: no new link to it is made
+A block belongs to what a link reaches, the folders below too when it
+included subfolders: no new link to it is made
 (`409 targetBlocked`), and an owner who removes a blocked link (in a folder's
 or file's access change) only hides it from themselves; the block stays
 until an operator lifts it. Owners' link lists carry `blockedReason`.
@@ -4557,6 +4579,15 @@ needs the content. `GET …/:token` and the owner's
 `allowDownload`.
 
 ---
+
+### PUT /api/v1/drive/public-links/:token/subfolders
+
+Auth, owner only; folder links (an album's or a file's is `404`).
+`{ "includeSubfolders": true }`: whether the link also opens the folders below
+its folder. `POST /api/v1/drive/public-links` takes the same field (`false` without
+it; Drive sends `true`). `204`; `404` for a link an operator blocked. Turning it off, removing such a link, or moving
+a folder out from under one marks the folders its viewers held keys of
+`rekeyDue`.
 
 ### PUT /api/v1/drive/public-links/:token/joining
 
@@ -4665,6 +4696,23 @@ file key. `404` when the file is not reached or has no such thumbnail.
 **Auth:** None
 
 ---
+
+### GET /api/v1/drive/public-links/:token/folders
+
+Anonymous. Every folder below the shared one, when the link includes
+subfolders (`includeSubfolders` in `GET …/:token`); `[]` otherwise:
+
+```json
+[{ "id": "…", "parentId": "…", "nameEnvelope": "…", "nameRevision": 1, "keyEpoch": 1,
+   "epochStatement": "…", "epochStatementHash": "…",
+   "parentKeyEnvelope": "…", "parentKeyEpoch": 2, "createdAt": "…" }]
+```
+
+A viewer opens each from its parent's key of `parentKeyEpoch` and checks it
+against the owner's signed `epochStatement`. Left out: trashed folders, those
+an operator blocked links to, what is below either, and those whose copy the
+owner's client hasn't written yet. `…/files` and `…/epochs` take
+`?folder=<id>` for one of these; any other folder is `404`.
 
 ### GET /api/v1/drive/public-links/:token/files
 

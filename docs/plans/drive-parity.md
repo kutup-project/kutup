@@ -78,7 +78,7 @@ Both are cheapest before the wipe.
 | Accept or decline an invitation | `sections/sharedWith/buttons/AcceptButton.tsx`, `DeclineButton.tsx` | 🟡 other servers through an invite link (`shared/AcceptInviteDialog.tsx`); on this server shares appear at once with Leave, no decline step (**schema**: an accepted state on `drive_collection_shares`, `drive_file_shares`) |
 | Invite people without an account by email | `nonProtonInvitations` in the sharing modal | ❌ (public links instead; a signup-bound invite needs **schema**) |
 | Shared with me, Shared by me, stop sharing | `sections/sharedWith/SharedWithMeView.tsx`, `sections/sharedby/SharedByMeView.tsx` | ✅ `shared/SharedPage.tsx`, `shared/SharedByMePage.tsx` |
-| Public link to a folder | `PublicSharing/PublicSharing.tsx` | 🟡 files directly in the folder only, not subfolders (`public/PublicSharePage.tsx`); several links; report link; admin block and site/account switch |
+| Public link to a folder | `PublicSharing/PublicSharing.tsx` | ✅ files and the folders below (`public/PublicSharePage.tsx`; links made before 2026-12-28 by a switch); several links; report link; admin block and site/account switch |
 | Public link to a file | same | ✅ in the file's share dialog; documents open read-only in Office (`editors/PublicFileRoute.tsx`) |
 | Link password | `PublicLinkSettingsModal.tsx`, `publicPage/PublicPagePassword.tsx` | ✅ link settings dialog and password page ([`drive-link-password.md`](drive-link-password.md)); CLI flags on the roadmap |
 | Link expiry | `PublicLinkSettingsModal.tsx` | ✅ the link settings dialog (end of a chosen day, at most the site's `drive.public_link_max_expiry_days` ahead) |
@@ -163,9 +163,9 @@ What people hit first, with whether the fix needs the server or the schema:
 
 1. ~~**Link password and expiry in the dialogs**~~ — built once for Drive,
    Office and Photos links ([`drive-link-password.md`](drive-link-password.md)).
-2. **Public folder links with subfolders:** server (walk the tree under the
-   link, keys of subfolders sealed to the link) and probably **schema**
-   (link keys per subfolder, or a link-to-epoch table).
+2. ~~**Public folder links with subfolders**~~: built (2026-12-28,
+   [`drive-shared-subfolders.md`](drive-shared-subfolders.md), slice 1).
+   Sharing a folder's subfolders with people is slices 2 and 3.
 3. ~~**Version history for every file**~~ in Drive (open, restore,
    download, delete one): built (`features/versions/VersionHistoryDialog.tsx`).
 4. ~~**Large downloads in Firefox and Safari**~~: built (2026-12-25,

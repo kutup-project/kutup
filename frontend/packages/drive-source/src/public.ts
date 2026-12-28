@@ -20,6 +20,18 @@ export interface PublicShareView {
   /** Who shared it (`alice@example.org`). */
   ownerAccount: string
   files: PublicFileView[]
+  /** The folders below the shared one that the link opens (all of them, however deep). */
+  folders: PublicFolderView[]
+  /** The folder `files` are in; null for the shared one. */
+  folderId: string | null
+}
+
+/** A folder below a link's folder; `parentId` null: directly in it. */
+export interface PublicFolderView {
+  id: string
+  parentId: string | null
+  name: string
+  createdAt: string
 }
 
 /** Why a link cannot be shown; the page says it in words. */
@@ -56,8 +68,8 @@ export interface LinkReport {
 }
 
 export interface PublicSource {
-  /** What the link `token` shows; `password` for a protected link. */
-  loadShare: (token: string, password?: string) => Promise<PublicShareView>
+  /** What the link `token` shows; `password` for a protected link, `folderId` for a folder below the shared one. */
+  loadShare: (token: string, password?: string, folderId?: string | null) => Promise<PublicShareView>
   /** Why loading failed, and when to try again (seconds), from the error loadShare threw. */
   failure: (error: unknown) => PublicFailure
   retryAfter: (error: unknown) => number | null
@@ -75,8 +87,8 @@ export interface PublicSource {
     onProgress?: (read: number) => void,
     onFallback?: (next: PlaybackFallback) => void,
   ) => Promise<Playback>
-  /** Capability `documents`: where an office document opens to be read; null without. */
-  documentUrl: ((token: string, file: PublicFileView) => string) | null
+  /** Capability `documents`: where an office document (in `folderId`) opens to be read; null without. */
+  documentUrl: ((token: string, file: PublicFileView, folderId: string | null) => string) | null
   /**
    * Capability `reports`: reports a link to the server's administrators;
    * null where nobody receives reports (the page offers no Report button).

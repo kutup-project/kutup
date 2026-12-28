@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Download } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { fetchAsset } from '@kutup/collab/whiteboardAssets'
 import { editorKindFor, extensionOf, opensInOffice } from '@kutup/drive-core/editorKind'
@@ -49,12 +49,15 @@ const MAX_OPEN_BYTES = 100 * 1024 * 1024
  */
 export function PublicFilePage() {
   const { token = '', fid } = useParams()
+  // The folder below the shared one the document is in, when it is in one.
+  const [search] = useSearchParams()
+  const folderId = search.get('folder')
   // A protected link's password, once typed; each try is a new attempt.
   const [password, setPassword] = useState<{ value: string; attempt: number } | null>(null)
   const share = useQuery({
-    queryKey: ['public-share', token, password?.attempt ?? 0],
+    queryKey: ['public-share', token, password?.attempt ?? 0, folderId],
     // The app origins first: the editor's sandbox and Drive's address come from them.
-    queryFn: async () => (await loadAppDirectory(), loadShare(token, password?.value)),
+    queryFn: async () => (await loadAppDirectory(), loadShare(token, password?.value, folderId)),
     retry: false,
   })
   const file = share.data ? pick(share.data, fid) : undefined
@@ -65,9 +68,9 @@ export function PublicFilePage() {
   // A folder's list, or a file Office does not show: Drive's page.
   useEffect(() => {
     if (toDrive) {
-      window.location.replace(publicFolderUrl(token, window.location.hash))
+      window.location.replace(publicFolderUrl(token, window.location.hash, folderId))
     }
-  }, [toDrive, token])
+  }, [toDrive, token, folderId])
 
   const failure = share.isError ? publicFailure(share.error) : null
   if (failure === 'passwordRequired' || failure === 'passwordWrong' || failure === 'passwordLocked') {
@@ -189,7 +192,7 @@ function PublicDocument({ token, share, file }: { token: string; share: PublicSh
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-2 sm:px-3">
         {share.shareType === 'collection' ? (
           <Button variant="ghost" size="icon" asChild>
-            <a href={publicFolderUrl(token, window.location.hash)} aria-label={t('publicFile.backToFolder')} title={t('publicFile.backToFolder')}>
+            <a href={publicFolderUrl(token, window.location.hash, share.folderId)} aria-label={t('publicFile.backToFolder')} title={t('publicFile.backToFolder')}>
               <ArrowLeft />
             </a>
           </Button>

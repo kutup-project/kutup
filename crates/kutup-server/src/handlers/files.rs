@@ -318,7 +318,9 @@ pub async fn upload(
     .bind(coll_id)
     .fetch_optional(&mut *tx)
     .await?;
-    if live_epoch != Some(key_epoch) {
+    if live_epoch != Some(key_epoch)
+        || crate::handlers::drive_move::rekey_due(&mut tx, coll_id).await?
+    {
         return Err(AppError::conflict("folder changed during upload"));
     }
     crate::drive_writes::check_room(&mut tx, user_id, coll_id, file_size, None)

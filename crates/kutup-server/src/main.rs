@@ -1784,6 +1784,10 @@ fn build_router(state: AppState) -> Router {
             "/api/v1/drive/collections/:id/move",
             post(drive_move::move_collection),
         )
+        .route(
+            "/api/v1/drive/collections/parent-keys",
+            put(drive_move::set_parent_keys),
+        )
         // --- Devices (authenticated) ---
         .route(
             "/api/v1/account/devices",
@@ -2224,6 +2228,10 @@ fn build_router(state: AppState) -> Router {
             put(handlers::link_settings::set_downloads),
         )
         .route(
+            "/api/v1/drive/public-links/:token/subfolders",
+            put(handlers::link_settings::set_subfolders),
+        )
+        .route(
             "/api/v1/drive/public-links/:token/joining",
             put(photos_join::set_joining),
         )
@@ -2244,6 +2252,10 @@ fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/drive/public-links/:token/files",
             get(shares::list_public_share_files).route_layer(from_fn(middleware::no_store)),
+        )
+        .route(
+            "/api/v1/drive/public-links/:token/folders",
+            get(shares::list_public_share_folders).route_layer(from_fn(middleware::no_store)),
         )
         .route(
             "/api/v1/drive/public-links/:token/epochs",

@@ -19,6 +19,7 @@ import {
   sealOwnerLinkSecretV1,
 } from '@kutup/crypto/publicLink'
 import api from '@kutup/session/client'
+import { foldersKey } from './folders'
 import { useDriveIdentity, type DriveIdentity } from './identity'
 
 /** What a link's settings need of it: its owner's listing (folder or file access). */
@@ -35,6 +36,8 @@ export interface LinkSettingsLink {
   allowDownload?: boolean
   /** Whether signed-in people with the link may ask to join its album (docs/plans/photos-join-from-link.md). */
   allowJoin?: boolean
+  /** Whether a folder link also opens the folders below (docs/plans/drive-shared-subfolders.md). */
+  includeSubfolders?: boolean
 }
 
 /** What the link opens, with its key now: a folder (or album) at its epoch, or a file at its generation. */
@@ -115,6 +118,11 @@ export async function setLinkJoining(link: Pick<LinkSettingsLink, 'token'>, allo
   await api.put(`/drive/public-links/${encodeURIComponent(link.token)}/joining`, { allowJoin })
 }
 
+/** Whether a folder link also opens the folders below its folder (docs/plans/drive-shared-subfolders.md). */
+export async function setLinkSubfolders(link: Pick<LinkSettingsLink, 'token'>, includeSubfolders: boolean): Promise<void> {
+  await api.put(`/drive/public-links/${encodeURIComponent(link.token)}/subfolders`, { includeSubfolders })
+}
+
 /** Sets when a link stops opening, or never (null). */
 export async function setLinkExpiry(link: Pick<LinkSettingsLink, 'token'>, expiresAt: Date | null): Promise<void> {
   await api.put(`/drive/public-links/${encodeURIComponent(link.token)}/expiry`, {
@@ -133,6 +141,8 @@ export interface LinkSettingsChange {
   allowDownload?: boolean
   /** Whether people with the link may ask to join; undefined leaves it. */
   allowJoin?: boolean
+  /** Whether it also opens the folders below; undefined leaves it. */
+  includeSubfolders?: boolean
 }
 
 /** Saves a link's settings dialog: expiry first, then the password. */
@@ -146,12 +156,15 @@ export function useSaveLinkSettings() {
       if (change.expiresAt !== undefined) await setLinkExpiry(change.link, change.expiresAt)
       if (change.allowDownload !== undefined) await setLinkDownloads(change.link, change.allowDownload)
       if (change.allowJoin !== undefined) await setLinkJoining(change.link, change.allowJoin)
+      if (change.includeSubfolders !== undefined) await setLinkSubfolders(change.link, change.includeSubfolders)
       if (change.password !== undefined) await setLinkPassword(change.link, change.target, change.password || null, me)
     },
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ['folder-access'] }),
         queryClient.invalidateQueries({ queryKey: ['file-access'] }),
+        // Subfolders turned off: the folders below wait for new keys (parentKeys.ts).
+        queryClient.invalidateQueries({ queryKey: foldersKey }),
       ]),
   })
 }

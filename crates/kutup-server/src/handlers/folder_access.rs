@@ -165,6 +165,8 @@ pub struct AccessLink {
     pub blocked_reason: Option<String>,
     /// Whether the link's page offers downloads (docs/plans/photos-link-downloads.md).
     pub allow_download: bool,
+    /// Whether it also opens the folders below (docs/plans/drive-shared-subfolders.md).
+    pub include_subfolders: bool,
     /// Whether signed-in people with the link may ask to join its album
     /// (docs/plans/photos-join-from-link.md).
     pub allow_join: bool,
@@ -273,11 +275,12 @@ pub async fn access(
         Option<String>,
         bool,
         bool,
+        bool,
     );
     let links: Vec<LinkRow> = sqlx::query_as(
         "SELECT id, token, kutup_b64(owner_link_key_envelope), expires_at, created_at,
                 kutup_target_blocked(share_type, target_id), key_revision,
-                kutup_b64(owner_secret_envelope), allow_download, allow_join
+                kutup_b64(owner_secret_envelope), allow_download, allow_join, include_subfolders
            FROM drive_public_shares
           WHERE target_id = $1 AND share_type = 'collection' AND owner_removed_at IS NULL
           ORDER BY created_at",
@@ -357,6 +360,7 @@ pub async fn access(
                     owner_secret_envelope,
                     allow_download,
                     allow_join,
+                    include_subfolders,
                 )| {
                     AccessLink {
                         id,
@@ -369,6 +373,7 @@ pub async fn access(
                         blocked_reason,
                         allow_download,
                         allow_join,
+                        include_subfolders,
                     }
                 },
             )
@@ -835,6 +840,23 @@ pub async fn rotate(
         if updated.rows_affected() == 0 {
             return Err(AppError::conflict("the folder's links changed; reload"));
         }
+    }
+    // Whoever loses a link that included subfolders holds the keys below too:
+    // those folders take nothing new until they are re-keyed.
+    let below: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM drive_public_shares
+                        WHERE target_id = $1 AND share_type = 'collection' AND id = ANY($2)
+                          AND include_subfolders)",
+    )
+    .bind(collection_id)
+    .bind(&req.removed.public_links)
+    .fetch_one(&mut *tx)
+    .await?;
+    if below {
+        sqlx::query("SELECT kutup_mark_rekey($1, false)")
+            .bind(collection_id)
+            .execute(&mut *tx)
+            .await?;
     }
     // A blocked link is kept, hidden from its owner: the block outlives it
     // until an operator lifts it (crate::public_sharing).

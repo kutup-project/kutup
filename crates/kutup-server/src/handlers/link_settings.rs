@@ -363,6 +363,70 @@ pub async fn set_downloads(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
+/// `PUT /api/v1/drive/public-links/{token}/subfolders` body.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetLinkSubfoldersRequest {
+    /// Whether the link also opens the folders below its folder.
+    include_subfolders: bool,
+}
+
+/// `PUT /api/v1/drive/public-links/{token}/subfolders` — whether a folder
+/// link also opens the folders below it (docs/plans/drive-shared-subfolders.md).
+/// Folder links only, never an album's. A blocked link keeps what it covered:
+/// the block covers the same.
+#[utoipa::path(
+    put,
+    path = "/api/v1/drive/public-links/{token}/subfolders",
+    tag = "drive",
+    security(("BearerAuth" = [])),
+    params(("token" = String, Path, description = "The link's token")),
+    request_body = SetLinkSubfoldersRequest,
+    responses(
+        (status = 204, description = "Changed"),
+        (status = 404, description = "No such folder link of this account, or an operator blocked it"),
+    )
+)]
+pub async fn set_subfolders(
+    State(state): State<AppState>,
+    user: AuthAccount,
+    Path(token): Path<String>,
+    Json(req): Json<SetLinkSubfoldersRequest>,
+) -> AppResult<Response> {
+    let owner =
+        Uuid::parse_str(&user.account_id).map_err(|_| AppError::internal("invalid user id"))?;
+    let mut tx = state.pool.begin().await?;
+    // Turned off: its viewers hold the keys below, so those folders need new ones.
+    if !req.include_subfolders {
+        sqlx::query(
+            "SELECT kutup_mark_rekey(target_id, false) FROM drive_public_shares
+              WHERE token = $1 AND owner_account_id = $2 AND owner_removed_at IS NULL
+                AND include_subfolders AND blocked_at IS NULL",
+        )
+        .bind(&token)
+        .bind(owner)
+        .execute(&mut *tx)
+        .await?;
+    }
+    let updated = sqlx::query(
+        "UPDATE drive_public_shares p SET include_subfolders = $3
+          WHERE p.token = $1 AND p.owner_account_id = $2 AND p.owner_removed_at IS NULL
+            AND p.share_type = 'collection' AND p.blocked_at IS NULL
+            AND EXISTS (SELECT 1 FROM drive_collections c
+                         WHERE c.id = p.target_id AND c.kind = 'folder')",
+    )
+    .bind(&token)
+    .bind(owner)
+    .bind(req.include_subfolders)
+    .execute(&mut *tx)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::not_found("not found"));
+    }
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
 /// The site's cap on how far ahead a link's expiry may be, in days; 0: none.
 pub(crate) async fn max_expiry_days(state: &AppState) -> AppResult<i64> {
     Ok(crate::site_settings::DRIVE_PUBLIC_LINK_MAX_EXPIRY_DAYS

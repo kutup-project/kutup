@@ -25,6 +25,10 @@ export interface CollectionRow {
   uploadUsedBytes: number
   isShared: boolean
   /** Its name's hash in its place (docs/plans/drive-unique-names.md); absent until filled in. */
+  /** An owned subfolder: the parent key epoch its key is sealed under (docs/plans/drive-shared-subfolders.md). */
+  parentKeyEpoch?: number
+  /** An owned folder that needs a new key before it takes new content. */
+  rekeyDue?: boolean
   nameHash?: string
 }
 

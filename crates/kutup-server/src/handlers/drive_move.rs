@@ -75,6 +75,20 @@ pub(crate) async fn writable_folder(
     }
 }
 
+/// Whether the folder waits for a new key (`rekey_due`): nothing new is
+/// sealed under the one it has.
+pub(crate) async fn rekey_due(
+    tx: &mut Transaction<'_, Postgres>,
+    collection_id: Uuid,
+) -> AppResult<bool> {
+    Ok(
+        sqlx::query_scalar("SELECT rekey_due FROM drive_collections WHERE id = $1")
+            .bind(collection_id)
+            .fetch_one(&mut **tx)
+            .await?,
+    )
+}
+
 /// `POST /api/v1/drive/files/{id}/move` — move a file to another folder of the same
 /// owner. Needs edit rights on both. The client re-seals only the file's
 /// key for the destination; a file its source folder has rotated past is
@@ -133,7 +147,7 @@ pub async fn move_file(
     if wrapped_at != source_epoch {
         return Err(AppError::conflict("file needs a re-key"));
     }
-    if target_epoch != req.to_key_epoch {
+    if target_epoch != req.to_key_epoch || rekey_due(&mut tx, to).await? {
         return Err(AppError::conflict("folder key changed"));
     }
     validate_envelope(
@@ -188,6 +202,103 @@ pub struct MoveCollectionRequest {
     /// At the top level, the Drive-root generation of its hash key.
     #[serde(default)]
     pub name_hash_generation: Option<u32>,
+}
+
+/// One folder's key under its parent folder's key.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ParentKey {
+    pub id: String,
+    pub parent_id: String,
+    /// The folder's key epoch, and the parent's: both must be the newest.
+    pub key_epoch: i32,
+    pub parent_key_epoch: i32,
+    /// Drive envelope purpose 17.
+    pub envelope: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetParentKeysRequest {
+    pub keys: Vec<ParentKey>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetParentKeysResult {
+    /// How many were stored: one whose folder moved or was re-keyed
+    /// meanwhile is skipped, and the client writes it again from what it
+    /// then sees.
+    pub stored: u64,
+}
+
+/// The most copies one request carries; the client sends as many requests as
+/// it needs.
+const PARENT_KEYS_PER_REQUEST: usize = 500;
+
+/// `PUT /api/v1/drive/collections/parent-keys` — the owner's folders' keys,
+/// each sealed under its parent folder's key, so that whoever a parent is
+/// shared with can open what is below it
+/// (docs/plans/drive-shared-subfolders.md). Owner only.
+#[utoipa::path(
+    put,
+    path = "/api/v1/drive/collections/parent-keys",
+    tag = "drive",
+    security(("BearerAuth" = [])),
+    request_body = SetParentKeysRequest,
+    responses(
+        (status = 200, description = "How many were stored", body = SetParentKeysResult),
+        (status = 400, description = "Too many, or an envelope for another folder"),
+    )
+)]
+pub async fn set_parent_keys(
+    State(state): State<AppState>,
+    user: AuthAccount,
+    Json(req): Json<SetParentKeysRequest>,
+) -> AppResult<Response> {
+    let owner = trusted_uuid(&user.account_id)?;
+    if req.keys.len() > PARENT_KEYS_PER_REQUEST {
+        return Err(AppError::bad_request("too many folder keys in one request"));
+    }
+    let mut stored = 0;
+    let mut tx = state.pool.begin().await?;
+    for key in &req.keys {
+        let folder = crate::handlers::files::canonical_uuid(&key.id)?;
+        let parent = crate::handlers::files::canonical_uuid(&key.parent_id)?;
+        let epoch = |value: i32| {
+            u32::try_from(value).map_err(|_| AppError::bad_request("invalid key epoch"))
+        };
+        validate_envelope(
+            &key.envelope,
+            DriveEnvelopeContextV1::parent_collection_key(
+                &key.id,
+                &key.parent_id,
+                epoch(key.key_epoch)?,
+                epoch(key.parent_key_epoch)?,
+            )
+            .map_err(|_| AppError::bad_request("invalid Drive envelope"))?,
+        )?;
+        stored += sqlx::query(
+            "UPDATE drive_collections c
+                SET parent_key_envelope = kutup_unb64($6), parent_key_epoch = $5
+               FROM drive_collections p
+              WHERE c.id = $1 AND c.owner_account_id = $3 AND c.parent_collection_id = $2
+                AND c.key_epoch = $4 AND c.deleted_at IS NULL
+                AND NOT c.rekey_due AND NOT p.rekey_due
+                AND p.id = $2 AND p.owner_account_id = $3 AND p.key_epoch = $5",
+        )
+        .bind(folder)
+        .bind(parent)
+        .bind(owner)
+        .bind(key.key_epoch)
+        .bind(key.parent_key_epoch)
+        .bind(&key.envelope)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    }
+    tx.commit().await?;
+    Ok(Json(SetParentKeysResult { stored }).into_response())
 }
 
 /// `POST /api/v1/drive/collections/{id}/move` — put a folder under another of the
@@ -263,6 +374,34 @@ pub async fn move_collection(
                 "a folder cannot move into itself or a folder inside it",
             ));
         }
+    }
+    // Out of a folder whose link includes subfolders: that link's viewers hold
+    // the moved keys, so it and what is below it need new ones. A link on a
+    // folder above both places still reaches it.
+    let leaves_link: bool = sqlx::query_scalar(
+        r#"WITH RECURSIVE old_place AS (
+             SELECT parent_collection_id AS id FROM drive_collections WHERE id = $1
+             UNION
+             SELECT c.parent_collection_id FROM drive_collections c JOIN old_place o ON c.id = o.id
+           ), new_place AS (
+             SELECT $2::uuid AS id
+             UNION
+             SELECT c.parent_collection_id FROM drive_collections c JOIN new_place n ON c.id = n.id
+           )
+           SELECT EXISTS(SELECT 1 FROM drive_public_shares p
+                          WHERE p.include_subfolders
+                            AND p.target_id IN (SELECT id FROM old_place)
+                            AND p.target_id NOT IN (SELECT id FROM new_place WHERE id IS NOT NULL))"#,
+    )
+    .bind(folder)
+    .bind(parent)
+    .fetch_one(&mut *tx)
+    .await?;
+    if leaves_link {
+        sqlx::query("SELECT kutup_mark_rekey($1, true)")
+            .bind(folder)
+            .execute(&mut *tx)
+            .await?;
     }
     let name_hash = crate::drive_names::require_name_hash(req.name_hash.as_deref())?;
     let place = crate::drive_names::Place::of(parent, user_id);

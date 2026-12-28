@@ -216,10 +216,14 @@
     "withFiles_other": "İçinde {{count}} dosya"
   },
   "public": {
+    "path": "Klasör yolu",
+    "top": "Paylaşılan klasör",
     "title": "Paylaşılan dosyalar",
     "decrypting": "Bu cihazda şifre çözülüyor…",
     "description_one": "{{count}} dosya, bu bağlantıdaki anahtarla tarayıcınızda çözüldü.",
     "description_other": "{{count}} dosya, bu bağlantıdaki anahtarla tarayıcınızda çözüldü.",
+    "itemsDescription_one": "{{count}} öğe, bu bağlantıdaki anahtarla tarayıcınızda çözüldü.",
+    "itemsDescription_other": "{{count}} öğe, bu bağlantıdaki anahtarla tarayıcınızda çözüldü.",
     "emptyTitle": "Dosya yok",
     "emptyDescription": "Bu klasörde şu anda dosya yok.",
     "footer": "Kutup · uçtan uca şifreli. Sunucu bu dosyaların içeriğini hiç görmedi.",

@@ -23,6 +23,7 @@ import { linkSecret } from './linkSettings'
 import { publicLinkUrl, useDriveMutation, RecipientNotFound } from './mutations'
 import { rekeyFile } from './rekey'
 import { fileMetadataOf, type DriveFile, type Folder } from './model'
+import { useKeepParentKeys } from './parentKeys'
 import { acceptFileMetadata } from './metadataGuard'
 
 /**
@@ -715,6 +716,7 @@ export function useRemoveFileAccess() {
  * the envelopes are signed with their key.
  */
 export function useKeepFileSharesCurrent() {
+  useKeepParentKeys()
   const identity = useDriveIdentity()
   const folders = useFolders()
   const queryClient = useQueryClient()
