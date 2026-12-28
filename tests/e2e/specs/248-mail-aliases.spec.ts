@@ -161,9 +161,14 @@ test('an administrator finds whose a reported alias is, and stops it', async ({ 
   await mail.goto(appUrl('mail', '/settings/aliases'))
   await mail.getByTestId('alias-make').click()
   const making = mail.getByRole('dialog', { name: 'Make an alias' })
+  await expect(making.getByRole('combobox')).toHaveText(/@/, { timeout: 60_000 })
+  // Random reads new options; the address shown stays the one that is made.
+  const again = mail.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/mail/aliases/options'))
   await making.getByRole('button', { name: 'Random' }).click()
-  await making.getByLabel('Note').fill('Only Ada reads this')
   const address = (await making.getByTestId('alias-preview').textContent())!.trim()
+  await (await again).finished()
+  await making.getByLabel('Note').fill('Only Ada reads this')
+  await expect(making.getByTestId('alias-preview')).toHaveText(address)
   await making.getByRole('button', { name: 'Make alias' }).click()
   await expect(making).toHaveCount(0, { timeout: 60_000 })
 

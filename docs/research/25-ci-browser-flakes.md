@@ -116,6 +116,16 @@ The rerun of 51327843521 passed Drive and failed at
 `E2E PAGE STATE` never reached the CI logs until this change: the sanitized
 reporter passes only the line kinds it knows, and this one was missing.
 
+## 2026-12-28: an alias other than the one shown (spec 248, master e04bed94c)
+
+The administrator's lookup found no account for an alias just made. The app's
+bug, not the runner's: pressing Random also read the options again, and the
+new answer's endings replaced the one on screen, so `Make alias` could make
+another address than the preview had shown. The spec read the preview before
+that answer came; it passed whenever the answer came first. The ending shown
+now stays until the person picks another or it expires, and the spec waits
+for the answer before it compares.
+
 ## Next
 
 Read the first `E2E PAGE STATE` lines from master and fix the cause they
