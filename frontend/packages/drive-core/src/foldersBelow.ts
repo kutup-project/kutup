@@ -61,7 +61,8 @@ async function openOne(row: CollectionRowWithTimes, parent: Folder): Promise<Fol
   }
   const { key, name } = await pending
   return {
-    source: 'shared',
+    source: parent.source,
+    ...(parent.remoteShareId ? { remoteShareId: parent.remoteShareId } : {}),
     id: row.id,
     parentId: parent.id,
     name,

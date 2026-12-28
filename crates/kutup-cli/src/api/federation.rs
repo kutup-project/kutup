@@ -54,6 +54,30 @@ pub struct ProxyUploadResponse {
     pub id: String,
 }
 
+/// One folder below a federated share, its key under its parent's.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderBelow {
+    pub id: String,
+    pub parent_id: String,
+    pub name_envelope: String,
+    pub name_revision: u64,
+    pub key_epoch: u32,
+    pub epoch_statement: String,
+    pub epoch_statement_hash: String,
+    pub parent_key_envelope: String,
+    pub parent_key_epoch: u32,
+}
+
+/// A route of a federated share, for the shared folder or one below it.
+pub fn in_share(share_id: &str, what: &str, folder: Option<&str>) -> String {
+    let path = format!("/drive/federation/folder-shares/{share_id}/{what}");
+    match folder {
+        Some(id) => format!("{path}?folder={id}"),
+        None => path,
+    }
+}
+
 impl Client {
     /// Lists accepted federated shares. Mirrors `ListIncomingShares`.
     pub fn list_incoming_shares(&self) -> Result<Vec<IncomingShare>> {
@@ -84,13 +108,21 @@ impl Client {
         super::check_ok(resp)
     }
 
-    /// Lists files inside a federated share. Mirrors `ProxyListFiles`.
-    pub fn proxy_list_files(&self, share_id: &str) -> Result<Vec<File>> {
+    /// The folders below a federated share, when its owner included them.
+    pub fn proxy_list_folders(&self, share_id: &str) -> Result<Vec<FolderBelow>> {
         let resp = self
             .request(
                 Method::GET,
-                &format!("/drive/federation/folder-shares/{share_id}/files"),
+                &format!("/drive/federation/folder-shares/{share_id}/folders"),
             )
+            .send()?;
+        super::decode_json(resp)
+    }
+
+    /// Lists the files of a federated share, or of `folder` below it.
+    pub fn proxy_list_files(&self, share_id: &str, folder: Option<&str>) -> Result<Vec<File>> {
+        let resp = self
+            .request(Method::GET, &in_share(share_id, "files", folder))
             .send()?;
         super::decode_json(resp)
     }
@@ -99,6 +131,7 @@ impl Client {
     pub fn proxy_upload_file(
         &self,
         share_id: &str,
+        folder: Option<&str>,
         file_id: &str,
         metadata_envelope: &str,
         file_key_envelope: &str,
@@ -108,7 +141,7 @@ impl Client {
         let part = Part::bytes(revision.bytes.clone())
             .file_name("blob")
             .mime_str("application/octet-stream")?;
-        let form = Form::new()
+        let mut form = Form::new()
             .text("fileId", file_id.to_string())
             .text("metadataEnvelope", metadata_envelope.to_string())
             .text("fileKeyEnvelope", file_key_envelope.to_string())
@@ -120,8 +153,12 @@ impl Client {
             .text(
                 "revisionContentEnvelope",
                 revision.revision_content_envelope.clone(),
-            )
-            .part("file", part);
+            );
+        if let Some(folder) = folder {
+            form = form.text("folderId", folder.to_string());
+        }
+        // The content last: the server reads the fields before it.
+        let form = form.part("file", part);
         let resp = self
             .request(
                 Method::POST,

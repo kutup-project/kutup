@@ -20,6 +20,7 @@ import {
   RecipientChanged,
   useFolderAccess,
   useRemoveAccess,
+  useSetFederatedSubfolders,
   useSetFolderPermissions,
   type AccessLink,
   type AccessMember,
@@ -52,6 +53,7 @@ export function AccessList({ folder }: { folder: Folder }) {
   const identity = useDriveIdentity()
   const remove = useRemoveAccess()
   const setPermissions = useSetFolderPermissions()
+  const setSubfolders = useSetFederatedSubfolders()
   const people = usePeople()
   const folders = useFolders()
   const [pending, setPending] = useState<Pending>(null)
@@ -123,11 +125,13 @@ export function AccessList({ folder }: { folder: Folder }) {
     )
   }
 
-  const busy = remove.isPending || setPermissions.isPending
+  const busy = remove.isPending || setPermissions.isPending || setSubfolders.isPending
   const error = setPermissions.error
     ? setPermissions.error instanceof KeysPendingUpgrade
       ? t('apiErrors.keysPendingUpgrade')
       : t('dialogs.access.changeFailed')
+    : setSubfolders.error
+    ? t('dialogs.access.changeFailed')
     : remove.error && !(remove.error instanceof MembersPendingUpgrade)
     ? remove.error instanceof AccessChanged
       ? t('dialogs.access.changed')
@@ -177,7 +181,7 @@ export function AccessList({ folder }: { folder: Folder }) {
               key={f.id}
               icon={person.profile ? <PersonAvatar {...person} /> : <Server className="size-4" aria-hidden />}
               name={person.name}
-              detail={[person.profile ? account : null, t('dialogs.access.otherServer')].filter(Boolean).join(' · ')}
+              detail={[person.profile ? account : null, t('dialogs.access.otherServer'), f.includeSubfolders ? null : t('dialogs.access.noSubfolders')].filter(Boolean).join(' · ')}
               control={
                 // Across servers the permissions are set by the invite; changing them means a new one.
                 <RoleMenu
@@ -186,6 +190,14 @@ export function AccessList({ folder }: { folder: Folder }) {
                   canDelete={f.canDelete}
                   busy={busy}
                   fixedNote={t('dialogs.access.otherServerFixed')}
+                  subfolders={{
+                    included: f.includeSubfolders,
+                    onChange: (includeSubfolders) =>
+                      setSubfolders.mutate(
+                        { folder, share: f, includeSubfolders },
+                        { onSuccess: () => toast.success(t('dialogs.access.updated', { name: person.name })) },
+                      ),
+                  }}
                   onRemove={() => setPending({ label: person.name, removal: { ...none, federatedShares: [f.id] } })}
                 />
               }

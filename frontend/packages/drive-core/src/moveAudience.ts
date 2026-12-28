@@ -17,10 +17,7 @@ function reach(access: FolderAccess, folderId: string, moving: 'file' | 'folder'
   for (const m of access.members) if (moving === 'file' || m.includeSubfolders) people.set(m.accountId, m.account)
   const own = access.publicLinks.filter((l) => moving === 'file' || l.includeSubfolders).length
   if (own > 0) links.set(folderId, own)
-  // Shares with other servers cover the one folder's files.
-  if (moving === 'file') {
-    for (const f of access.federatedShares) people.set(`${f.recipientServer}/${f.recipientAccountId}`, `${f.recipientUsername}@${f.recipientServer}`)
-  }
+  for (const f of access.federatedShares) if (moving === 'file' || f.includeSubfolders) people.set(f.recipientAccountId, `${f.recipientUsername}@${f.recipientServer}`)
   for (const above of access.above) {
     for (const m of above.members) people.set(m.accountId, m.account)
     if (above.publicLinks > 0) links.set(above.folderId, above.publicLinks)

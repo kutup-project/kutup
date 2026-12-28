@@ -1480,6 +1480,258 @@ fn album_record_across_servers(c: &Client, a: &str, b: &str, alice_token: &str, 
     assert_eq!(gone.status(), StatusCode::NOT_FOUND);
 }
 
+/// The folders below one shared with someone on another server
+/// (docs/plans/drive-shared-subfolders.md, slice 4): closed until the owner
+/// includes them, then opened from their parents' keys, read and written
+/// through Bob's server; and closed again, waiting for new keys, when the
+/// owner takes them back out.
+fn folders_below_across_servers(
+    c: &Client,
+    (a, alice_token, alice, alice_roots): (&str, &str, &AccountRef, &kutup_crypto::account_roots::AccountRoots),
+    (b, bob_token, incoming): (&str, &str, &str),
+    (top, top_key): (&str, &[u8; 32]),
+) {
+    let identity = AccountIdentityKeysV1::derive(&alice_roots.identity).unwrap();
+    let owner = alice.account_id.as_str();
+    let make = |parent: Option<&str>, key: &[u8; 32]| {
+        let id = Uuid::new_v4().to_string();
+        let mut body = json!({
+            "id": id,
+            "nameEnvelope": drive_envelope::seal_b64(
+                b"below",
+                key,
+                DriveEnvelopeContextV1::new(DriveEnvelopePurpose::CollectionName, 1, 1, &id, owner).unwrap(),
+            ).unwrap(),
+            "ownerKeyEnvelope": drive_envelope::seal_under_drive_root(
+                key,
+                &alice_roots.drive,
+                DriveEnvelopeContextV1::owner_collection_key(&id, owner, 1, alice_roots.drive_generation).unwrap(),
+            ).unwrap(),
+            "epochStatement": CollectionEpochStatementV1::create(
+                &id, owner, 1, None, key, identity.authority_signing_key(),
+            ).unwrap().encode_b64(),
+            "nameHash": id.replace('-', "").repeat(2),
+        });
+        match parent {
+            Some(parent) => body["parentCollectionId"] = json!(parent),
+            None => body["nameHashGeneration"] = json!(alice_roots.drive_generation.get()),
+        }
+        json_response(
+            c.post(format!("{a}/api/v1/drive/collections"))
+                .bearer_auth(alice_token)
+                .json(&body)
+                .send()
+                .unwrap(),
+            "create a folder below",
+        );
+        id
+    };
+    let (sub_key, deep_key, beside_key) = ([0x51; 32], [0x52; 32], [0x53; 32]);
+    let sub = make(Some(top), &sub_key);
+    let deep = make(Some(&sub), &deep_key);
+    let beside = make(None, &beside_key);
+    let copy = |id: &str, key: &[u8; 32], parent: &str, parent_key: &[u8; 32]| {
+        json!({
+            "id": id, "parentId": parent, "keyEpoch": 1, "parentKeyEpoch": 1,
+            "envelope": drive_envelope::seal_b64(
+                key,
+                parent_key,
+                DriveEnvelopeContextV1::parent_collection_key(id, parent, 1, 1).unwrap(),
+            ).unwrap(),
+        })
+    };
+    let stored = json_response(
+        c.put(format!("{a}/api/v1/drive/collections/parent-keys"))
+            .bearer_auth(alice_token)
+            .json(&json!({ "keys": [
+                copy(&sub, &sub_key, top, top_key),
+                copy(&deep, &deep_key, &sub, &sub_key),
+            ] }))
+            .send()
+            .unwrap(),
+        "the folders' keys under their parents'",
+    );
+    assert_eq!(stored["stored"], 2);
+
+    let relay = format!("{b}/api/v1/drive/federation/folder-shares/{incoming}");
+    let get = |path: &str| {
+        let r = c
+            .get(format!("{relay}{path}"))
+            .bearer_auth(bob_token)
+            .send()
+            .unwrap();
+        let status = r.status().as_u16();
+        (status, r.bytes().unwrap().to_vec())
+    };
+    let folders = || -> Vec<Value> {
+        let (status, body) = get("/folders");
+        assert_eq!(status, 200);
+        serde_json::from_slice(&body).unwrap()
+    };
+    let upload = |folder: &str, folder_key: &[u8; 32]| {
+        let boundary = "kutup-below-boundary";
+        let (id, file_key, revision) = (Uuid::new_v4().to_string(), [0x54; 32], common::uuid());
+        let blob = common::block_blob(&id, &file_key, &revision, 1, b"written from the other server");
+        let mut body = format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"folderId\"\r\n\r\n{folder}\r\n"
+        )
+        .into_bytes();
+        body.extend(drive_upload_body(
+            boundary,
+            &id,
+            &drive_envelope::seal_b64(
+                br#"{"name":"below.txt","mimeType":"text/plain","size":29}"#,
+                &file_key,
+                DriveEnvelopeContextV1::file_metadata(&id, 1, 1).unwrap(),
+            )
+            .unwrap(),
+            &drive_envelope::seal_b64(
+                &file_key,
+                folder_key,
+                DriveEnvelopeContextV1::file_key(&id, folder, 1, 1).unwrap(),
+            )
+            .unwrap(),
+            &file_key,
+            &revision,
+            &blob,
+        ));
+        let status = c
+            .post(format!("{relay}/files"))
+            .bearer_auth(bob_token)
+            .header(
+                "Content-Type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(body)
+            .send()
+            .unwrap()
+            .status()
+            .as_u16();
+        (status, id, blob)
+    };
+
+    // The one folder, as the share was made.
+    assert!(folders().is_empty());
+    assert_eq!(get(&format!("/files?folder={sub}")).0, 404);
+    assert_eq!(get(&format!("/epochs?folder={sub}")).0, 404);
+    assert_eq!(upload(&sub, &sub_key).0, 404);
+    assert_eq!(get(&format!("/files?folder={top}")).0, 200);
+    assert_eq!(get("/files?folder=nonsense").0, 400);
+
+    let access = |id: &str| {
+        json_response(
+            c.get(format!("{a}/api/v1/drive/collections/{id}/access"))
+                .bearer_auth(alice_token)
+                .send()
+                .unwrap(),
+            "access",
+        )
+    };
+    assert_eq!(access(top)["federatedShares"][0]["includeSubfolders"], false);
+    assert!(access(&deep)["above"].as_array().unwrap().is_empty());
+    let share = access(top)["federatedShares"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let include = |base: &str, token: &str, on: bool| {
+        c.put(format!(
+            "{base}/api/v1/drive/collections/{top}/federated-shares/{share}/subfolders"
+        ))
+        .bearer_auth(token)
+        .json(&json!({ "includeSubfolders": on }))
+        .send()
+        .unwrap()
+        .status()
+        .as_u16()
+    };
+    assert_eq!(include(b, bob_token, true), 404, "only its owner");
+    assert_eq!(include(a, alice_token, true), 204);
+    assert_eq!(access(top)["federatedShares"][0]["includeSubfolders"], true);
+    assert_eq!(access(&deep)["above"][0]["folderId"], top);
+    assert_eq!(
+        access(&deep)["above"][0]["members"][0]["account"],
+        "bobfed@b.test"
+    );
+
+    // Opened from the shared folder's key down.
+    let rows = folders();
+    assert_eq!(rows.len(), 2);
+    let row = |id: &str| rows.iter().find(|row| row["id"] == id).unwrap();
+    for (id, parent, parent_key, key) in [
+        (&sub, top, top_key, &sub_key),
+        (&deep, sub.as_str(), &sub_key, &deep_key),
+    ] {
+        assert_eq!(row(id)["parentId"], parent);
+        let opened = drive_envelope::open_b64(
+            row(id)["parentKeyEnvelope"].as_str().unwrap(),
+            parent_key,
+            DriveEnvelopeContextV1::parent_collection_key(id, parent, 1, 1).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(opened, key);
+    }
+
+    // Read and written below; never beside.
+    let (status, file, blob) = upload(&deep, &deep_key);
+    assert_eq!(status, 201);
+    let listed = |folder: &str| -> Value {
+        let (status, body) = get(&format!("/files?folder={folder}"));
+        assert_eq!(status, 200);
+        serde_json::from_slice(&body).unwrap()
+    };
+    assert_eq!(listed(&deep)[0]["id"], file.as_str());
+    assert_eq!(listed(&deep)[0]["collectionId"], deep.as_str());
+    assert!(listed(&sub).as_array().unwrap().is_empty());
+    assert_eq!(get(&format!("/files/{file}/content")), (200, blob));
+    assert_eq!(get(&format!("/epochs?folder={deep}")).0, 200);
+    assert_eq!(get(&format!("/files?folder={beside}")).0, 404);
+    assert_eq!(upload(&beside, &beside_key).0, 404);
+
+    // Taken back out: closed there, and waiting for new keys here.
+    let mark = |on: bool| assert_eq!(include(a, alice_token, on), 204);
+    mark(false);
+    assert!(folders().is_empty());
+    assert_eq!(get(&format!("/files?folder={deep}")).0, 404);
+    assert_eq!(get(&format!("/files/{file}/content")).0, 404);
+    let own = json_response(
+        c.get(format!("{a}/api/v1/drive/collections"))
+            .bearer_auth(alice_token)
+            .send()
+            .unwrap(),
+        "the owner's folders",
+    );
+    let due = |id: &str| {
+        own.as_array().unwrap().iter().find(|row| row["id"] == id).unwrap()["rekeyDue"] == true
+    };
+    assert!(due(&sub) && due(&deep) && !due(top) && !due(&beside));
+    // Included again before that: readable, but nothing new under the old key.
+    mark(true);
+    assert_eq!(get(&format!("/files/{file}/content")).0, 200);
+    assert_eq!(upload(&deep, &deep_key).0, 409);
+    let removed = c
+        .delete(format!("{relay}/files/{file}"))
+        .bearer_auth(bob_token)
+        .send()
+        .unwrap();
+    assert_eq!(removed.status().as_u16(), 204);
+
+    // In the trash, closed.
+    for id in [&sub, &beside] {
+        assert_eq!(
+            c.delete(format!("{a}/api/v1/drive/collections/{id}"))
+                .bearer_auth(alice_token)
+                .send()
+                .unwrap()
+                .status()
+                .as_u16()
+                / 100,
+            2
+        );
+    }
+    assert!(folders().is_empty());
+    mark(false);
+}
+
 fn drive_round_trip(
     c: &Client,
     a: &str,
@@ -2146,6 +2398,13 @@ fn drive_round_trip(
     assert_eq!(stale.bytes().unwrap().len(), big_total);
     part_limit(a, admin_a, 5 * 1024 * 1024);
     part_limit(b, admin_b, 5 * 1024 * 1024);
+
+    folders_below_across_servers(
+        c,
+        (a, alice_token, &alice_ref, &alice_roots),
+        (b, bob_token, incoming_id),
+        (&collection_id, &collection_key),
+    );
 
     let delete = || {
         c.delete(format!(

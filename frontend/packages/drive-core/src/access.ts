@@ -73,6 +73,8 @@ export interface AccessFederated {
   canUpload: boolean
   canDelete: boolean
   uploadQuotaBytes: number | null
+  /** Whether it covers the folders below (docs/plans/drive-shared-subfolders.md). */
+  includeSubfolders: boolean
   createdAt: string
 }
 
@@ -324,6 +326,24 @@ export function useSetFolderPermissions() {
           queryClient.invalidateQueries({ queryKey: accessKey(folder.id) }),
           // Without subfolders, the folders below wait for new keys (parentKeys.ts).
           ...(includeSubfolders === false ? [queryClient.invalidateQueries({ queryKey: foldersKey })] : []),
+        ])
+      }
+    },
+  )
+}
+
+/** Whether someone on another server also gets the folders below; the rest of their share is the invite's. */
+export function useSetFederatedSubfolders() {
+  const queryClient = useQueryClient()
+  return useDriveMutation(
+    async ({ folder, share, includeSubfolders }: { folder: Folder; share: AccessFederated; includeSubfolders: boolean }) => {
+      try {
+        await api.put(`/drive/collections/${folder.id}/federated-shares/${share.id}/subfolders`, { includeSubfolders })
+      } finally {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: accessKey(folder.id) }),
+          // Without subfolders, the folders below wait for new keys (parentKeys.ts).
+          ...(includeSubfolders ? [] : [queryClient.invalidateQueries({ queryKey: foldersKey })]),
         ])
       }
     },

@@ -472,6 +472,8 @@ pub struct FederatedShareRequest {
     pub recipient_server: String,
     pub recipient_account_id: String,
     pub named_share_envelope: String,
+    /// The folders below too, as the apps share.
+    pub include_subfolders: bool,
     pub can_upload: bool,
     pub can_delete: bool,
     #[serde(skip_serializing_if = "Option::is_none")]

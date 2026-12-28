@@ -2041,9 +2041,13 @@ Create a domain-bound share for a user on a remote Kutup instance.
   "namedShareEnvelope": "<NamedShareEnvelopeV1 base64>",
   "canUpload": true,
   "canDelete": false,
-  "uploadQuotaBytes": null
+  "uploadQuotaBytes": null,
+  "includeSubfolders": true
 }
 ```
+
+`includeSubfolders` (default `false`) covers the folders below too, with the
+same permissions; `400` for an album.
 
 The named envelope is sealed to the account the lookup above returned
 (`other.example.com` and its `accountId`). The origin asks the recipient's
@@ -2072,6 +2076,12 @@ share row.
 For a Photos album (`kind = 'album'`) the link ends in `&kind=album`, and the
 share is view only: `canUpload`, `canDelete` and `uploadQuotaBytes` must be
 `false`/`null`, else `400`.
+
+### PUT /api/v1/drive/collections/:id/federated-shares/:shareId/subfolders
+
+Owner only. `{ "includeSubfolders": true }`: whether the share covers the
+folders below (docs/plans/drive-shared-subfolders.md). Turning it off marks
+those folders for a new key. **Response:** `204`; `404` for no such share.
 
 ---
 
@@ -4191,10 +4201,10 @@ Owner only. `{ keyEpoch, epochStatementHash, members: [{ accountId, account,
 accountIncarnationId, drivePublicKey, driveSigningPublicKey, canUpload, canDelete, uploadQuotaBytes,
 includeSubfolders, createdAt }], publicLinks: [{ id, token, ownerLinkKeyEnvelope, expiresAt?,
 createdAt }], federatedShares: [{ id, recipientUsername, recipientServer,
-recipientIncarnationId, canUpload, canDelete, uploadQuotaBytes, createdAt }],
+recipientIncarnationId, canUpload, canDelete, uploadQuotaBytes, includeSubfolders, createdAt }],
 above: [{ folderId, members: [{ accountId, account, canUpload, canDelete }],
 publicLinks }] }`. `above` is who reaches the folder through one above it shared
-with its subfolders, the nearest first (`publicLinks`: how many links).
+with its subfolders, people on other servers included, the nearest first (`publicLinks`: how many links).
 Every link carries `ownerLinkKeyEnvelope`, so a rotation re-wraps it.
 
 ### POST /api/v1/drive/collections/:id/rotate
@@ -5798,7 +5808,16 @@ Remove one accepted remote share for the authenticated user. Returns `204`.
 
 ### GET /api/v1/drive/federation/folder-shares/:shareId/files
 
-Return the signed and verified remote ciphertext metadata list.
+Return the signed and verified remote ciphertext metadata list. `?folder=<id>`
+lists a folder below the shared one instead; so does it for
+`GET …/:shareId/epochs`. `404` for a folder the share does not reach.
+
+### GET /api/v1/drive/federation/folder-shares/:shareId/folders
+
+Every folder below the shared one, when the share includes them, relayed:
+`[{ id, parentId, nameEnvelope, nameRevision, keyEpoch, epochStatement,
+epochStatementHash, parentKeyEnvelope, parentKeyEpoch, createdAt }]`, as a
+link's `folders` list. Each opens with its parent's key.
 
 ### GET /api/v1/drive/federation/folder-shares/:shareId/files/:fileId/content
 
@@ -5810,7 +5829,8 @@ then releases the verified stream to the browser.
 
 Upload encrypted multipart fields (`fileId`, `metadataEnvelope`,
 `metadataRevision`, `fileKeyEnvelope`, `revisionId`,
-`revisionContentEnvelope`, and `file`). Exact retries are idempotent
+`revisionContentEnvelope`, `folderId` for a folder below the shared one, and
+`file`). Exact retries are idempotent
 and return the same `201 { "id": "<uuid>" }` result. The body is spooled to
 disk and streamed on to the owner's server with its signed content digest;
 it is never held in memory.
@@ -5956,11 +5976,18 @@ grants for the capability-authorized share.
 
 ### GET /api/fed/v2/drive/folder-shares/files
 
-List ciphertext file metadata for the capability-authorized collection.
+List ciphertext file metadata for the capability-authorized collection, or for
+a folder below it: `?folder=<uuid>`, the only thing the signed query may hold.
+
+### GET /api/fed/v2/drive/folder-shares/folders
+
+The folders below the capability-authorized one, when the share includes them,
+signed (the relayed route above).
 
 ### GET /api/fed/v2/drive/folder-shares/epochs
 
-The capability-authorized folder's key history, signed.
+The capability-authorized folder's key history, signed; `?folder=<uuid>` for one
+below it.
 
 ### GET /api/fed/v2/drive/folder-shares/album
 
@@ -6012,7 +6039,8 @@ is spooled and the digest is persisted with the file row. A stable request ID
 plus authenticated request hash provides persistent idempotency. The folder
 owner pays: the upload must fit their quota (less their open uploads) and the
 share's `uploadQuotaBytes`, measured from the files the share uploaded. A
-`fileId` already in use is `409`. The request is signed over its content
+`fileId` already in use is `409`, and so is a folder whose key changed or is
+due to (`rekeyDue`). `folderId` names a folder below the shared one. The request is signed over its content
 digest: the server verifies the signature first, spools and hashes the body,
 and parses nothing until the digest matches. Body cap: the upload limit
 (`driveUploadMaxBytes`) plus 16 MiB. The upload names its `revisionId`,

@@ -151,9 +151,12 @@ export function fileMetadataOf(
 }
 
 /** Where a folder's files come from and go to. */
-export function folderLocation(folder: Pick<Folder, 'id' | 'source' | 'remoteShareId'>): { kind: 'local'; collectionId: string } | { kind: 'remote'; shareId: string } {
+export function folderLocation(
+  folder: Pick<Folder, 'id' | 'source' | 'remoteShareId' | 'fromAbove'>,
+): { kind: 'local'; collectionId: string } | { kind: 'remote'; shareId: string; below?: { folder: string } } {
   return folder.source === 'remote' && folder.remoteShareId
-    ? { kind: 'remote', shareId: folder.remoteShareId }
+    ? // One below the shared folder is named beside the share (docs/plans/drive-shared-subfolders.md).
+      { kind: 'remote', shareId: folder.remoteShareId, ...(folder.fromAbove ? { below: { folder: folder.id } } : {}) }
     : { kind: 'local', collectionId: folder.id }
 }
 

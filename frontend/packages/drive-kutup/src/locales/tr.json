@@ -73,7 +73,7 @@
       "above": "Üstteki “{{folder}}” üzerinden: {{who}}",
       "aboveLinks_one": "{{count}} genel bağlantı",
       "aboveLinks_other": "{{count}} genel bağlantı",
-      "otherServerFixed": "Başka sunuculardaki kişiler için bunu davetleri belirler: değiştirmek için kaldırıp yeniden paylaşın."
+      "otherServerFixed": "Başka sunuculardaki kişilerin neler yapabileceğini davetleri belirler: değiştirmek için kaldırıp yeniden paylaşın."
     }
   },
   "shared": {

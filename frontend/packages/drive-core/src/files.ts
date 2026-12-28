@@ -4,6 +4,7 @@ import api from '@kutup/session/client'
 import type { FileRow } from '@kutup/session/api-types'
 import { fileKind } from './kinds'
 import { foldersKey } from './folders'
+import { refreshRemoteBelow } from './remoteBelow'
 import { folderKeyAt } from './keyring'
 import { acceptFileMetadata } from './metadataGuard'
 import { folderLocation, type DriveFile, type Folder } from './model'
@@ -14,8 +15,12 @@ export const filesKey = (folderId: string) => ['files', folderId] as const
  * One folder's file list query. Keyed by the folder's epoch too: after a
  * rotation the files open with the new key.
  */
-export const folderFilesKey = (folder: Pick<Folder, 'id' | 'remoteShareId' | 'keyEpoch'>) =>
-  [...filesKey(folder.remoteShareId ?? folder.id), folder.keyEpoch] as const
+export const folderFilesKey = (folder: Pick<Folder, 'id' | 'remoteShareId' | 'fromAbove' | 'keyEpoch'>) =>
+  [...filesKey(folderListId(folder)), folder.keyEpoch] as const
+
+/** What a folder's listing goes by: the share, for one shared by itself from another server. */
+export const folderListId = (folder: Pick<Folder, 'id' | 'remoteShareId' | 'fromAbove'>): string =>
+  folder.fromAbove ? folder.id : (folder.remoteShareId ?? folder.id)
 
 export type FileRowLike = Omit<FileRow, 'uploaderAccountId' | 'updatedAt'> & {
   uploaderAccountId?: string
@@ -96,6 +101,7 @@ export async function loadFolderFiles(folder: Folder): Promise<DriveFile[]> {
     location.kind === 'local'
       ? `/drive/collections/${location.collectionId}/files`
       : `/drive/federation/folder-shares/${location.shareId}/files`,
+    location.kind === 'remote' && location.below ? { params: location.below } : undefined,
   )
   return Promise.all(data.map((row) => openRow(row, folder)))
 }
@@ -144,6 +150,7 @@ export function useFolderFiles(folder: Folder | undefined) {
       if (folder!.remoteShareId && files.some((f) => f.keyEpoch > folder!.keyEpoch)) {
         await api
           .post(`/drive/federation/folder-shares/${folder!.remoteShareId}/refresh`)
+          .then(() => refreshRemoteBelow(folder!.remoteShareId!))
           .then(() => queryClient.invalidateQueries({ queryKey: foldersKey }))
           .catch(() => {})
       }

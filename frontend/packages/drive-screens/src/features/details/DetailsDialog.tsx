@@ -179,7 +179,7 @@ function FolderDetails({ folder, index }: { folder: FolderView; index: FolderTre
         <Row id="created-by" label={t('details.createdBy')}>
           <Person who={creator} />
         </Row>
-        {folder.source === 'remote' ? (
+        {folder.source === 'remote' && !folder.fromAbove ? (
           // A share from another server says when it was shared, not when the folder was made.
           <Row id="shared-at" label={t('details.sharedWithYou')}>
             <When at={folder.createdAt} />

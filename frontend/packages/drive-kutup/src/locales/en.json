@@ -73,7 +73,7 @@
       "above": "Through “{{folder}}” above: {{who}}",
       "aboveLinks_one": "{{count}} public link",
       "aboveLinks_other": "{{count}} public links",
-      "otherServerFixed": "For people on other servers this is set by their invite: remove them and share again to change it."
+      "otherServerFixed": "What people on other servers may do is set by their invite: remove them and share again to change it."
     }
   },
   "shared": {

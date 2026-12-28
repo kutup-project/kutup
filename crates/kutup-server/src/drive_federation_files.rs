@@ -979,10 +979,11 @@ pub async fn get_folder_file_state(
         let file_id =
             Uuid::parse_str(&file_id).map_err(|_| AppError::not_found("file not found"))?;
         let in_folder: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM drive_files WHERE id = $1 AND collection_id = $2 AND deleted_at IS NULL)",
+            "SELECT EXISTS(SELECT 1 FROM drive_files WHERE id = $1 AND deleted_at IS NULL
+                AND collection_id IN (SELECT kutup_federated_share_folders($2)))",
         )
         .bind(file_id)
-        .bind(share.collection_id)
+        .bind(share.id())
         .fetch_one(&state.pool)
         .await?;
         if !in_folder {

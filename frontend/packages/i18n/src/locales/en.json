@@ -121,7 +121,7 @@
     "nowEditor": "{{name}} can now edit it",
     "nowViewer": "{{name}} can now only view it",
     "roleFailed": "That could not be changed. Try again.",
-    "otherServerFixed": "For people on other servers this is set by their invite: remove them and share again to change it."
+    "otherServerFixed": "What people on other servers may do is set by their invite: remove them and share again to change it."
   },
   "storage": {
     "label": "Storage used",

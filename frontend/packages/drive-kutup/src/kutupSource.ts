@@ -131,7 +131,7 @@ export const kutupDriveSource: DriveSource = {
   useSharedByMe,
   useSharedFiles,
   // Shares from other servers can be left; one on this server is the sharer's to take back.
-  mayLeaveFolder: (folder) => folder.source === 'remote',
+  mayLeaveFolder: (folder) => folder.source === 'remote' && !folder.fromAbove,
   mayLeaveFile: (shared) => Boolean((shared as SharedFile).remoteShareId),
   useLeaveFolder: useLeaveRemoteShare as DriveSource['useLeaveFolder'],
   useLeaveFile: useLeaveRemoteFileShare as DriveSource['useLeaveFile'],

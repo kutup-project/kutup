@@ -51,16 +51,32 @@ pub enum ShareCmd {
     },
     /// Create a public link for a folder.
     Public { collection_id: String },
+    /// List the folders below an accepted federated share.
+    Folders { share_id: String },
     /// List files inside an accepted federated share.
-    Files { share_id: String },
+    Files {
+        share_id: String,
+        /// A folder below the shared one (see `share folders`).
+        #[arg(long)]
+        folder: Option<String>,
+    },
     /// Download a file from a federated share.
     Download {
         share_id: String,
         file_id: String,
         dest: Option<String>,
+        /// The folder below the shared one the file is in.
+        #[arg(long)]
+        folder: Option<String>,
     },
     /// Upload a file to a federated share you've accepted.
-    Upload { share_id: String, path: String },
+    Upload {
+        share_id: String,
+        path: String,
+        /// Into this folder below the shared one.
+        #[arg(long)]
+        folder: Option<String>,
+    },
     /// Who can open a folder you own: members, people on other servers, links.
     Access { collection_id: String },
     /// Remove someone's access to a folder you own (a member's account,
@@ -126,13 +142,28 @@ pub fn run(profile: &str, json: bool, cmd: &ShareCmd) -> Result<()> {
             *share_anyway,
         ),
         ShareCmd::Public { collection_id } => share_public(profile, json, collection_id),
-        ShareCmd::Files { share_id } => share_files(profile, json, share_id),
+        ShareCmd::Folders { share_id } => share_folders(profile, json, share_id),
+        ShareCmd::Files { share_id, folder } => {
+            share_files(profile, json, share_id, folder.as_deref())
+        }
         ShareCmd::Download {
             share_id,
             file_id,
             dest,
-        } => share_download(profile, json, share_id, file_id, dest.as_deref()),
-        ShareCmd::Upload { share_id, path } => share_upload(profile, json, share_id, path),
+            folder,
+        } => share_download(
+            profile,
+            json,
+            share_id,
+            file_id,
+            dest.as_deref(),
+            folder.as_deref(),
+        ),
+        ShareCmd::Upload {
+            share_id,
+            path,
+            folder,
+        } => share_upload(profile, json, share_id, path, folder.as_deref()),
         ShareCmd::Access { collection_id } => {
             crate::commands::access::list(profile, json, collection_id)
         }
@@ -337,6 +368,7 @@ fn share_federated(
                 recipient_server: person.server.clone(),
                 recipient_account_id: person.account_id.clone(),
                 named_share_envelope: envelope.encode_b64()?,
+                include_subfolders: true,
                 can_upload: upload,
                 can_delete: delete,
                 upload_quota_bytes: None,
@@ -422,7 +454,12 @@ fn is_zero(v: &i64) -> bool {
 }
 
 fn unwrap_shared_collection_key(s: &IncomingShare, sess: &Session) -> Result<Vec<u8>> {
-    let collection = crate::api::Collection {
+    crate::collection_crypto::open_key(&as_collection(s), &sess.roots()?, sess)
+}
+
+/// The shared folder as the account's own list would have it.
+fn as_collection(s: &IncomingShare) -> crate::api::Collection {
+    crate::api::Collection {
         name_hash: None,
         id: s.remote_collection_id.clone(),
         owner_account_id: s.owner_account_id.clone(),
@@ -447,37 +484,144 @@ fn unwrap_shared_collection_key(s: &IncomingShare, sess: &Session) -> Result<Vec
         upload_quota_bytes: s.upload_quota_bytes,
         name: String::new(),
         ..Default::default()
-    };
-    crate::collection_crypto::open_key(&collection, &sess.roots()?, sess)
+    }
 }
 
-/// A federated share's folder keys: the current one, and older ones through
-/// its owner-signed history, relayed by our server.
-fn shared_keyring(ctx: &Ctx, share: &IncomingShare, key: &[u8]) -> Result<Keyring> {
+/// A folder's keys, of the shared one or one below it: the current one, and
+/// older ones through its owner-signed history, relayed by our server.
+fn shared_keyring(
+    client: &crate::api::Client,
+    share: &IncomingShare,
+    col: &crate::api::Collection,
+    key: &[u8],
+) -> Result<Keyring> {
+    let below = (col.id != share.remote_collection_id).then_some(col.id.as_str());
     Keyring::load_from(
-        &ctx.client,
-        &format!("/drive/federation/folder-shares/{}/epochs", share.id),
-        &share.remote_collection_id,
+        client,
+        &crate::api::federation::in_share(&share.id, "epochs", below),
+        &col.id,
         &share.owner_account_id,
-        share.key_epoch,
-        Some(&share.epoch_statement_hash),
+        col.key_epoch,
+        Some(&col.epoch_statement_hash),
         key,
         || crate::keyring::decode_key(&share.owner_authority_public_key),
     )
 }
 
-fn resolve_shared_collection_key(ctx: &Ctx, share_id: &str) -> Result<(IncomingShare, Vec<u8>)> {
+fn accepted_share(ctx: &Ctx, share_id: &str) -> Result<IncomingShare> {
     let shares = ctx.client.list_incoming_shares()?;
-    let share = shares
+    shares
         .into_iter()
         .find(|s| s.id == share_id)
         .ok_or_else(|| {
-            NotFound(format!(
+            anyhow!(NotFound(format!(
                 "share {share_id} not in your accepted shares (run `kutup share incoming list`)"
-            ))
-        })?;
-    let key = unwrap_shared_collection_key(&share, &ctx.session)?;
-    Ok((share, key))
+            )))
+        })
+}
+
+/// The shared folder, then those below it, each opened from its parent.
+fn shared_tree(ctx: &Ctx, share: &IncomingShare) -> Result<Vec<crate::api::Collection>> {
+    let top = as_collection(share);
+    let mut cols = vec![top.clone()];
+    for row in ctx.client.proxy_list_folders(&share.id)? {
+        // Another server chooses its ids: each an id, once, and the shared
+        // folder stays the first.
+        if uuid::Uuid::parse_str(&row.id).is_err() || cols.iter().any(|c| c.id == row.id) {
+            continue;
+        }
+        cols.push(crate::api::Collection {
+            id: row.id,
+            parent_collection_id: Some(row.parent_id),
+            name_envelope: row.name_envelope,
+            name_revision: row.name_revision,
+            key_epoch: row.key_epoch,
+            epoch_statement: row.epoch_statement,
+            epoch_statement_hash: row.epoch_statement_hash,
+            parent_key_envelope: Some(row.parent_key_envelope),
+            parent_key_epoch: Some(row.parent_key_epoch),
+            // Reached from above, not shared by itself.
+            named_share_envelope: None,
+            ..top.clone()
+        });
+    }
+    crate::folders::open_below_with(&ctx.session, &mut cols, |parent, key| {
+        shared_keyring(&ctx.client, share, parent, key)
+    });
+    Ok(cols)
+}
+
+/// The shared folder, or the one named below it, with its current key.
+fn shared_folder(
+    ctx: &Ctx,
+    share_id: &str,
+    folder: Option<&str>,
+) -> Result<(IncomingShare, crate::api::Collection, Vec<u8>)> {
+    let share = accepted_share(ctx, share_id)?;
+    let col = match folder.filter(|id| *id != share.remote_collection_id) {
+        None => as_collection(&share),
+        Some(id) => shared_tree(ctx, &share)?
+            .into_iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| {
+                NotFound(format!(
+                    "folder {id} not found in share {share_id} (run `kutup share folders {share_id}`)"
+                ))
+            })?,
+    };
+    let key = crate::collection_crypto::open_key(&col, &ctx.session.roots()?, &ctx.session)?;
+    Ok((share, col, key))
+}
+
+/// How the server is told which folder: nothing for the shared one itself.
+fn below<'a>(share: &IncomingShare, col: &'a crate::api::Collection) -> Option<&'a str> {
+    (col.id != share.remote_collection_id).then_some(col.id.as_str())
+}
+
+fn share_folders(profile: &str, json: bool, share_id: &str) -> Result<()> {
+    let ctx = require_session(profile)?;
+    let share = accepted_share(&ctx, share_id)?;
+    let cols = shared_tree(&ctx, &share)?;
+    let roots = ctx.session.roots()?;
+    // Down from the shared folder; one that does not open is left out, with
+    // all below it, as in the apps.
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut level = vec![(share.remote_collection_id.clone(), String::new())];
+    while let Some((parent, path)) = level.pop() {
+        for col in cols[1..]
+            .iter()
+            .filter(|c| c.parent_collection_id.as_deref() == Some(parent.as_str()))
+        {
+            let Ok(name) = crate::collection_crypto::open_key(col, &roots, &ctx.session)
+                .and_then(|key| crate::collection_crypto::open_name(col, &key))
+            else {
+                continue;
+            };
+            let at = format!("{path}{name}");
+            level.push((col.id.clone(), format!("{at}/")));
+            out.push((col.id.clone(), at));
+        }
+    }
+    out.sort_by(|a, b| a.1.cmp(&b.1));
+    if json {
+        let rows: Vec<_> = out
+            .iter()
+            .map(|(id, path)| serde_json::json!({ "id": id, "path": path }))
+            .collect();
+        return crate::output::print_json(&rows);
+    }
+    if out.is_empty() {
+        println!("(no folders in this share)");
+        return Ok(());
+    }
+    println!(
+        "{}",
+        crate::output::header(format!("{:<36}  PATH", "ID"))
+    );
+    for (id, path) in out {
+        println!("{id:<36}  {path}");
+    }
+    Ok(())
 }
 
 fn decrypt_file_display(f: &crate::api::File, keys: &Keyring) -> FileDisplay {
@@ -514,11 +658,11 @@ fn print_file_table(out: &[FileDisplay], json: bool) -> Result<()> {
     Ok(())
 }
 
-fn share_files(profile: &str, json: bool, share_id: &str) -> Result<()> {
+fn share_files(profile: &str, json: bool, share_id: &str, folder: Option<&str>) -> Result<()> {
     let ctx = require_session(profile)?;
-    let (share, col_key) = resolve_shared_collection_key(&ctx, share_id)?;
-    let keys = shared_keyring(&ctx, &share, &col_key)?;
-    let files = ctx.client.proxy_list_files(share_id)?;
+    let (share, col, col_key) = shared_folder(&ctx, share_id, folder)?;
+    let keys = shared_keyring(&ctx.client, &share, &col, &col_key)?;
+    let files = ctx.client.proxy_list_files(share_id, below(&share, &col))?;
     let out: Vec<FileDisplay> = files
         .iter()
         .map(|f| decrypt_file_display(f, &keys))
@@ -532,14 +676,15 @@ fn share_download(
     share_id: &str,
     file_id: &str,
     dest: Option<&str>,
+    folder: Option<&str>,
 ) -> Result<()> {
     let dest_dir = dest.unwrap_or(".");
     let ctx = require_session(profile)?;
     crate::drive_signer::load_pins(&ctx, profile);
-    let (share, col_key) = resolve_shared_collection_key(&ctx, share_id)?;
-    let keys = shared_keyring(&ctx, &share, &col_key)?;
+    let (share, col, col_key) = shared_folder(&ctx, share_id, folder)?;
+    let keys = shared_keyring(&ctx.client, &share, &col, &col_key)?;
 
-    let files = ctx.client.proxy_list_files(share_id)?;
+    let files = ctx.client.proxy_list_files(share_id, below(&share, &col))?;
     let target = files
         .iter()
         .find(|f| f.id == file_id)
@@ -582,14 +727,20 @@ fn share_download(
     Ok(())
 }
 
-fn share_upload(profile: &str, json: bool, share_id: &str, path: &str) -> Result<()> {
+fn share_upload(
+    profile: &str,
+    json: bool,
+    share_id: &str,
+    path: &str,
+    folder: Option<&str>,
+) -> Result<()> {
     let meta_fs = std::fs::metadata(path)?;
     if meta_fs.is_dir() {
-        bail!("federated shares are flat (no sub-folders) — upload one file at a time");
+        bail!("upload one file at a time to a federated share");
     }
 
     let ctx = require_session(profile)?;
-    let (share, col_key) = resolve_shared_collection_key(&ctx, share_id)?;
+    let (share, col, col_key) = shared_folder(&ctx, share_id, folder)?;
     if !share.can_upload {
         bail!("share {share_id} doesn't permit uploads (request can_upload from the owner)");
     }
@@ -600,13 +751,13 @@ fn share_upload(profile: &str, json: bool, share_id: &str, path: &str) -> Result
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     // Its name's hash in the shared folder (docs/plans/drive-unique-names.md).
-    let keys = shared_keyring(&ctx, &share, &col_key)?;
+    let keys = shared_keyring(&ctx.client, &share, &col, &col_key)?;
     let name_hash = crate::names::name_hash(
-        &crate::names::folder_hash_key(&keys, &share.remote_collection_id)?,
+        &crate::names::folder_hash_key(&keys, &col.id)?,
         &name,
     )?;
     let record =
-        crate::file_crypto::create(&share.remote_collection_id, share.key_epoch, &col_key)?;
+        crate::file_crypto::create(&col.id, col.key_epoch, &col_key)?;
     // One revision, sealed whole, committed inline with its first metadata.
     let identity = crate::drive_signer::identity(&ctx.client)?;
     let revision_id = uuid::Uuid::new_v4().to_string();
@@ -643,6 +794,7 @@ fn share_upload(profile: &str, json: bool, share_id: &str, path: &str) -> Result
         .client
         .proxy_upload_file(
             share_id,
+            below(&share, &col),
             &record.id,
             &metadata_envelope,
             &record.file_key_envelope,

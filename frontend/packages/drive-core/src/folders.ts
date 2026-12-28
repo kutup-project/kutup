@@ -1,9 +1,10 @@
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { createOwnedCollectionV1, openOwnedCollectionV1, openSharedCollectionV1 } from '@kutup/crypto'
 import api from '@kutup/session/client'
 import type { CollectionRow } from '@kutup/session/api-types'
 import { openFoldersBelow } from './foldersBelow'
+import { askRemoteBelow, withRemoteBelow } from './remoteBelow'
 import { useDriveIdentity, type DriveIdentity } from './identity'
 import { ROOT_NAME, type Folder } from './model'
 import { atTopLevel, nameFieldsIn } from './names'
@@ -192,7 +193,7 @@ function index(folders: Folder[]): FolderIndex {
   }
 }
 
-async function loadFolders(me: DriveIdentity): Promise<FolderIndex> {
+async function loadFolders(me: DriveIdentity, onRemoteChange: () => void): Promise<FolderIndex> {
   const fetchAll = async () => {
     const [{ data: rows }, { data: shares }] = await Promise.all([
       api.get<CollectionRowWithTimes[]>('/drive/collections', { params: { below: true } }),
@@ -207,7 +208,14 @@ async function loadFolders(me: DriveIdentity): Promise<FolderIndex> {
       local.filter((f) => f.source === 'shared'),
     )
     const remote = (await Promise.all(shares.map((s) => openRemote(s, me)))).filter((f): f is Folder => f !== null)
-    return [...local, ...below, ...remote]
+    for (const { remoteShareId } of remote) {
+      void askRemoteBelow(remoteShareId!).then((changed) => {
+        if (changed) onRemoteChange()
+      })
+    }
+    // Those here last: an id another server gives never stands for one of them.
+    const here = [...local, ...below]
+    return [...(await withRemoteBelow(remote, here.map((f) => f.id))), ...here]
   }
   let folders = await fetchAll()
   if (!folders.some((f) => f.isRoot)) {
@@ -238,11 +246,12 @@ export function cachedFolderIndex(queryClient: QueryClient): FolderIndex | undef
 
 export function useFolders() {
   const identity = useDriveIdentity()
+  const queryClient = useQueryClient()
   return useQuery({
     queryKey: [...foldersKey, identity.data?.accountId],
     enabled: identity.isSuccess,
     queryFn: async () => {
-      const folders = await loadFolders(identity.data!)
+      const folders = await loadFolders(identity.data!, () => void queryClient.invalidateQueries({ queryKey: foldersKey }))
       return folders
     },
   })

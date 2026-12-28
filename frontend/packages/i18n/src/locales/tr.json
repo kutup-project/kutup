@@ -121,7 +121,7 @@
     "nowEditor": "{{name}} artık düzenleyebilir",
     "nowViewer": "{{name}} artık yalnızca görüntüleyebilir",
     "roleFailed": "Bu değiştirilemedi. Yeniden deneyin.",
-    "otherServerFixed": "Başka sunuculardaki kişiler için bunu davetleri belirler: değiştirmek için kaldırıp yeniden paylaşın."
+    "otherServerFixed": "Başka sunuculardaki kişilerin neler yapabileceğini davetleri belirler: değiştirmek için kaldırıp yeniden paylaşın."
   },
   "storage": {
     "label": "Kullanılan alan",

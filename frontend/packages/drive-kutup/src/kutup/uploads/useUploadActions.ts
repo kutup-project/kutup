@@ -6,8 +6,9 @@ import { resumeUpload } from '@kutup/files/upload/streamUpload'
 import type { FolderEntry } from '@kutup/files/upload/uploadFolder'
 import api, { freshAccessToken } from '@kutup/session/client'
 import { updateSession } from '@kutup/session/store'
-import { filesKey } from '@kutup/drive-core/files'
+import { filesKey, folderListId } from '@kutup/drive-core/files'
 import { cachedFolderIndex, foldersKey } from '@kutup/drive-core/folders'
+import { refreshRemoteBelow } from '@kutup/drive-core/remoteBelow'
 import { useDriveIdentity } from '@kutup/drive-core/identity'
 import type { Folder } from '@kutup/drive-core/model'
 import { recordContentHash } from '@kutup/drive-core/names'
@@ -42,7 +43,10 @@ export function useUploadActions() {
   const reloadFolder = useCallback(
     async (folder: Folder): Promise<Folder> => {
       // A folder on another server: bring its stored share up to the new key.
-      if (folder.remoteShareId) await api.post(`/drive/federation/folder-shares/${folder.remoteShareId}/refresh`)
+      if (folder.remoteShareId) {
+        await api.post(`/drive/federation/folder-shares/${folder.remoteShareId}/refresh`)
+        await refreshRemoteBelow(folder.remoteShareId)
+      }
       await queryClient.invalidateQueries({ queryKey: foldersKey })
       const fresh = cachedFolderIndex(queryClient)?.byId.get(folder.id)
       if (!fresh?.key) throw new Error('the folder is no longer available')
@@ -122,7 +126,7 @@ export function useUploadActions() {
   )
 
   const refreshFolder = useCallback(
-    (folder: Folder) => queryClient.invalidateQueries({ queryKey: filesKey(folder.remoteShareId ?? folder.id) }),
+    (folder: Folder) => queryClient.invalidateQueries({ queryKey: filesKey(folderListId(folder)) }),
     [queryClient],
   )
 

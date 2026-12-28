@@ -61,10 +61,10 @@ export function filePath(folder: Pick<Folder, 'id' | 'source'>, fileId: string):
  * Opened from Drive, it is marked so that its back button returns to the
  * folder.
  */
-export function mapsListUrl(folder: Pick<Folder, 'id' | 'source' | 'remoteShareId'>, fileId: string, fromDrive = true): string {
+export function mapsListUrl(folder: Pick<Folder, 'id' | 'source' | 'remoteShareId' | 'fromAbove'>, fileId: string, fromDrive = true): string {
   const path = folder.source === 'file'
     ? `/shared/${fileId}`
-    : folder.source === 'remote' && folder.remoteShareId
+    : folder.source === 'remote' && folder.remoteShareId && !folder.fromAbove
       ? `/remote/${folder.remoteShareId}/${fileId}`
       : `/lists/${folder.id}/${fileId}`
   return appUrl('maps', fromDrive ? `${path}?from=drive` : path)
@@ -74,7 +74,7 @@ export function mapsListUrl(folder: Pick<Folder, 'id' | 'source' | 'remoteShareI
  * A file's address in the app that opens it, marked with the app it was
  * opened from (`from`) so that its back button returns there.
  */
-export function fileUrl(folder: Pick<Folder, 'id' | 'source' | 'remoteShareId'> & FolderPlace, file: { id: string; name: string | null }, from: FilePageApp): string {
+export function fileUrl(folder: Pick<Folder, 'id' | 'source' | 'remoteShareId' | 'fromAbove'> & FolderPlace, file: { id: string; name: string | null }, from: FilePageApp): string {
   const app = appFor(file.name, folder)
   if (app === 'maps') return mapsListUrl(folder, file.id, from === 'drive')
   if (app === 'pass') return passVaultUrl(file.id)
@@ -86,7 +86,7 @@ export function fileUrl(folder: Pick<Folder, 'id' | 'source' | 'remoteShareId'> 
  * page here when this app opens it, otherwise its address in the app that
  * does.
  */
-export function kutupFileAddress(folder: Pick<Folder, 'id' | 'source' | 'remoteShareId'> & FolderPlace, file: { id: string; name: string | null }): FileAddress {
+export function kutupFileAddress(folder: Pick<Folder, 'id' | 'source' | 'remoteShareId' | 'fromAbove'> & FolderPlace, file: { id: string; name: string | null }): FileAddress {
   const here = currentApp()
   return appFor(file.name, folder) === here
     ? { kind: 'page', path: filePath(folder, file.id) }
@@ -94,7 +94,7 @@ export function kutupFileAddress(folder: Pick<Folder, 'id' | 'source' | 'remoteS
 }
 
 /** Open a file: on this page when this app opens it, otherwise in the app that does. */
-export function openFile(navigate: NavigateFunction, folder: Pick<Folder, 'id' | 'source' | 'remoteShareId'> & FolderPlace, file: { id: string; name: string | null }): void {
+export function openFile(navigate: NavigateFunction, folder: Pick<Folder, 'id' | 'source' | 'remoteShareId' | 'fromAbove'> & FolderPlace, file: { id: string; name: string | null }): void {
   const address = kutupFileAddress(folder, file)
   if (address.kind === 'page') void navigate(address.path)
   else window.location.assign(address.url)

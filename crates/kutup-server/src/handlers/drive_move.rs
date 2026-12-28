@@ -393,6 +393,10 @@ pub async fn move_collection(
                OR EXISTS(SELECT 1 FROM drive_collection_shares s
                           WHERE s.include_subfolders
                             AND s.collection_id IN (SELECT id FROM old_place)
+                            AND s.collection_id NOT IN (SELECT id FROM new_place WHERE id IS NOT NULL))
+               OR EXISTS(SELECT 1 FROM drive_federated_outgoing_shares s
+                          WHERE s.include_subfolders
+                            AND s.collection_id IN (SELECT id FROM old_place)
                             AND s.collection_id NOT IN (SELECT id FROM new_place WHERE id IS NOT NULL))"#,
     )
     .bind(folder)

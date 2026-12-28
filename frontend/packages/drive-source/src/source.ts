@@ -45,6 +45,8 @@ export interface FolderView {
   source: 'owned' | 'shared' | 'remote' | 'file'
   /** Federation: the share a folder on another server is reached through (its route, `/remote/:id`). */
   remoteShareId?: string
+  /** Reached through a shared folder above it, not shared by itself. */
+  fromAbove?: boolean
   /** Federation: the share a single file from another server is reached through. */
   remoteFileShareId?: string
 }

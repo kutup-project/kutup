@@ -165,6 +165,12 @@ kept_renames="$(compose exec -T postgres-b psql -U kutup -d kutup -Atc \
 # new inheriting nothing.
 run_phase account-ids
 
+# A shared folder's folders below it, through the CLI
+# (docs/plans/drive-shared-subfolders.md, slice 4).
+KUTUP_FEDERATION_SERVER_A="http://127.0.0.1:$port_a" \
+KUTUP_FEDERATION_SERVER_B="http://127.0.0.1:$port_b" \
+  "$root_dir/scripts/verify-cli-federated-folders.sh"
+
 # Pairwise groups' anonymous route (docs/plans/pairwise-groups.md §3): the
 # home's signed X-Wing key config, sealed requests relayed and answered. A's
 # administrator (set up in the setup phase) sets the link-join budget.
@@ -258,7 +264,8 @@ if [[ "${KUTUP_FEDERATION_SKIP_BROWSER:-0}" != "1" ]]; then
         specs/25-tus-upload.spec.ts \
         specs/32-chat-two-server-security.spec.ts \
         specs/34-chat-backup-two-server-recovery.spec.ts \
-        specs/161-chat-groups-two-server.spec.ts --project=chromium
+        specs/161-chat-groups-two-server.spec.ts \
+        specs/252-shared-subfolders-two-server.spec.ts --project=chromium
   )
 
   # The member's server necessarily sees its local recipient, but anonymous

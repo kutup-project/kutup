@@ -156,6 +156,7 @@ pub struct AccessAbove {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AccessAboveMember {
+    /// Their account id on their own server (`account` names it).
     pub account_id: Uuid,
     pub account: String,
     pub can_upload: bool,
@@ -207,6 +208,8 @@ pub struct AccessFederated {
     pub can_upload: bool,
     pub can_delete: bool,
     pub upload_quota_bytes: Option<i64>,
+    /// Whether it covers the folders below (docs/plans/drive-shared-subfolders.md).
+    pub include_subfolders: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
 }
@@ -245,13 +248,23 @@ async fn access_above(
     .bind(collection_id)
     .fetch_all(pool)
     .await?;
-    let members: Vec<(Uuid, Uuid, Option<String>, bool, bool)> = sqlx::query_as(&format!(
-        "{UP} SELECT cs.collection_id, u.id, u.username, cs.can_upload, cs.can_delete
-           FROM up JOIN drive_collection_shares cs ON cs.collection_id = up.id AND cs.include_subfolders
-           JOIN accounts u ON u.id = cs.recipient_account_id
-          ORDER BY cs.created_at"
+    // People here, then those on other servers, by the address they have now.
+    let members: Vec<(Uuid, Uuid, String, bool, bool)> = sqlx::query_as(&format!(
+        "{UP} SELECT * FROM (
+            SELECT cs.collection_id, u.id, COALESCE(u.username, '') || '@' || $2 AS address,
+                   cs.can_upload, cs.can_delete, 0 AS elsewhere, cs.created_at
+              FROM up JOIN drive_collection_shares cs ON cs.collection_id = up.id AND cs.include_subfolders
+              JOIN accounts u ON u.id = cs.recipient_account_id
+            UNION ALL
+            SELECT s.collection_id, s.recipient_account_id, r.current_address,
+                   s.can_upload, s.can_delete, 1, s.created_at
+              FROM up JOIN drive_federated_outgoing_shares s ON s.collection_id = up.id AND s.include_subfolders
+              JOIN remote_account_renames r
+                ON r.server = s.recipient_server AND r.account_id = s.recipient_account_id
+          ) people ORDER BY elsewhere, created_at"
     ))
     .bind(collection_id)
+    .bind(domain)
     .fetch_all(pool)
     .await?;
     Ok(folders
@@ -263,9 +276,9 @@ async fn access_above(
                 .iter()
                 .filter(|member| member.0 == folder_id)
                 .map(
-                    |(_, account_id, username, can_upload, can_delete)| AccessAboveMember {
+                    |(_, account_id, account, can_upload, can_delete)| AccessAboveMember {
                         account_id: *account_id,
-                        account: format!("{}@{domain}", username.as_deref().unwrap_or_default()),
+                        account: account.clone(),
                         can_upload: *can_upload,
                         can_delete: *can_delete,
                     },
@@ -376,11 +389,12 @@ pub async fn access(
         bool,
         Option<i64>,
         OffsetDateTime,
+        bool,
     );
     let federated: Vec<FederatedRow> = sqlx::query_as(
         "SELECT s.id, split_part(r.current_address, '@', 1), s.recipient_server,
                 s.recipient_account_id, kutup_b64(s.named_share_envelope), s.can_upload,
-                s.can_delete, s.upload_quota_bytes, s.created_at
+                s.can_delete, s.upload_quota_bytes, s.created_at, s.include_subfolders
          FROM drive_federated_outgoing_shares s
          -- Their address now (remote_renames): the share names them by id.
          JOIN remote_account_renames r
@@ -472,6 +486,7 @@ pub async fn access(
                     can_delete,
                     quota,
                     created_at,
+                    include_subfolders,
                 )| {
                     AccessFederated {
                         id,
@@ -484,6 +499,7 @@ pub async fn access(
                         can_upload,
                         can_delete,
                         upload_quota_bytes: quota,
+                        include_subfolders,
                         created_at,
                     }
                 },
@@ -906,11 +922,14 @@ pub async fn rotate(
                           AND include_subfolders)
              OR EXISTS(SELECT 1 FROM drive_collection_shares
                         WHERE collection_id = $1 AND recipient_account_id = ANY($3)
-                          AND include_subfolders)",
+                          AND include_subfolders)
+             OR EXISTS(SELECT 1 FROM drive_federated_outgoing_shares
+                        WHERE collection_id = $1 AND id = ANY($4) AND include_subfolders)",
     )
     .bind(collection_id)
     .bind(&req.removed.public_links)
     .bind(&req.removed.members)
+    .bind(&req.removed.federated_shares)
     .fetch_one(&mut *tx)
     .await?;
     sqlx::query(
