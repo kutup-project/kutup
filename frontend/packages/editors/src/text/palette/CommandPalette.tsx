@@ -1,6 +1,8 @@
 // A searchable list in a dialog, as Obsidian's command palette and quick
 // switcher: type to filter (case, accents and the Turkish i fold), arrows to
-// move, Enter to run, Esc to close. Matched letters are highlighted.
+// move, Enter to run, Esc to close. Matched letters are highlighted. The list
+// is given whole (`items`), or asked for as the query changes (`search`: the
+// switcher, through the source's search).
 
 import { Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -20,6 +22,8 @@ export interface PaletteItem {
 }
 
 const MAX_SHOWN = 60
+/** A pause in typing before `search` is asked. */
+const SEARCH_AFTER_MS = 120
 
 /** Every word of the query somewhere in the label (or detail); a label match ranks first. */
 function rank(items: PaletteItem[], query: string): PaletteItem[] {
@@ -69,6 +73,7 @@ export default function CommandPalette({
   placeholder,
   empty,
   items,
+  search,
   loading = false,
   loadingLabel,
 }: {
@@ -78,19 +83,39 @@ export default function CommandPalette({
   title: string
   placeholder: string
   empty: string
-  items: PaletteItem[]
-  loading?: boolean
   loadingLabel?: string
-}) {
+} & (
+  | { items: PaletteItem[]; loading?: boolean; search?: never }
+  /** The items for `query` (at most `MAX_SHOWN` are shown); a newer query supersedes it. */
+  | { search: (query: string) => Promise<PaletteItem[]>; items?: never; loading?: never }
+)) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const list = useRef<HTMLUListElement>(null)
-  const shown = useMemo(() => rank(items, query), [items, query])
+  const [found, setFound] = useState<{ query: string; items: PaletteItem[] } | null>(null)
+  useEffect(() => {
+    if (!search || !open) return
+    let current = true
+    const timer = setTimeout(() => {
+      search(query).then(
+        (items) => current && setFound({ query, items }),
+        () => current && setFound({ query, items: [] }),
+      )
+    }, SEARCH_AFTER_MS)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [search, open, query])
+  // The last answer stays until the next comes (no flicker while typing).
+  const shown = useMemo(() => rank(search ? (found?.items ?? []) : items, query), [search, found, items, query])
+  const busy = search ? found?.query !== query : loading
 
   useEffect(() => {
     if (open) {
       setQuery('')
       setActive(0)
+      setFound(null)
     }
   }, [open])
   useEffect(() => setActive(0), [query])
@@ -141,7 +166,7 @@ export default function CommandPalette({
         </div>
         <ul id="palette-list" ref={list} role="listbox" className="max-h-[min(60vh,420px)] overflow-y-auto overscroll-contain p-1.5">
           {shown.length === 0 ? (
-            <li className="px-3 py-6 text-center text-sm text-muted-foreground">{loading ? loadingLabel : empty}</li>
+            <li className="px-3 py-6 text-center text-sm text-muted-foreground">{busy ? loadingLabel : empty}</li>
           ) : (
             shown.map((item, i) => (
               <li
