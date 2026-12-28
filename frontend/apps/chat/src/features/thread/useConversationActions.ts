@@ -9,6 +9,7 @@ import { chatErrorMessage } from '../../lib/errors'
 import { uploadAndSend } from '../../lib/sendMedia'
 import { getDefaultTimerSeconds } from '../../state/prefs'
 import { owePendingDefaultTimer, pendingDefaultTimer } from '../../lib/pendingTimers'
+import { changeTimer, timerBeingSet } from '../../lib/timerChange'
 import { conversationKey } from '@kutup/chat-core/identity'
 import { liveShares } from '../location/liveShares'
 
@@ -38,6 +39,8 @@ export function useConversationActions(
    * messages carry it meanwhile).
    */
   const timerFor = useCallback(async (): Promise<number | undefined> => {
+    const change = await timerBeingSet(conversationKey(conversation))
+    if (change) return change.seconds
     if (timerSeconds !== undefined) return timerSeconds
     const userId = self?.accountId ?? ''
     const key = conversationKey(conversation)
@@ -106,7 +109,9 @@ export function useConversationActions(
 
   const setTimer = useCallback(
     (seconds: number | undefined) =>
-      run(async () => after(await service!.sendDisappearingTimer(conversation, seconds))),
+      run(() =>
+        changeTimer(conversationKey(conversation), seconds, async () => after(await service!.sendDisappearingTimer(conversation, seconds))),
+      ),
     [run, after, service, conversation],
   )
 
