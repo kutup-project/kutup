@@ -19,7 +19,7 @@
     "@kutup/i18n": "workspace:*",
     "@kutup/session": "workspace:*",
     "@kutup/ui": "workspace:*",
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "lucide-react": "^1.8.0",
     "react-hook-form": "^7.73.1",
     "react-i18next": "^17.0.4",

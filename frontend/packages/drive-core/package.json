@@ -12,7 +12,7 @@
     "@kutup/crypto": "workspace:*",
     "@kutup/files": "workspace:*",
     "@kutup/session": "workspace:*",
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "@kutup/drive-source": "workspace:*"
   },
   "peerDependencies": {

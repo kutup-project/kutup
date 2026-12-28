@@ -11,6 +11,6 @@
   },
   "devDependencies": {
     "@kutup/config": "workspace:*",
-    "vite": "^8.1.6"
+    "vite": "~8.1.7"
   }
 }
