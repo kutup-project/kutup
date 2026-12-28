@@ -194,6 +194,8 @@ pub(crate) struct World {
     pub(crate) endorsement_seq: Cell<u64>,
     /// How many whole states the group home was asked for.
     pub(crate) state_requests: Cell<usize>,
+    /// The home's state answers never arrive.
+    pub(crate) state_answers_wait: Cell<bool>,
     /// How many changes the group home took.
     pub(crate) group_changes: Cell<usize>,
     /// The group list can't be read (its server is down).
@@ -325,6 +327,7 @@ impl World {
             endorsement_uploads: Cell::new(0),
             endorsement_seq: Cell::new(0),
             state_requests: Cell::new(0),
+            state_answers_wait: Cell::new(false),
             group_changes: Cell::new(0),
             group_list_down: Cell::new(false),
             every_pseudonym_used: Cell::new(false),
@@ -2105,10 +2108,14 @@ impl ChatTransport for Client {
         let Ok((body, context)) = self.world.gateway.open_request(sealed) else {
             return Ok(GroupRelayOutcome::Unopenable);
         };
+        let states = self.world.state_requests.get();
         let answer = match GroupRequestV1::from_canonical_bytes(&body) {
             Ok(request) => self.world.answer(&request),
             Err(_) => GroupResponseV1::refused("malformed", now()),
         };
+        if self.world.state_answers_wait.get() && self.world.state_requests.get() > states {
+            std::future::pending::<()>().await;
+        }
         Ok(GroupRelayOutcome::Answered(
             context
                 .seal_response(&answer.canonical_bytes().unwrap())
@@ -5176,6 +5183,79 @@ fn group_recover_fails_closed_when_the_list_cant_be_read() {
         ));
     }
     assert_eq!(world.list_reads.get(), reads);
+    assert_eq!(world.state_requests.get(), probes);
+}
+
+/// Polls `future` until it has asked the home for a state once more, then
+/// drops it, as closing the tab does. False when it finished first.
+fn cut_off_at_the_home<T>(world: &Rc<World>, future: impl std::future::Future<Output = T>) -> bool {
+    let asked = world.state_requests.get();
+    world.state_answers_wait.set(true);
+    let mut future = std::pin::pin!(future);
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    let mut cut = false;
+    for _ in 0..10_000 {
+        if future.as_mut().poll(&mut context).is_ready() {
+            break;
+        }
+        if world.state_requests.get() > asked {
+            cut = true;
+            break;
+        }
+    }
+    world.state_answers_wait.set(false);
+    cut
+}
+
+#[test]
+fn group_recover_a_try_cut_short_is_made_again() {
+    let world = World::new();
+    let mut alice = world.person(0xa1);
+    let mut bob = world.person(0xb2);
+    let group_id = group_of(&mut alice, &mut [&mut bob]);
+    alice.send_text(&group_id, "before");
+    deliver_all(&mut [&mut alice, &mut bob]);
+    let mut bob2 = bob_replaced_before_his_list_write(&world, bob);
+    assert!(block_on(bob2.engine.sync_group_list(&mut rng()))
+        .unwrap()
+        .is_empty());
+
+    // Alice's message brings the group's key; the tab is reloaded while the
+    // home is being asked. The message is still queued, and brings the group
+    // when it is read again.
+    alice.send_text(&group_id, "read while reloading");
+    alice.receive();
+    let mut random = rng();
+    assert!(cut_off_at_the_home(
+        &world,
+        bob2.engine.receive(&mut random)
+    ));
+    assert!(block_on(bob2.engine.list_groups()).unwrap().is_empty());
+    deliver_all(&mut [&mut alice, &mut bob2]);
+    assert_eq!(bob2.status(&group_id), GroupStatus::Member);
+    assert!(bob2
+        .group_texts(&group_id)
+        .contains(&"read while reloading".to_string()));
+}
+
+#[test]
+fn group_recover_tries_cut_short_are_limited_too() {
+    let world = World::new();
+    let mut alice = world.person(0xa1);
+    let mut bob = world.person(0xb2);
+    let group_id = group_of(&mut alice, &mut [&mut bob]);
+    let context = context_of(&alice, &group_id);
+    let bobs = pseudonym_of(&mut alice, &group_id, &bob);
+    let mut bob2 = bob_replaced_before_his_list_write(&world, bob);
+    for _ in 0..crate::group_recover::MAX_TRIES_PER_GROUP {
+        let mut random = rng();
+        let again = bob2
+            .engine
+            .recover_group(&context, &alice.account, &bobs, &mut random);
+        assert!(cut_off_at_the_home(&world, again));
+    }
+    let probes = world.state_requests.get();
+    assert!(!recover(&mut bob2, &context, &alice, &bobs));
     assert_eq!(world.state_requests.get(), probes);
 }
 

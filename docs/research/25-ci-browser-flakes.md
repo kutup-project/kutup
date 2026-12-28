@@ -132,3 +132,16 @@ Read the first `E2E PAGE STATE` lines from master and fix the cause they
 show, in the app if it is the app (a stuck layer would hit people on slow
 phones too), with a spec that forces the timing. Playwright retries stay at
 zero.
+
+## Spec 38 (a repaired browser gets its group back): an app bug, fixed 2026-12-28
+
+Master run 52307454133 (attempt 1): the group never appeared on the repaired
+browser. Repeated locally with the browser's CPU slowed 6x and the reload at
+varying moments, it failed 1 of 20 times, and the trace showed why: the new
+device had read Alice's message and was asking the group's home for its state
+when the page was reloaded. `recover_group` (`group_recover.rs`) records the
+hour's try before it asks, so after the reload the same message, still
+queued, found the try used up, and was dropped as an unknown group's. The
+group stayed away until someone wrote again an hour later. Now only a try that
+got its answer closes the hour; one cut short is made again, up to three
+times (`group_recover_a_try_cut_short_is_made_again`).

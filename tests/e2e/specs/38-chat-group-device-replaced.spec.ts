@@ -102,10 +102,17 @@ test('a group member keeps the group after repairing their browser', async ({ br
   await openChats(pageB)
 
   // Alice's next message brings the group back to the new device, and must
-  // not stop Chat from opening again whatever happens to it.
+  // not stop Chat from opening again whatever happens to it: here the page
+  // is reloaded while the device waits for the group's state, and the
+  // message, still queued, brings the group on the next opening.
+  const relay = '**/api/v1/chat/groups/relay/**'
+  await pageB.route(relay, () => {})
+  const asked = pageB.waitForRequest((sent) => sent.url().includes('/chat/groups/relay/'), { timeout: 90_000 })
   const whileOutside = `while-outside-${tag}`
   await send(pageA, whileOutside)
   await expect(message(pageA, whileOutside)).toBeVisible({ timeout: 45_000 })
+  await asked
+  await pageB.unroute(relay)
   await pageB.reload()
   await openGroup(pageB, conversationId)
 
