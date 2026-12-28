@@ -6,14 +6,15 @@ import api from '@kutup/session/client'
 // each person turns maps on (off by default) and chooses within that.
 
 export type ProviderId = 'openfreemap' | 'openstreetmap' | 'custom'
-export type TileKind = 'vector' | 'raster'
+/** `pmtiles`: one PMTiles file on the operator's storage, always loaded directly (never relayed). */
+export type TileKind = 'vector' | 'raster' | 'pmtiles'
 export type ProxyMode = 'off' | 'available' | 'enforced'
 
 export interface MapProvider {
   id: ProviderId
   name: string
   kind: TileKind
-  /** Style URL (vector) or `{z}/{x}/{y}` template (raster) at the provider. */
+  /** Style URL (vector), `{z}/{x}/{y}` template (raster) or the `.pmtiles` file's URL (pmtiles). */
   url: string
   /** The same through the relay, a path on this origin; absent when the relay is off. */
   proxyUrl: string | null

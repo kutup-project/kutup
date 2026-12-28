@@ -129,7 +129,7 @@ export async function drawListPreview(effective: EffectiveMap, places: Place[], 
       fadeDuration: 0,
       transformRequest: (url) => relayRequest(url),
     })
-    map.setStyle(styleOf(effective), { transformStyle: (_previous, next) => absoluteStyle(next) })
+    map.setStyle(styleOf(effective, 'light', document.documentElement.lang || 'en'), { transformStyle: (_previous, next) => absoluteStyle(next) })
     if (!(await whenIdle(map))) return null
     const canvas = document.createElement('canvas')
     canvas.width = WIDTH

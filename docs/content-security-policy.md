@@ -111,6 +111,10 @@ attributes in markup.
   `frontend/packages/map/src/maplibre.ts`). MapLibre 6 has no separate
   "CSP build" any more and uses no eval; without the worker URL it looked
   for the worker beside its own module, which the bundle does not keep.
+- **A PMTiles map** reads its file with `fetch` `Range` requests to the
+  file's origin, which must be in `KUTUP_MAP_DIRECT_ORIGINS` (so in
+  `connect-src`); its fonts and icons come from the app's own
+  `/map-assets/` (`mapAssets` in `frontend/packages/config/vite.ts`).
 - **pdf.js** (6.x, Drive thumbnails) evaluates no code: the
   `isEvalSupported` option and the eval-compiled font paths it switched off
   were removed upstream, so there is nothing to set.
