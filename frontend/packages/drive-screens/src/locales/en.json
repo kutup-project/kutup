@@ -222,6 +222,8 @@
     "decrypting": "Decrypting on this device…",
     "description_one": "{{count}} file, decrypted in your browser with the key in this link.",
     "description_other": "{{count}} files, decrypted in your browser with the key in this link.",
+    "itemsDescription_one": "{{count}} item, decrypted in your browser with the key in this link.",
+    "itemsDescription_other": "{{count}} items, decrypted in your browser with the key in this link.",
     "emptyTitle": "No files",
     "emptyDescription": "This folder has no files in it right now.",
     "footer": "Kutup · end-to-end encrypted. The server never saw these files' contents.",

@@ -66,7 +66,7 @@ test("a folder's link opens the folders below until its owner turns that off", a
   await page.reload()
   await expect(page.getByText('This link does not exist')).toBeVisible({ timeout: 60_000 })
   await page.goto(link)
-  await expect(page.getByText('No files')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText('No files', { exact: true })).toBeVisible({ timeout: 60_000 })
 
   // The owner still opens what is inside, under the new keys.
   await drive.goto(appUrl('drive', '/'))

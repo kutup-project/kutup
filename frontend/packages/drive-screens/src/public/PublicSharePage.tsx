@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, Download, ExternalLink, Play } from 'lucide-react'
+import { ChevronRight, Download, ExternalLink, FolderOpen, Play } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -30,9 +30,9 @@ function documentUrl(source: PublicSource, token: string, file: PublicFileView, 
 
 /**
  * A public link: a folder's files, and the folders below it when the link
- * includes them (`?folder=`), readable without an account. What it shows and how its files are read come from the PublicSource
- * (Kutup decrypts with the key from the link; the server only ever served
- * ciphertext).
+ * includes them (`?folder=`), readable without an account. What it shows and
+ * how its files are read come from the PublicSource (Kutup decrypts with the
+ * key from the link; the server only ever served ciphertext).
  */
 export function PublicSharePage() {
   const { t, i18n } = useTranslation()
@@ -130,7 +130,7 @@ export function PublicSharePage() {
         <>
           <PublicNotice owner={share.data.ownerAccount} token={token} report={source.report} />
           <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border px-3 py-1.5 md:px-6">
-            <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t('public.description', { count: files.length })}</p>
+            <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t(inside.length > 0 ? 'public.itemsDescription' : 'public.description', { count: items.length })}</p>
             <Toolbar prefs={prefs} update={updatePrefs} />
           </div>
           {trail.length > 0 ? (
@@ -166,6 +166,7 @@ export function PublicSharePage() {
                 if (f) open(f)
               }}
               actionsFor={(item) => {
+                if (item.type === 'folder') return [{ id: 'open', label: t('drive.actions.open'), icon: <FolderOpen />, onSelect: () => openFolder(item.id) }]
                 const f = byId.get(item.id)
                 if (!f || !source.readable(f)) return []
                 const url = documentUrl(source, token, f, share.data?.folderId ?? null)
