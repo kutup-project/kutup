@@ -1839,8 +1839,8 @@ subfolder. `GET /api/v1/drive/collections/:id` returns the same fields.
 An owned folder inside another also has `parentKeyEpoch`, the parent's key
 epoch its key is sealed under (below), absent until written; and `rekeyDue:
 true` while it waits for a new key: someone who could open it through a folder
-above no longer may. Until its owner re-keys it (`…/rotate`), uploads and moves
-into it answer `409`, as when its key changed. Both are in the listing only.
+above no longer may. Until its owner re-keys it (`…/rotate`), uploads, new
+versions and moves into it answer `409`, as when its key changed. Both are in the listing only.
 
 ### PUT /api/v1/drive/collections/parent-keys
 
@@ -4502,7 +4502,8 @@ reaches (any link to the same target, or for a file, to its folder);
 active; `410 sharingOff` while public links are off for the server or the
 owner's account. Its answers are never cached (`Cache-Control: no-store`).
 
-A block belongs to what a link reaches: no new link to it is made
+A block belongs to what a link reaches, the folders below too when it
+included subfolders: no new link to it is made
 (`409 targetBlocked`), and an owner who removes a blocked link (in a folder's
 or file's access change) only hides it from themselves; the block stays
 until an operator lifts it. Owners' link lists carry `blockedReason`.
@@ -4584,7 +4585,7 @@ needs the content. `GET …/:token` and the owner's
 Auth, owner only; folder links (an album's or a file's is `404`).
 `{ "includeSubfolders": true }`: whether the link also opens the folders below
 its folder. `POST /api/v1/drive/public-links` takes the same field (`false` without
-it; Drive sends `true`). `204`. Turning it off, removing such a link, or moving
+it; Drive sends `true`). `204`; `404` for a link an operator blocked. Turning it off, removing such a link, or moving
 a folder out from under one marks the folders its viewers held keys of
 `rekeyDue`.
 

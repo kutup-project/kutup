@@ -373,7 +373,8 @@ pub struct SetLinkSubfoldersRequest {
 
 /// `PUT /api/v1/drive/public-links/{token}/subfolders` — whether a folder
 /// link also opens the folders below it (docs/plans/drive-shared-subfolders.md).
-/// Folder links only, never an album's.
+/// Folder links only, never an album's. A blocked link keeps what it covered:
+/// the block covers the same.
 #[utoipa::path(
     put,
     path = "/api/v1/drive/public-links/{token}/subfolders",
@@ -383,7 +384,7 @@ pub struct SetLinkSubfoldersRequest {
     request_body = SetLinkSubfoldersRequest,
     responses(
         (status = 204, description = "Changed"),
-        (status = 404, description = "No such folder link of this account"),
+        (status = 404, description = "No such folder link of this account, or an operator blocked it"),
     )
 )]
 pub async fn set_subfolders(
@@ -400,7 +401,7 @@ pub async fn set_subfolders(
         sqlx::query(
             "SELECT kutup_mark_rekey(target_id, false) FROM drive_public_shares
               WHERE token = $1 AND owner_account_id = $2 AND owner_removed_at IS NULL
-                AND include_subfolders",
+                AND include_subfolders AND blocked_at IS NULL",
         )
         .bind(&token)
         .bind(owner)
@@ -410,7 +411,7 @@ pub async fn set_subfolders(
     let updated = sqlx::query(
         "UPDATE drive_public_shares p SET include_subfolders = $3
           WHERE p.token = $1 AND p.owner_account_id = $2 AND p.owner_removed_at IS NULL
-            AND p.share_type = 'collection'
+            AND p.share_type = 'collection' AND p.blocked_at IS NULL
             AND EXISTS (SELECT 1 FROM drive_collections c
                          WHERE c.id = p.target_id AND c.kind = 'folder')",
     )

@@ -199,8 +199,35 @@ fn a_link_opens_the_folders_below_only_when_it_includes_them() {
         upload(&c, &base, &owner.token, &grandchild, &late).status(),
         StatusCode::CONFLICT
     );
+    assert_eq!(
+        post_version(&c, &base, &owner.token, &file, b"nor a version").status(),
+        StatusCode::CONFLICT
+    );
     assert_eq!(set(true, &owner.token), StatusCode::NO_CONTENT);
     assert_eq!(status(&c, &download), StatusCode::OK);
+
+    // An operator's block covers what the link did: no new link further down,
+    // and its owner doesn't shrink it.
+    if let Ok(admin) = std::env::var("KUTUP_LIVE_ADMIN") {
+        let (name, password) = admin.split_once(':').expect("name:password");
+        let admin = admin_token(&c, &base, password, name);
+        let block = format!("{base}/api/v1/admin/public-links/{link_id}/block");
+        let blocked = bearer(c.post(&block), &admin)
+            .json(&json!({ "reason": "abuse", "reference": "test" }))
+            .send()
+            .unwrap();
+        assert_eq!(blocked.status(), StatusCode::NO_CONTENT);
+        for (target, kind) in [(&child.id, "collection"), (&grandchild.id, "collection")] {
+            let refused = link(target, kind, &uuid());
+            assert_eq!(refused.status(), StatusCode::CONFLICT);
+            assert_eq!(refused.json::<Value>().unwrap()["code"], "targetBlocked");
+        }
+        assert_eq!(set(false, &owner.token), StatusCode::NOT_FOUND);
+        assert_eq!(status(&c, &download), StatusCode::GONE);
+        let lifted = bearer(c.delete(&block), &admin).send().unwrap();
+        assert_eq!(lifted.status(), StatusCode::NO_CONTENT);
+        assert_eq!(status(&c, &download), StatusCode::OK);
+    }
 
     // Moved out: gone from the link, and its old copy with it, so moving it
     // back lists nothing until the owner writes a new one.

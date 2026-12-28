@@ -213,17 +213,19 @@ impl Room {
 /// Holds the file at key generation `expected_generation` until the
 /// transaction ends, and requires its key to be wrapped at its folder's
 /// current epoch: new content is sealed only under keys no removed member
-/// holds (docs/plans/drive-share-revocation.md, docs/plans/drive-move.md).
+/// holds (docs/plans/drive-share-revocation.md, docs/plans/drive-move.md), so
+/// neither in a folder that still waits for its new key (`rekey_due`).
 /// `409 file key changed` if a re-key moved the file on meanwhile; `409 file
-/// needs a re-key` if the folder rotated since the file was last keyed. A
+/// needs a re-key` if the folder rotated since the file was last keyed, or is
+/// about to. A
 /// re-key, move or rotation waits for the transaction.
 pub async fn lock_file_key(
     tx: &mut Transaction<'_, Postgres>,
     file_id: Uuid,
     expected_generation: i32,
 ) -> crate::error::AppResult<()> {
-    let keys: Option<(i32, i32, i32)> = sqlx::query_as(
-        "SELECT f.key_generation, f.key_epoch, c.key_epoch
+    let keys: Option<(i32, i32, i32, bool)> = sqlx::query_as(
+        "SELECT f.key_generation, f.key_epoch, c.key_epoch, c.rekey_due
          FROM drive_files f JOIN drive_collections c ON c.id = f.collection_id
          WHERE f.id = $1 AND f.deleted_at IS NULL FOR SHARE",
     )
@@ -231,10 +233,10 @@ pub async fn lock_file_key(
     .fetch_optional(&mut **tx)
     .await?;
     match keys {
-        Some((generation, _, _)) if generation != expected_generation => {
+        Some((generation, _, _, _)) if generation != expected_generation => {
             Err(crate::error::AppError::conflict("file key changed"))
         }
-        Some((_, wrapped_at, folder)) if wrapped_at != folder => {
+        Some((_, wrapped_at, folder, due)) if due || wrapped_at != folder => {
             Err(crate::error::AppError::conflict("file needs a re-key"))
         }
         Some(_) => Ok(()),

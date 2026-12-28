@@ -53,6 +53,30 @@ ALTER TABLE drive_public_shares
     ADD CONSTRAINT drive_public_shares_include_subfolders
         CHECK (share_type = 'collection' OR NOT include_subfolders);
 
+-- What an operator blocked links to: the target itself, a file's folder, and
+-- now what is below the folder of a blocked link that included subfolders, so
+-- a new link further down doesn't go around the block.
+CREATE OR REPLACE FUNCTION public.kutup_target_blocked(kind text, target uuid) RETURNS text
+    LANGUAGE sql STABLE
+    AS $$
+    WITH RECURSIVE folder AS (
+        SELECT CASE kind WHEN 'file' THEN (SELECT f.collection_id FROM drive_files f WHERE f.id = target)
+                         ELSE target END AS id
+    ), above AS (
+        SELECT id FROM folder
+        UNION
+        SELECT c.parent_collection_id FROM drive_collections c JOIN above a ON c.id = a.id
+    )
+    SELECT b.blocked_reason FROM drive_public_shares b
+     WHERE b.blocked_at IS NOT NULL
+       AND (b.target_id = target
+            OR (b.share_type = 'collection'
+                AND (b.target_id = (SELECT id FROM folder)
+                     OR (b.include_subfolders AND b.target_id IN (SELECT id FROM above WHERE id IS NOT NULL)))))
+     ORDER BY (b.blocked_reason = 'legalOrder') DESC, b.blocked_at
+     LIMIT 1
+$$;
+
 -- The folders a link that includes subfolders opens: `root` and those below
 -- it, each live and none under a folder an operator blocked links to. The one
 -- place that decides it. UNION, not UNION ALL: a loop would end, not hang.
