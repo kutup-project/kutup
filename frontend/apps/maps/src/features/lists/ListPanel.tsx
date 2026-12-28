@@ -66,7 +66,7 @@ function OpenList({ cid, shareId, fid }: { cid: string | null; shareId: string |
   const [picked, setPicked] = useState<{ folder: Folder; file: DriveFile } | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
 
-  const listsLoaded = byItself ? files.isSuccess : folders.isSuccess && (!folder?.key || files.isSuccess)
+  const listsLoaded = byItself ? files.isSuccess : folders.isSuccess && (Boolean(folder) || !folders.data.pending) && (!folder?.key || files.isSuccess)
   const refetching = folders.isFetching || files.isFetching
   useEffect(() => {
     if (picked || failure || !listsLoaded) return

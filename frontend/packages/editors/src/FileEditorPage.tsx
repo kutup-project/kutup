@@ -134,7 +134,7 @@ function FolderFile({ cid, fid }: { cid: string; fid: string }) {
         folder,
         file: files.data?.find((f) => f.id === fid),
         sharedFile: undefined,
-        loaded: folders.isSuccess && (!folder || !source.isOpen(folder) || files.isSuccess),
+        loaded: folders.isSuccess && (Boolean(folder) || !folders.data.pending) && (!folder || !source.isOpen(folder) || files.isSuccess),
         refetching: folders.isFetching || files.isFetching,
         failed: folders.isError || files.isError,
       }}

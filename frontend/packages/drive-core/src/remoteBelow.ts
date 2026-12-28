@@ -17,13 +17,35 @@ type Row = FolderBelowWireV1 & { createdAt: string }
 const known = new Map<string, Row[]>()
 const asking = new Map<string, Promise<boolean>>()
 const asked = new Map<string, number>()
+/** The shares whose server answered, or failed to, at least once. */
+const answered = new Set<string>()
+/** Moves on when a folder list drawn before would now differ. */
+let version = 0
 
 /** The folder list is read again after every change here; another server is not asked each time. */
 const ASK_EVERY_MS = 30_000
 
-/** `refreshRemoteBelow`, unless it was just asked. */
+/** `refreshRemoteBelow`, or the answer still on its way, unless it was just asked. */
 export async function askRemoteBelow(shareId: string): Promise<boolean> {
+  const pending = asking.get(shareId)
+  if (pending) return pending
   return Date.now() - (asked.get(shareId) ?? -Infinity) < ASK_EVERY_MS ? false : refreshRemoteBelow(shareId)
+}
+
+/**
+ * Calls `onChange` when an answer makes a folder list drawn at `drawn`
+ * (`withRemoteBelow`) out of date, those that came while it was drawn
+ * included. Call it once that list is in use.
+ */
+export function followRemoteBelow(shareIds: string[], drawn: number, onChange: () => void): void {
+  let seen = drawn
+  for (const shareId of shareIds) {
+    void askRemoteBelow(shareId).then(() => {
+      if (version === seen) return
+      seen = version
+      onChange()
+    })
+  }
 }
 
 /** Asks one share's server for the folders below it; whether they changed. */
@@ -43,7 +65,14 @@ export function refreshRemoteBelow(shareId: string): Promise<boolean> {
         known.set(shareId, rows)
         return true
       })
-      .finally(() => asking.delete(shareId))
+      .then((changed) => {
+        asking.delete(shareId)
+        const first = !answered.has(shareId)
+        answered.add(shareId)
+        // The last first answer too: until it, a folder may still turn up.
+        if (changed || (first && asking.size === 0)) version += 1
+        return changed
+      })
     asking.set(shareId, pending)
   }
   return pending
@@ -53,13 +82,20 @@ export function refreshRemoteBelow(shareId: string): Promise<boolean> {
  * The folders of `remote` (each shared by itself from another server) with
  * those known below them. An id that is already someone else's place, here
  * or in another share, is not taken: another server chooses its ids.
+ * `pending`: a server has not answered yet, so more may turn up.
  */
-export async function withRemoteBelow(remote: Folder[], taken: Iterable<string>): Promise<Folder[]> {
+export async function withRemoteBelow(
+  remote: Folder[],
+  taken: Iterable<string>,
+): Promise<{ folders: Folder[]; pending: boolean; drawn: number }> {
+  // All of it as it is now: an answer that comes while folders open is `followRemoteBelow`'s.
+  const drawn = version
+  const pending = remote.some((f) => !answered.has(f.remoteShareId!))
+  const lists = remote.map((top) => ({ top, rows: known.get(top.remoteShareId!) ?? [] }))
   const ids = new Set(taken)
   const direct = new Map(remote.map((f) => [f.id, f]))
   const below: Folder[] = []
-  for (const top of remote) {
-    const rows = known.get(top.remoteShareId!) ?? []
+  for (const { top, rows } of lists) {
     const found = await openFoldersBelow(
       rows.map(
         (row): CollectionRowWithTimes =>
@@ -85,5 +121,5 @@ export async function withRemoteBelow(remote: Folder[], taken: Iterable<string>)
       }
     }
   }
-  return [...below, ...remote]
+  return { folders: [...below, ...remote], pending, drawn }
 }

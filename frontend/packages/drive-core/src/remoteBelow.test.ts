@@ -8,7 +8,7 @@ vi.mock('./keyring', () => ({ folderKeyAt: (folder: { key: Uint8Array }) => Prom
 const get = vi.fn()
 vi.mock('@kutup/session/client', () => ({ default: { get } }))
 
-const { askRemoteBelow, refreshRemoteBelow, withRemoteBelow } = await import('./remoteBelow')
+const { askRemoteBelow, followRemoteBelow, refreshRemoteBelow, withRemoteBelow } = await import('./remoteBelow')
 const { folderLocation } = await import('./model')
 
 const share = (id: string, remoteShareId: string) =>
@@ -27,10 +27,14 @@ describe('the folders below one shared from another server', () => {
 
   it('show once their server answered, reached through the share', async () => {
     const top = share('top', 's1')
-    expect(await withRemoteBelow([top], [])).toEqual([top])
+    expect(await withRemoteBelow([top], [])).toMatchObject({ folders: [top], pending: true })
     lists([row('sub', 'top'), row('deep', 'sub')])
     expect(await refreshRemoteBelow('s1')).toBe(true)
-    const [sub, deep, last] = await withRemoteBelow([top], [])
+    const {
+      folders: [sub, deep, last],
+      pending,
+    } = await withRemoteBelow([top], [])
+    expect(pending).toBe(false)
     expect(last).toBe(top)
     expect(sub).toMatchObject({ source: 'remote', remoteShareId: 's1', fromAbove: true, parentId: 'top', name: 'SUB', canUpload: true, canManage: false })
     expect(folderLocation(sub)).toEqual({ kind: 'remote', shareId: 's1', below: { folder: 'sub' } })
@@ -48,10 +52,10 @@ describe('the folders below one shared from another server', () => {
     await refreshRemoteBelow('s2')
     get.mockRejectedValueOnce(new Error('network'))
     expect(await refreshRemoteBelow('s2')).toBe(false)
-    expect(await withRemoteBelow([top], [])).toHaveLength(2)
+    expect((await withRemoteBelow([top], [])).folders).toHaveLength(2)
     get.mockRejectedValueOnce({ isAxiosError: true, response: { status: 404 } })
     expect(await refreshRemoteBelow('s2')).toBe(true)
-    expect(await withRemoteBelow([top], [])).toHaveLength(1)
+    expect((await withRemoteBelow([top], [])).folders).toHaveLength(1)
   })
 
   it('never take the place of a folder here, and one shared by itself keeps its share', async () => {
@@ -59,9 +63,34 @@ describe('the folders below one shared from another server', () => {
     const itself = share('both', 's4')
     lists([row('mine', 'top3'), row('both', 'top3')])
     await refreshRemoteBelow('s3')
-    const found = await withRemoteBelow([top, itself], ['mine'])
+    const { folders: found } = await withRemoteBelow([top, itself], ['mine'])
     expect(found.map((f) => f.id)).toEqual(['top3', 'both'])
     expect(found[1]).toMatchObject({ remoteShareId: 's4', parentId: 'top3' })
     expect(found[1].fromAbove).toBeUndefined()
+  })
+
+  it('are drawn again once an answer comes, also one that came while they were drawn or brought nothing', async () => {
+    const [slow, quick] = [share('top5', 's5'), share('top6', 's6')]
+    let answer!: (value: { data: object[] }) => void
+    get.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    void askRemoteBelow('s5')
+    lists([row('sub6', 'top6')])
+    const asked = askRemoteBelow('s6')
+    const { pending, drawn } = await withRemoteBelow([slow, quick], [])
+    expect(pending).toBe(true)
+    await asked
+    const again = vi.fn()
+    followRemoteBelow(['s5', 's6'], drawn, again)
+    await vi.waitFor(() => expect(again).toHaveBeenCalledTimes(1))
+    const next = await withRemoteBelow([slow, quick], [])
+    expect(next).toMatchObject({ pending: true })
+    expect(next.folders.map((f) => f.id)).toContain('sub6')
+    answer({ data: [] })
+    await vi.waitFor(() => expect(again).toHaveBeenCalledTimes(2))
+    expect((await withRemoteBelow([slow, quick], [])).pending).toBe(false)
+    // Nothing new: left as it is.
+    followRemoteBelow(['s5', 's6'], (await withRemoteBelow([slow, quick], [])).drawn, again)
+    await askRemoteBelow('s5')
+    expect(again).toHaveBeenCalledTimes(2)
   })
 })

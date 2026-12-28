@@ -60,6 +60,8 @@ export interface FolderTree<F extends FolderView = FolderView> {
   looseTopLevel: F[]
   sharedWithMe: F[]
   childrenOf: (id: string) => F[]
+  /** Some are still being asked for (federation): one not found may still turn up. */
+  pending?: boolean
 }
 
 /** A photo's or video's details (Kutup's MediaMetadataV1 names). */
