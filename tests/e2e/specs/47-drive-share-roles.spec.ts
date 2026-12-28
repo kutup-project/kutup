@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '../fixtures/test'
 import { appUrl, newAccount, openDrive, registerAccount } from '../fixtures/apps'
 import { createFolder, createNote, item, itemAction, noteLive, openItem } from '../fixtures/drive'
+import { saves } from '../fixtures/writes'
 
 const PASSWORD = 'Deneme123*ShareRolesPassword'
 
@@ -108,8 +109,7 @@ test('a folder manager changes what someone may do in a folder without sharing i
 
   // Deleting what they added is offered only to someone who can add.
   await roleMenu(a).click()
-  await a.getByRole('menuitemcheckbox', { name: 'Can delete files they added' }).click()
-  await expect(a.getByText(/access is updated/).first()).toBeVisible({ timeout: 30_000 })
+  await saves(a, 'POST', /\/drive\/collections\/[^/]+\/share$/, () => a.getByRole('menuitemcheckbox', { name: 'Can delete files they added' }).click())
 
   await a.reload()
   await itemAction(a, folder, 'Share')

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '../fixtures/test'
 import { apiUrl, appUrl, newAccount, registerAccount } from '../fixtures/apps'
 import { openWhenArrived } from '../fixtures/mail'
+import { saves } from '../fixtures/writes'
 
 // Composer defaults (docs/plans/mail-parity.md, P4), as Proton's: the
 // default font and size reach the sent HTML; Composer mode "Plain text"
@@ -11,8 +12,7 @@ const PASSWORD = 'Deneme123*MailComposerFormatPassword'
 
 async function choose(mail: Page, label: string, option: string) {
   await mail.getByRole('combobox', { name: label, exact: true }).click()
-  await mail.getByRole('option', { name: option }).click()
-  await expect(mail.getByText('Preference saved.').last()).toBeVisible({ timeout: 30_000 })
+  await saves(mail, 'PATCH', /\/mail\/settings$/, () => mail.getByRole('option', { name: option }).click())
 }
 
 test('composer defaults: font and size sent, plain text mode, switching keeps the text', async ({ browser, request }) => {
