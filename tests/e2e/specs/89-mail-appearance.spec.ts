@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '../fixtures/test'
 import { apiUrl, appUrl, newAccount, registerAccount } from '../fixtures/apps'
+import { saves } from '../fixtures/writes'
 
 // Appearance (docs/plans/mail-parity.md, P2), as Proton's Layouts: the
 // reading pane beside or below the list, compact rows, a composer that
@@ -139,7 +140,7 @@ test('conversation grouping: a reply joins its conversation in one row; off list
   // Marking the row read marks the whole conversation.
   const row = mail.getByRole('listitem').filter({ has: rows }).first()
   await row.click({ button: 'right' })
-  await mail.getByRole('menuitem', { name: 'Mark as read' }).click()
+  await saves(mail, 'PATCH', /\/mail\/messages$/, () => mail.getByRole('menuitem', { name: 'Mark as read' }).click())
   await mail.reload()
   await row.click({ button: 'right' })
   await expect(mail.getByRole('menuitem', { name: 'Mark as unread' })).toBeVisible()

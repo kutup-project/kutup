@@ -160,3 +160,21 @@ shows the previous one's text whole.
 
 **Rule for specs:** before typing where another tab has just typed, wait for
 all of its text.
+
+## Specs 47, 89 and 105: leaving before the save went out, fixed 2026-12-28
+
+Master run 52358401375 failed at `47-drive-share-roles.spec.ts:118`,
+`105-mail-composer-format.spec.ts:50` and `89-mail-appearance.spec.ts:145`.
+All three make a change and reload or leave the page at once, which cuts off
+a request still on its way:
+
+- 47 and 105 waited for the "saved" notice, but make two changes in a row:
+  the first one's notice, still on screen, answered for the second.
+- 89 marked a conversation read and reloaded without waiting at all.
+
+`saves` (`tests/e2e/fixtures/writes.ts`) makes the change and waits for the
+server's answer to that very request. Spec 91 had the same pattern and uses
+it too.
+
+**Rule for specs:** a notice proves a save only when no other can be on
+screen; before a reload or a navigation, wait for the request (`saves`).

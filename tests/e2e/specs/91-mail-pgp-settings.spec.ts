@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '../fixtures/test'
 import { apiUrl, appUrl, newAccount, registerAccount } from '../fixtures/apps'
+import { saves } from '../fixtures/writes'
 
 // PGP settings (docs/plans/mail-parity.md, P2), as Proton's External PGP
 // settings: "Attach public key" starts each new message with your key
@@ -37,7 +38,7 @@ test('attach public key, and an Inline signed message the reader verifies', asyn
   await mail.getByRole('checkbox', { name: /Attach public key/ }).click()
   await expect(mail.getByText('Preference saved.').first()).toBeVisible({ timeout: 30_000 })
   await mail.getByRole('combobox', { name: 'Default PGP scheme' }).click()
-  await mail.getByRole('option', { name: 'Inline' }).click()
+  await saves(mail, 'PATCH', /\/mail\/settings$/, () => mail.getByRole('option', { name: 'Inline' }).click())
   await expect(mail.getByRole('combobox', { name: 'Default PGP scheme' })).toHaveText('Inline', { timeout: 30_000 })
   if (SHOTS) await mail.screenshot({ path: `${SHOTS}/pgp-settings.png` })
 
