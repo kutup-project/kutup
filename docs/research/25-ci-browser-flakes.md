@@ -160,3 +160,30 @@ shows the previous one's text whole.
 
 **Rule for specs:** before typing where another tab has just typed, wait for
 all of its text.
+
+## Specs 47, 89 and 105: requests sent late, an app regression, fixed 2026-12-28
+
+Master run 52358401375 failed at `47-drive-share-roles.spec.ts:118`,
+`105-mail-composer-format.spec.ts:50` and `89-mail-appearance.spec.ts:145`,
+and again at the same three lines when its failed jobs were run again. The
+same lines twice is not chance: they had passed on every run before the
+package updates of #525.
+
+All three make a change and reload or leave the page at once. axios 1.20 sent
+the request in the same turn. 1.23 first looks for an XSRF cookie through the
+browser's asynchronous cookie store (`lib/adapters/xhr.js`), so a page left in
+between never sends it: a change made just before closing or reloading a tab
+could be lost. Kutup has no such cookie. `withXSRFToken = false`
+(`@kutup/session/client`) skips the look-up, for the app's client and the
+default instance; `clientSendsAtOnce.test.ts` holds it, with a cookie store
+that never answers.
+
+The specs had a weakness of their own: 47 and 105 waited for the "saved"
+notice after two changes in a row, where the first one's notice answers for
+the second, and 89 did not wait at all. They, and 91, now use `saves`
+(`tests/e2e/fixtures/writes.ts`), which waits for the server's answer to that
+very request.
+
+**Rules:** before a reload or a navigation, a spec waits for the request
+(`saves`), not for a notice. The same spec failing at the same line twice
+after a package update is a finding about the package, not a flake.
