@@ -49,6 +49,8 @@ export interface AccessLink {
   allowDownload: boolean
   /** Whether signed-in people with the link may ask to join its album (docs/plans/photos-join-from-link.md). */
   allowJoin: boolean
+  /** Whether it also opens the folders below (docs/plans/drive-shared-subfolders.md). */
+  includeSubfolders: boolean
 }
 
 export interface AccessFederated {

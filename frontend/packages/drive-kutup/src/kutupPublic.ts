@@ -20,7 +20,7 @@ const kutup = (file: PublicFileView) => file as PublicFile
 
 export const kutupPublicSource: PublicSource = {
   // The app origins first: a document's address on Office comes from them.
-  loadShare: async (token, password) => (await loadAppDirectory(), loadShare(token, password)),
+  loadShare: async (token, password, folderId) => (await loadAppDirectory(), loadShare(token, password, folderId)),
   failure: publicFailure,
   retryAfter: publicRetryAfter,
   readable: (file) => Boolean(kutup(file).fileKey),
@@ -28,6 +28,6 @@ export const kutupPublicSource: PublicSource = {
   download: (token, file) => downloadPublicFile(token, kutup(file)),
   openPlayback: (token, file, signal, onProgress, onFallback) => openPublicFilePlayback(token, kutup(file), signal, onProgress, onFallback),
   // Office reads the document with the link's key, from the fragment.
-  documentUrl: (token, file) => publicDocumentUrl(token, file.row.id, window.location.hash),
+  documentUrl: (token, file, folderId) => publicDocumentUrl(token, file.row.id, window.location.hash, folderId),
   report: reportPublicLink,
 }

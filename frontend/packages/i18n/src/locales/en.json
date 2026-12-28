@@ -336,6 +336,8 @@
     "failed": "The report could not be sent. Try again in a while."
   },
   "linkSettings": {
+    "subfolders": "Include subfolders",
+    "subfoldersHint": "People with the link also see the folders inside this one, now and later. Off: only this folder's own files.",
     "open": "Link settings",
     "openFor": "Settings for this link",
     "title": "Link settings",

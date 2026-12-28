@@ -15,6 +15,7 @@ import {
   type ContentCommitment,
   type DriveObjectExpected,
 } from '@kutup/crypto'
+import { openFolderBelowV1, type FolderBelowWireV1 } from '@kutup/crypto/folderTree'
 import { unlockCollectionKeyring, type EpochLinkV1 } from '@kutup/crypto/collectionKeyring'
 import { fileKeyAtV1 } from '@kutup/crypto/fileKeyring'
 import { editorKindFor } from '@kutup/drive-core/editorKind'
@@ -53,6 +54,8 @@ interface ShareInfo {
   file?: PublicFileRow
   /** A collection's kind: `album` is Photos'. */
   collectionKind?: string
+  /** Whether a folder's link also opens the folders below (docs/plans/drive-shared-subfolders.md). */
+  includeSubfolders?: boolean
 }
 
 export interface PublicFileRow {
@@ -88,8 +91,28 @@ export interface PublicShare {
   shareType: 'collection' | 'file'
   /** Who shared it (`alice@example.org`). */
   ownerAccount: string
-  /** The folder's files, or the one file. */
+  /** The folder's files (of the folder asked for), or the one file. */
   files: PublicFile[]
+  /** The folders below the shared one that the link opens; none for a file's link. */
+  folders: PublicFolder[]
+  /** The folder `files` are in; null for the shared one itself. */
+  folderId: string | null
+}
+
+/** A folder below a link's folder. */
+export interface PublicFolder {
+  id: string
+  /** The folder it is in; null when that is the shared folder itself. */
+  parentId: string | null
+  name: string
+  createdAt: string
+}
+
+/** A folder this page holds the key of. */
+interface OpenFolder {
+  id: string
+  key: Uint8Array
+  keyEpoch: number
 }
 
 export type PublicFailure =
@@ -168,9 +191,10 @@ export function viewerToken(): string {
 /**
  * The link's files, opened with the key from its fragment. A protected link
  * answers `passwordRequired` until `password` is given (the page asks for
- * it); the password is then remembered for this page's later reads.
+ * it); the password is then remembered for this page's later reads. `folderId`:
+ * the files of a folder below the shared one, when the link opens those.
  */
-export async function loadShare(token: string, password?: string): Promise<PublicShare> {
+export async function loadShare(token: string, password?: string, folderId?: string | null): Promise<PublicShare> {
   const secret = linkKey()
   if (!secret) throw new PublicLinkError('missingKey')
   let share: ShareInfo
@@ -195,11 +219,14 @@ export async function loadShare(token: string, password?: string): Promise<Publi
   if (share.collectionKind === 'album' && (await goToLinkHome('photos', token))) {
     return new Promise<PublicShare>(() => undefined)
   }
-  const files = share.shareType === 'file' ? [await loadFile(share, key)] : await loadFolder(token, share, key)
-  return { shareType: share.shareType, ownerAccount: share.ownerAccount, files }
+  const { shareType, ownerAccount } = share
+  if (shareType === 'file') return { shareType, ownerAccount, files: [await loadFile(share, key)], folders: [], folderId: null }
+  return { shareType, ownerAccount, ...(await loadFolder(token, share, key, folderId ?? null)) }
 }
 
-async function loadFolder(token: string, share: ShareInfo, key: Uint8Array): Promise<PublicFile[]> {
+type OpenedFolder = Pick<PublicShare, 'files' | 'folders' | 'folderId'>
+
+async function loadFolder(token: string, share: ShareInfo, key: Uint8Array, asked: string | null): Promise<OpenedFolder> {
   let collectionKey: Uint8Array
   try {
     collectionKey = await openPublicLinkCollectionKeyV1(share.collectionKeyEnvelope, key, {
@@ -210,16 +237,29 @@ async function loadFolder(token: string, share: ShareInfo, key: Uint8Array): Pro
   } catch {
     throw new PublicLinkError('badKey')
   }
-  // Older folder keys, for files stored before the folder's last rotation:
-  // unlocked through its owner-signed history, fetched only if needed.
+  const top: OpenFolder = { id: share.targetId, key: collectionKey, keyEpoch: share.collectionKeyEpoch }
+  const below = share.includeSubfolders ? await loadFoldersBelow(token, share, top) : []
+  const folderId = asked === share.targetId ? null : asked
+  const at = folderId ? below.find((f) => f.id === folderId) : top
+  // Moved out, trashed, or never the link's.
+  if (!at) throw new PublicLinkError('notFound')
+  return {
+    folderId,
+    folders: below.map(({ id, parentId, name, createdAt }) => ({ id, parentId, name, createdAt })),
+    files: await loadFiles(token, share, at),
+  }
+}
+
+/** Every key of `folder`, by epoch: the older ones through its owner-signed history, fetched only if needed. */
+function keysOf(token: string, share: ShareInfo, folder: OpenFolder): (epoch: number) => Promise<Uint8Array> {
   let keyring: Promise<Uint8Array[]> | null = null
-  const keyAt = (epoch: number): Promise<Uint8Array> => {
-    if (epoch === share.collectionKeyEpoch) return Promise.resolve(collectionKey)
+  return (epoch) => {
+    if (epoch === folder.keyEpoch) return Promise.resolve(folder.key)
     keyring ??= api
-      .get<EpochLinkV1[]>(`${shareBase(token)}/epochs`, { headers: linkHeaders(token) })
+      .get<EpochLinkV1[]>(`${shareBase(token)}/epochs`, { headers: linkHeaders(token), params: folderParam(share, folder) })
       .then(({ data: chain }) => {
-        if (chain.length !== share.collectionKeyEpoch) throw new Error('incomplete folder key history')
-        return unlockCollectionKeyring(collectionKey, share.targetId, share.ownerAccountId, share.ownerAuthorityPublicKey, chain)
+        if (chain.length !== folder.keyEpoch) throw new Error('incomplete folder key history')
+        return unlockCollectionKeyring(folder.key, folder.id, share.ownerAccountId, share.ownerAuthorityPublicKey, chain)
       })
     return keyring.then((keys) => {
       const key = keys[epoch - 1]
@@ -227,7 +267,54 @@ async function loadFolder(token: string, share: ShareInfo, key: Uint8Array): Pro
       return key
     })
   }
-  const { data } = await api.get<PublicFileRow[]>(`${shareBase(token)}/files`, { headers: linkHeaders(token) })
+}
+
+const folderParam = (share: ShareInfo, folder: OpenFolder) => (folder.id === share.targetId ? undefined : { folder: folder.id })
+
+/**
+ * The folders below the shared one, each opened from its parent's key. One
+ * that does not open is left out, and so is what is below it: its key can't
+ * be reached.
+ */
+async function loadFoldersBelow(token: string, share: ShareInfo, top: OpenFolder): Promise<(PublicFolder & OpenFolder)[]> {
+  const { data } = await api.get<(FolderBelowWireV1 & { createdAt: string })[]>(`${shareBase(token)}/folders`, { headers: linkHeaders(token) })
+  const children = new Map<string, typeof data>()
+  for (const row of data) children.set(row.parentId, [...(children.get(row.parentId) ?? []), row])
+  const owner = { accountId: share.ownerAccountId, authorityPublicKey: share.ownerAuthorityPublicKey }
+  const opened: (PublicFolder & OpenFolder)[] = []
+  let level: OpenFolder[] = [top]
+  while (level.length > 0) {
+    const next = await Promise.all(
+      level.flatMap((parent) => {
+        const keyAt = keysOf(token, share, parent)
+        const rows = children.get(parent.id) ?? []
+        // Each folder once, whatever the list says: a loop ends here.
+        children.delete(parent.id)
+        return rows.map((row) =>
+          keyAt(row.parentKeyEpoch)
+            .then((parentKey) => openFolderBelowV1(row, parentKey, owner))
+            .then(({ key, name }) => ({
+              id: row.id,
+              parentId: row.parentId === top.id ? null : row.parentId,
+              name,
+              createdAt: row.createdAt,
+              key,
+              keyEpoch: row.keyEpoch,
+            }))
+            .catch(() => null),
+        )
+      }),
+    )
+    const found = next.filter((f) => f !== null)
+    opened.push(...found)
+    level = found
+  }
+  return opened
+}
+
+async function loadFiles(token: string, share: ShareInfo, folder: OpenFolder): Promise<PublicFile[]> {
+  const keyAt = keysOf(token, share, folder)
+  const { data } = await api.get<PublicFileRow[]>(`${shareBase(token)}/files`, { headers: linkHeaders(token), params: folderParam(share, folder) })
   return Promise.all(
     data.map(async (row) => {
       const opened = await keyAt(row.keyEpoch)

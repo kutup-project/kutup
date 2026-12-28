@@ -42,6 +42,7 @@ export function LinkSettingsDialog({
   target,
   downloads = false,
   joining = false,
+  subfolders = false,
   onClose,
 }: {
   link: LinkSettingsLink | null
@@ -50,6 +51,8 @@ export function LinkSettingsDialog({
   downloads?: boolean
   /** Offer the "people with the link can join" switch (album links: docs/plans/photos-join-from-link.md). */
   joining?: boolean
+  /** Offer the "subfolders" switch (folder links: docs/plans/drive-shared-subfolders.md). */
+  subfolders?: boolean
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -70,6 +73,8 @@ export function LinkSettingsDialog({
   const [downloadsOn, setDownloadsOn] = useState(true)
   const initialJoining = link?.allowJoin ?? false
   const [joiningOn, setJoiningOn] = useState(false)
+  const initialSubfolders = link?.includeSubfolders ?? false
+  const [subfoldersOn, setSubfoldersOn] = useState(false)
 
   const linkId = link?.id
   useEffect(() => {
@@ -78,6 +83,7 @@ export function LinkSettingsDialog({
     setExpiry(link.expiresAt ? dateValue(new Date(link.expiresAt)) : '')
     setDownloadsOn(link.allowDownload ?? true)
     setJoiningOn(link.allowJoin ?? false)
+    setSubfoldersOn(link.includeSubfolders ?? false)
     setCurrent(null)
     setUnreadable(false)
     setDiscarding(false)
@@ -121,7 +127,8 @@ export function LinkSettingsDialog({
   const expiryChanged = newExpiry !== initialExpiry
   const downloadsChanged = downloads && downloadsOn !== initialDownloads
   const joiningChanged = joining && joiningOn !== initialJoining
-  const dirty = passwordChanged || expiryChanged || downloadsChanged || joiningChanged
+  const subfoldersChanged = subfolders && subfoldersOn !== initialSubfolders
+  const dirty = passwordChanged || expiryChanged || downloadsChanged || joiningChanged || subfoldersChanged
   const tooLong = [...password].length > maxChars
   const expiryInvalid = expiryShown && (expiry === '' ? expiryRequired : expiry < min || (max !== undefined && expiry > max))
   const invalid = tooLong || expiryInvalid || passwordMissing
@@ -145,6 +152,7 @@ export function LinkSettingsDialog({
         expiresAt: expiryChanged ? (newExpiry ? endOfDay(newExpiry) : null) : undefined,
         allowDownload: downloadsChanged ? downloadsOn : undefined,
         allowJoin: joiningChanged ? joiningOn : undefined,
+        includeSubfolders: subfoldersChanged ? subfoldersOn : undefined,
       },
       {
         onSuccess: () => {
@@ -205,6 +213,24 @@ export function LinkSettingsDialog({
               </p>
             ) : null}
           </section>
+
+          {subfolders ? (
+            <section className="space-y-2">
+              <div className="flex items-start gap-3">
+                <Checkbox
+                  id="link-subfolders-on"
+                  checked={subfoldersOn}
+                  disabled={save.isPending}
+                  onCheckedChange={(value) => setSubfoldersOn(value === true)}
+                  data-testid="link-subfolders-toggle"
+                />
+                <div className="space-y-0.5">
+                  <Label htmlFor="link-subfolders-on">{t('linkSettings.subfolders')}</Label>
+                  <p className="text-xs text-muted-foreground">{t('linkSettings.subfoldersHint')}</p>
+                </div>
+              </div>
+            </section>
+          ) : null}
 
           {downloads ? (
             <section className="space-y-2">

@@ -104,11 +104,13 @@ export function openFile(navigate: NavigateFunction, folder: Pick<Folder, 'id' |
  * A public link's folder page, in Drive. `hash` is the link's fragment
  * (`#v1.…`): the key goes along, never through a server.
  */
-export function publicFolderUrl(token: string, hash: string): string {
-  return appUrl('drive', `/s/${encodeURIComponent(token)}${hash}`)
+export function publicFolderUrl(token: string, hash: string, folderId: string | null = null): string {
+  const folder = folderId ? `?folder=${encodeURIComponent(folderId)}` : ''
+  return appUrl('drive', `/s/${encodeURIComponent(token)}${folder}${hash}`)
 }
 
-/** A document in a public link's folder, on Office; `hash` as above. */
-export function publicDocumentUrl(token: string, fileId: string, hash: string): string {
-  return appUrl('office', `/s/${encodeURIComponent(token)}/${encodeURIComponent(fileId)}${hash}`)
+/** A document in a public link's folder (or the one below it named `folderId`), on Office; `hash` as above. */
+export function publicDocumentUrl(token: string, fileId: string, hash: string, folderId: string | null = null): string {
+  const folder = folderId ? `?folder=${encodeURIComponent(folderId)}` : ''
+  return appUrl('office', `/s/${encodeURIComponent(token)}/${encodeURIComponent(fileId)}${folder}${hash}`)
 }

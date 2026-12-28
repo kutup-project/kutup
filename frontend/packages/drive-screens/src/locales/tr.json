@@ -216,6 +216,8 @@
     "withFiles_other": "İçinde {{count}} dosya"
   },
   "public": {
+    "path": "Klasör yolu",
+    "top": "Paylaşılan klasör",
     "title": "Paylaşılan dosyalar",
     "decrypting": "Bu cihazda şifre çözülüyor…",
     "description_one": "{{count}} dosya, bu bağlantıdaki anahtarla tarayıcınızda çözüldü.",

@@ -169,6 +169,8 @@ export function useCreatePublicLink(app: 'drive' | 'photos' = 'drive') {
       id,
       shareType: 'collection',
       targetId: folder.id,
+      // A folder's link opens what is below it too; an album has no folders.
+      includeSubfolders: app === 'drive',
       collectionKeyEnvelope,
       ownerLinkKeyEnvelope,
     })

@@ -336,6 +336,8 @@
     "failed": "Bildirim gönderilemedi. Biraz sonra yeniden deneyin."
   },
   "linkSettings": {
+    "subfolders": "Alt klasörleri dahil et",
+    "subfoldersHint": "Bağlantıya sahip kişiler bu klasörün içindeki klasörleri de görür, sonradan eklenenler dahil. Kapalıyken yalnızca bu klasörün kendi dosyaları görünür.",
     "open": "Bağlantı ayarları",
     "openFor": "Bu bağlantının ayarları",
     "title": "Bağlantı ayarları",

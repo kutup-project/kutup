@@ -216,6 +216,8 @@
     "withFiles_other": "{{count}} files inside"
   },
   "public": {
+    "path": "Folder path",
+    "top": "Shared folder",
     "title": "Shared files",
     "decrypting": "Decrypting on this device…",
     "description_one": "{{count}} file, decrypted in your browser with the key in this link.",
