@@ -365,7 +365,7 @@ compose exec -T postgres psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB
 # sign-in (exit 3); the profile is then signed out. Last, since it restarts
 # the server.
 cli_tmp="$(mktemp -d)"
-cli() { XDG_DATA_HOME="$cli_tmp/data" KUTUP_PASSWORD="InstanceCheck123!$$" "$root_dir/target/debug/kutup" --profile reset "$@"; }
+cli() { XDG_DATA_HOME="$cli_tmp/data" KUTUP_PASSWORD="InstanceCheck123!$$" "${CARGO_TARGET_DIR:-$root_dir/target}/debug/kutup" --profile reset "$@"; }
 cli_user="instance$(date +%s | tail -c 7)"
 cargo build -q -p kutup-cli
 cli register --server "http://127.0.0.1:$port" --username "$cli_user" >/dev/null

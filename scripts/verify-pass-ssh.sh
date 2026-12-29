@@ -41,8 +41,8 @@ cd "$(dirname "$0")/.."
 echo "==> building kutup-cli and the vault tool…"
 cargo build -q -p kutup-cli
 cargo build -q -p kutup-pass --example vault
-BIN="target/debug/kutup"
-VAULT_TOOL="target/debug/examples/vault"
+BIN="${CARGO_TARGET_DIR:-target}/debug/kutup"
+VAULT_TOOL="${CARGO_TARGET_DIR:-target}/debug/examples/vault"
 
 pass() { printf '  \033[32mok\033[0m  %s\n' "$1"; }
 fail() { printf '  \033[31mFAIL\033[0m %s\n' "$1"; exit 1; }
