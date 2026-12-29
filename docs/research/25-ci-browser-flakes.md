@@ -198,3 +198,22 @@ conversation shows a new one only once it was sent and read back; the other
 side had it first, which is what the spec waits for. A message sent while the
 timer is being set now waits for it and carries it, and is not sent if setting
 it fails (`apps/chat/src/lib/timerChange.ts`).
+
+## Spec 165 (group link): a toast over an open list, fixed 2026-12-29
+
+Master run 52473883782 failed at `165-chat-group-link.spec.ts:68`, choosing an
+option of the "who can use the link" list, with the list open
+(`menus=1 radixHidden=10 bodyPointer=none`).
+
+It is an app bug. Sonner puts its toasts above everything, and "Group picture
+changed." sits in the bottom right corner, where that list opens when its box
+is low in the panel. With the box scrolled there, `elementFromPoint` on the
+option answered the toast, and the click waited about 4 seconds for the toast
+to go (four of four tries). Under the pointer a toast's timer is paused, so
+it does not go at all; that this is what used up the runner's 15 seconds is
+the likely reading, not something its sanitized log can show.
+
+Layers now, in `@kutup/ui`: dialogs and popovers 50 (the photo editor 60),
+toasts 65, open lists and menus 70. Popovers stay with the dialogs, because a
+dialog can open from one. The spec opens the list at that place and checks the
+order.
