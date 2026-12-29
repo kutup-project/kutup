@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '../fixtures/test'
 import { appUrl, newAccount, openDrive, registerAccount } from '../fixtures/apps'
-import { createFolder, createNote, item, itemAction, noteLive, openItem } from '../fixtures/drive'
+import { acceptShare, createFolder, createNote, item, itemAction, noteLive, openItem } from '../fixtures/drive'
 import { saves } from '../fixtures/writes'
 
 const PASSWORD = 'Deneme123*ShareRolesPassword'
@@ -50,6 +50,7 @@ test('the owner changes what someone may do with a file without sharing it again
 
   const b = await contextB.newPage()
   await b.goto(appUrl('drive', '/shared'))
+  await acceptShare(b, note)
   await expect(item(b, note)).toBeVisible({ timeout: 60_000 })
   await openItem(b, note)
   const bobEditor = b.locator('.cm-content')
@@ -161,6 +162,7 @@ test('a file an editor passes on says who shared it and whose it is', async ({ b
   // Bob passes it on to Carol from the file page.
   const b = await contextB.newPage()
   await b.goto(appUrl('drive', '/shared'))
+  await acceptShare(b, note)
   await expect(item(b, note)).toBeVisible({ timeout: 60_000 })
   await openItem(b, note)
   await expect(b.locator('.cm-content')).toBeVisible({ timeout: 60_000 })
@@ -175,6 +177,7 @@ test('a file an editor passes on says who shared it and whose it is', async ({ b
   // Carol sees Bob as who shared it, and Alice as its owner.
   const c = await contextC.newPage()
   await c.goto(appUrl('drive', '/shared'))
+  await acceptShare(c, note)
   await expect(item(c, note)).toBeVisible({ timeout: 60_000 })
   // (Carol's only shared item: each name carries its address as a title.)
   await expect(c.locator(`[title^="${bob.username}@"]`).first()).toContainText('From ')

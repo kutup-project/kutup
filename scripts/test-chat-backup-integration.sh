@@ -342,7 +342,7 @@ done
 # contacts, calendar invitations and security keys. After the purge checks
 # above, which expect no account's bytes left.
 for test in drive_blocks_live drive_commit_live drive_integrity_live drive_listing_live \
-  file_shares_live link_password_live link_subfolders_live share_subfolders_live share_revocation_live identity_live \
+  file_shares_live link_password_live link_subfolders_live share_subfolders_live share_invitations_live share_revocation_live identity_live \
   contacts_live calendar_invitations_live security_keys_live; do
   # The Drive origin this server's links live on (a reported link must name it).
   KUTUP_DRIVE_URL="https://drive.$KUTUP_BASE_DOMAIN" \
@@ -365,7 +365,7 @@ compose exec -T postgres psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB
 # sign-in (exit 3); the profile is then signed out. Last, since it restarts
 # the server.
 cli_tmp="$(mktemp -d)"
-cli() { XDG_DATA_HOME="$cli_tmp/data" KUTUP_PASSWORD="InstanceCheck123!$$" "$root_dir/target/debug/kutup" --profile reset "$@"; }
+cli() { XDG_DATA_HOME="$cli_tmp/data" KUTUP_PASSWORD="InstanceCheck123!$$" "${CARGO_TARGET_DIR:-$root_dir/target}/debug/kutup" --profile reset "$@"; }
 cli_user="instance$(date +%s | tail -c 7)"
 cargo build -q -p kutup-cli
 cli register --server "http://127.0.0.1:$port" --username "$cli_user" >/dev/null

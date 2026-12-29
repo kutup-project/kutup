@@ -152,7 +152,7 @@ export function AccessList({ folder }: { folder: Folder }) {
               key={m.accountId}
               icon={person.profile ? <PersonAvatar {...person} /> : <User className="size-4" aria-hidden />}
               name={person.name}
-              detail={[person.profile ? m.account : null, m.includeSubfolders ? null : t('dialogs.access.noSubfolders')].filter(Boolean).join(' · ')}
+              detail={[person.profile ? m.account : null, m.waiting ? t('shareInvitations.waiting') : null, m.includeSubfolders ? null : t('dialogs.access.noSubfolders')].filter(Boolean).join(' · ')}
               control={
                 <>
                   <VerifyPersonButton account={m.account} claimed={{ driveXwingPublicKey: m.drivePublicKey, incarnationId: m.accountIncarnationId }} />

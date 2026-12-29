@@ -3,12 +3,23 @@ import { appOrigin, appUrl } from './apps'
 
 /** Drive's primary navigation: My files, Shared, Trash, … */
 export async function openSection(page: Page, name: 'My files' | 'Shared with me' | 'Shared by me' | 'Trash') {
-  await page.getByRole('link', { name, exact: true }).first().click()
+  // Its name goes on with how many invitations wait, when some do.
+  await page.getByRole('link', { name: new RegExp(`^${name}`) }).first().click()
 }
 
 /** The item called `name` in the current listing (list or grid view). */
 export function item(page: Page, name: string) {
   return page.getByRole('button', { name: `Actions for ${name}`, exact: true })
+}
+
+/**
+ * Accepts what someone here shared (docs/plans/drive-invitations.md): on
+ * Drive's Shared with me, or Photos' Albums, it waits above the list until then.
+ */
+export async function acceptShare(page: Page, name: string) {
+  const accept = page.getByRole('button', { name: `Accept “${name}”`, exact: true })
+  await accept.click({ timeout: 120_000 })
+  await expect(accept).toHaveCount(0, { timeout: 30_000 })
 }
 
 /** Runs one of an item's actions from its menu (Rename, Move to trash, …). */

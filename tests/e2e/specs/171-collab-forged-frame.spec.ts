@@ -1,6 +1,6 @@
 import { expect, test } from '../fixtures/test'
 import { newAccount, openDrive, registerAccount } from '../fixtures/apps'
-import { backFromEditor, createFolder, createNote, item, itemAction, noteLive, noteText, openItem, openNote, typeAtEnd } from '../fixtures/drive'
+import { acceptShare, backFromEditor, createFolder, createNote, item, itemAction, noteLive, noteText, openItem, openNote, typeAtEnd } from '../fixtures/drive'
 
 const PASSWORD = 'Deneme123*ForgedFramePassword'
 
@@ -145,14 +145,8 @@ test('a frame from an unlisted device, or signed by another account, is refused'
 
   // Bob opens the shared note; his edits reach Alice's plain tab only.
   const b = await openDrive(contextB, 'primary', '/shared')
-  await expect.poll(
-    async () => {
-      if ((await item(b, folder).count()) > 0) return true
-      await b.reload()
-      return false
-    },
-    { timeout: 60_000, intervals: [1_000, 2_000] },
-  ).toBe(true)
+  await acceptShare(b, folder)
+  await expect(item(b, folder)).toBeVisible({ timeout: 60_000 })
   await openItem(b, folder)
   await expect(item(b, note)).toBeVisible({ timeout: 60_000 })
   await openItem(b, note)

@@ -139,6 +139,8 @@ pub struct AccessMember {
     pub upload_quota_bytes: Option<i64>,
     /// Whether it covers the folders below (docs/plans/drive-shared-subfolders.md).
     pub include_subfolders: bool,
+    /// Invited, not accepted yet (docs/plans/drive-invitations.md).
+    pub waiting: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
 }
@@ -343,12 +345,13 @@ pub async fn access(
         bool,
         Option<i64>,
         bool,
+        bool,
         OffsetDateTime,
     );
     let members: Vec<MemberRow> = sqlx::query_as(
         "SELECT u.id, u.username, COALESCE(encode(u.account_incarnation_id, 'hex'), ''), COALESCE(kutup_b64(u.drive_xwing_public_key), ''),
                 u.identity_suite, COALESCE(kutup_b64(u.drive_signing_public_key), ''), cs.can_upload, cs.can_delete, cs.upload_quota_bytes,
-                cs.include_subfolders, cs.created_at
+                cs.include_subfolders, cs.accepted_at IS NULL, cs.created_at
          FROM drive_collection_shares cs JOIN accounts u ON u.id = cs.recipient_account_id
          WHERE cs.collection_id = $1 ORDER BY cs.created_at",
     )
@@ -423,6 +426,7 @@ pub async fn access(
                     can_delete,
                     quota,
                     include_subfolders,
+                    waiting,
                     created_at,
                 )| {
                     AccessMember {
@@ -436,6 +440,7 @@ pub async fn access(
                         can_delete,
                         upload_quota_bytes: quota,
                         include_subfolders,
+                        waiting,
                         created_at,
                     }
                 },

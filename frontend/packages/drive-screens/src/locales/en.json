@@ -201,7 +201,7 @@
     "gone": "no longer shared, or its server cannot be reached",
     "remove": "Remove",
     "removeFileTitle": "Remove this file from Shared with me?",
-    "removeFileDescription": "“{{name}}” is on another server. You stop seeing it; to see it again you need a new invite."
+    "removeFileDescription": "You stop seeing “{{name}}”. To see it again you need a new invitation."
   },
   "trash": {
     "empty": "Empty trash",

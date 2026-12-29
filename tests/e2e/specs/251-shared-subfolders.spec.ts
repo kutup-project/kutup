@@ -1,6 +1,6 @@
 import { expect, test } from '../fixtures/test'
 import { appUrl, newAccount, openDrive, registerAccount } from '../fixtures/apps'
-import { backFromEditor, createFolder, createNote, item, itemAction, noteLive, openItem, openSection } from '../fixtures/drive'
+import { acceptShare, backFromEditor, createFolder, createNote, item, itemAction, noteLive, openItem, openSection } from '../fixtures/drive'
 
 // Sharing a folder with someone here shares the folders below it
 // (docs/plans/drive-shared-subfolders.md): they open them, add to them and
@@ -37,6 +37,7 @@ test('a shared folder opens with the folders below it until its owner turns that
   // Bob: one entry in Shared with me, the rest inside it.
   const b = await openDrive(contextB)
   await openSection(b, 'Shared with me')
+  await acceptShare(b, 'Trip')
   await expect(item(b, 'Trip')).toBeVisible({ timeout: 60_000 })
   await expect(item(b, 'Days')).toHaveCount(0)
   await openItem(b, 'Trip')

@@ -188,7 +188,7 @@ async fn file_access(
                   (SELECT bool_or(can) FROM (
                        SELECT cs.can_upload AS can FROM kutup_folder_shares(c.id, $2) cs
                        UNION ALL
-                       SELECT fs.can_edit AND {current} FROM drive_file_shares fs
+                       SELECT fs.can_edit AND {current} FROM drive_open_file_shares fs
                         WHERE fs.file_id = f.id AND fs.recipient_account_id = $2) shares)
            FROM drive_files f JOIN drive_collections c ON c.id = f.collection_id
            WHERE f.id = $1 AND f.deleted_at IS NULL AND c.deleted_at IS NULL"#,

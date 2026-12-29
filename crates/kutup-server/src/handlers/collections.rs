@@ -52,11 +52,69 @@ struct SharedCollectionDbRow {
     share_id: Option<Uuid>,
 }
 
+impl SharedCollectionDbRow {
+    fn into_wire(self, domain: &str, upload_used_bytes: Option<i64>) -> AppResult<CollectionRow> {
+        let owner_username = self
+            .owner_username
+            .filter(|username| !username.is_empty())
+            .ok_or_else(|| AppError::conflict("share owner identity is unavailable"))?;
+        Ok(CollectionRow {
+            share_id: self.share_id,
+            id: self.id.to_string(),
+            owner_account_id: self.owner_account_id.to_string(),
+            name_envelope: self.name_envelope,
+            owner_key_envelope: None,
+            named_share_envelope: self.named_share_envelope,
+            key_epoch: self.key_epoch,
+            name_revision: self.name_revision,
+            epoch_statement: self.epoch_statement,
+            epoch_statement_hash: self.epoch_statement_hash,
+            owner_server: Some(domain.to_owned()),
+            owner_account: Some(format!("{owner_username}@{domain}")),
+            owner_incarnation_id: Some(self.owner_incarnation_id),
+            owner_drive_signing_public_key: Some(self.owner_signing_public_key),
+            owner_authority_public_key: Some(self.owner_authority_public_key),
+            parent_collection_id: self.parent_collection_id.map(|p| p.to_string()),
+            color: self.color,
+            can_upload: Some(self.can_upload),
+            can_delete: Some(self.can_delete),
+            upload_quota_bytes: self.upload_quota_bytes,
+            upload_used_bytes,
+            is_shared: true,
+            name_hash: self.name_hash,
+            name_hash_generation: None,
+            parent_key_epoch: self.parent_key_epoch,
+            parent_key_envelope: self.parent_key_envelope,
+            rekey_due: false,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+        })
+    }
+}
+
 /// Folders shared with `$1`, by themselves or through one above, that match
 /// `filter` (on `c`, and `cs`: its own share, if any). One whose owner's app
 /// has not sealed its key under its parent's yet is listed without it, so a
 /// client can tell a folder that is closed for now from one that is gone.
-fn shared_rows_sql(filter: &str) -> String {
+///
+/// With `waiting`, the invitations instead: folders shared by themselves and
+/// not accepted yet, with the rights that share would give.
+fn shared_rows_sql(filter: &str, waiting: bool) -> String {
+    let (own, rights) = if waiting {
+        (
+            "JOIN drive_collection_shares cs ON cs.collection_id = c.id
+                 AND cs.recipient_account_id = $1 AND cs.accepted_at IS NULL",
+            "SELECT cs.can_upload AS can_upload, cs.can_delete AS can_delete, false AS from_above",
+        )
+    } else {
+        (
+            "LEFT JOIN drive_open_collection_shares cs ON cs.collection_id = c.id
+                 AND cs.recipient_account_id = $1",
+            "SELECT bool_or(s.can_upload) AS can_upload, bool_or(s.can_delete) AS can_delete,
+                      bool_or(s.collection_id <> c.id) AS from_above
+                 FROM kutup_folder_shares(c.id, $1) s",
+        )
+    };
     format!(
         r#"SELECT c.id, c.owner_account_id, kutup_b64(c.name_envelope) AS name_envelope, c.key_epoch,
                   c.name_revision, kutup_b64(c.epoch_statement) AS epoch_statement,
@@ -78,11 +136,8 @@ fn shared_rows_sql(filter: &str) -> String {
                   encode(c.name_hash, 'hex') AS name_hash
            FROM drive_collections c
            JOIN accounts mailbox_owner ON mailbox_owner.id = c.owner_account_id
-           LEFT JOIN drive_collection_shares cs ON cs.collection_id = c.id AND cs.recipient_account_id = $1
-           CROSS JOIN LATERAL (
-               SELECT bool_or(s.can_upload) AS can_upload, bool_or(s.can_delete) AS can_delete,
-                      bool_or(s.collection_id <> c.id) AS from_above
-                 FROM kutup_folder_shares(c.id, $1) s) r
+           {own}
+           CROSS JOIN LATERAL ({rights}) r
            WHERE c.deleted_at IS NULL AND r.can_upload IS NOT NULL
              AND {filter}"#
     )
@@ -223,6 +278,7 @@ pub(crate) async fn collection_rows(
                 parent_key_epoch,
                 rekey_due,
             )| CollectionRow {
+                share_id: None,
                 id: id.to_string(),
                 owner_account_id: owner.to_string(),
                 name_envelope: name,
@@ -258,7 +314,8 @@ pub(crate) async fn collection_rows(
     let shared: Vec<SharedCollectionDbRow> = sqlx::query_as(&format!(
         "{} ORDER BY c.created_at ASC",
         shared_rows_sql(
-            "c.id IN (SELECT kutup_shared_folders($1)) AND c.kind = $2 AND ($3 OR cs.id IS NOT NULL)"
+            "c.id IN (SELECT kutup_shared_folders($1)) AND c.kind = $2 AND ($3 OR cs.id IS NOT NULL)",
+            false
         )
     ))
     .bind(user_id)
@@ -283,45 +340,29 @@ pub(crate) async fn collection_rows(
             None
         };
 
-        let domain = state.config.chat_server_name.as_str();
-        let owner_username = row
-            .owner_username
-            .as_deref()
-            .filter(|username| !username.is_empty())
-            .ok_or_else(|| AppError::conflict("share owner identity is unavailable"))?;
-        out.push(CollectionRow {
-            id: row.id.to_string(),
-            owner_account_id: row.owner_account_id.to_string(),
-            name_envelope: row.name_envelope,
-            owner_key_envelope: None,
-            named_share_envelope: row.named_share_envelope,
-            key_epoch: row.key_epoch,
-            name_revision: row.name_revision,
-            epoch_statement: row.epoch_statement,
-            epoch_statement_hash: row.epoch_statement_hash,
-            owner_server: Some(domain.to_owned()),
-            owner_account: Some(format!("{owner_username}@{domain}")),
-            owner_incarnation_id: Some(row.owner_incarnation_id),
-            owner_drive_signing_public_key: Some(row.owner_signing_public_key),
-            owner_authority_public_key: Some(row.owner_authority_public_key),
-            parent_collection_id: row.parent_collection_id.map(|p| p.to_string()),
-            color: row.color,
-            can_upload: Some(row.can_upload),
-            can_delete: Some(row.can_delete),
-            upload_quota_bytes: row.upload_quota_bytes,
-            upload_used_bytes,
-            is_shared: true,
-            name_hash: row.name_hash.clone(),
-            name_hash_generation: None,
-            parent_key_epoch: row.parent_key_epoch,
-            parent_key_envelope: row.parent_key_envelope,
-            rekey_due: false,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-        });
+        out.push(row.into_wire(state.config.chat_server_name.as_str(), upload_used_bytes)?);
     }
 
     Ok(out)
+}
+
+/// The invitations of `kind` waiting for this account, oldest first.
+pub(crate) async fn waiting_collections(
+    state: &AppState,
+    user_id: Uuid,
+    kind: &str,
+) -> AppResult<Vec<CollectionRow>> {
+    let rows: Vec<SharedCollectionDbRow> = sqlx::query_as(&format!(
+        "{} ORDER BY cs.created_at ASC",
+        shared_rows_sql("c.kind = $2", true)
+    ))
+    .bind(user_id)
+    .bind(kind)
+    .fetch_all(&state.pool)
+    .await?;
+    rows.into_iter()
+        .map(|row| row.into_wire(state.config.chat_server_name.as_str(), None))
+        .collect()
 }
 
 /// `POST /api/v1/drive/collections` — mirrors `CreateCollection`.
@@ -543,6 +584,7 @@ pub async fn get_collection(
     )) = row
     {
         return Ok(Json(CollectionRow {
+            share_id: None,
             name_hash,
             name_hash_generation,
             parent_key_epoch: None,
@@ -579,52 +621,17 @@ pub async fn get_collection(
     // recipient-specific sealed key (so the file editor can open a shared note/doc). The
     // owner-only Go GetCollection 404'd here, which left shared-file open broken; serving the
     // share view matches ListCollections + the frontend's FileEditorPage.
-    let shared: Option<SharedCollectionDbRow> = sqlx::query_as(&shared_rows_sql("c.id = $2"))
-        .bind(user_id)
-        .bind(coll_id)
-        .fetch_optional(&state.pool)
-        .await?;
+    let shared: Option<SharedCollectionDbRow> =
+        sqlx::query_as(&shared_rows_sql("c.id = $2", false))
+            .bind(user_id)
+            .bind(coll_id)
+            .fetch_optional(&state.pool)
+            .await?;
 
     let Some(row) = shared else {
         return Err(AppError::not_found("not found"));
     };
-    let domain = state.config.chat_server_name.as_str();
-    let owner_username = row
-        .owner_username
-        .as_deref()
-        .filter(|username| !username.is_empty())
-        .ok_or_else(|| AppError::conflict("share owner identity is unavailable"))?;
-    Ok(Json(CollectionRow {
-        name_hash: row.name_hash.clone(),
-        name_hash_generation: None,
-        parent_key_epoch: row.parent_key_epoch,
-        parent_key_envelope: row.parent_key_envelope,
-        rekey_due: false,
-        id: coll_id.to_string(),
-        owner_account_id: row.owner_account_id.to_string(),
-        name_envelope: row.name_envelope,
-        owner_key_envelope: None,
-        named_share_envelope: row.named_share_envelope,
-        key_epoch: row.key_epoch,
-        name_revision: row.name_revision,
-        epoch_statement: row.epoch_statement,
-        epoch_statement_hash: row.epoch_statement_hash,
-        owner_server: Some(domain.to_owned()),
-        owner_account: Some(format!("{owner_username}@{domain}")),
-        owner_incarnation_id: Some(row.owner_incarnation_id),
-        owner_drive_signing_public_key: Some(row.owner_signing_public_key),
-        owner_authority_public_key: Some(row.owner_authority_public_key),
-        parent_collection_id: row.parent_collection_id.map(|p| p.to_string()),
-        color: row.color,
-        can_upload: Some(row.can_upload),
-        can_delete: Some(row.can_delete),
-        upload_quota_bytes: row.upload_quota_bytes,
-        upload_used_bytes: None,
-        is_shared: true,
-        created_at: row.created_at,
-        updated_at: row.updated_at,
-    })
-    .into_response())
+    Ok(Json(row.into_wire(state.config.chat_server_name.as_str(), None)?).into_response())
 }
 
 /// `PUT /api/v1/drive/collections/{id}` — mirrors `UpdateCollection` (rename).
@@ -916,11 +923,15 @@ pub async fn share_collection(
     sqlx::query(
         r#"INSERT INTO drive_collection_shares (collection_id, sharer_account_id, recipient_account_id,
                                           named_share_envelope, can_upload, can_delete, upload_quota_bytes,
-                                          include_subfolders)
-           VALUES ($1,$2,$3,kutup_unb64($4),$5,$6,$7,$8)
+                                          include_subfolders, accepted_at)
+           -- Someone who asked to join an album through its link has said yes
+           -- already; anyone else is invited (docs/plans/drive-invitations.md).
+           VALUES ($1,$2,$3,kutup_unb64($4),$5,$6,$7,$8,
+                   (SELECT now() FROM photos_join_requests WHERE album_id = $1 AND account_id = $3))
            ON CONFLICT (collection_id, recipient_account_id)
            DO UPDATE SET named_share_envelope = EXCLUDED.named_share_envelope, can_upload = $5, can_delete = $6,
-                         upload_quota_bytes = $7, include_subfolders = $8"#,
+                         upload_quota_bytes = $7, include_subfolders = $8,
+                         accepted_at = COALESCE(drive_collection_shares.accepted_at, EXCLUDED.accepted_at)"#,
     )
     .bind(coll_id)
     .bind(sharer_id)

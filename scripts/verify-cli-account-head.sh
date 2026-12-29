@@ -33,8 +33,8 @@ USERNAME="clihead$(date +%s | tail -c 7)$$"
 cd "$(dirname "$0")/.."
 cargo build -q -p kutup-cli
 cargo build -q -p kutup-pass --example vault
-BIN="target/debug/kutup"
-VAULT_TOOL="target/debug/examples/vault"
+BIN="${CARGO_TARGET_DIR:-target}/debug/kutup"
+VAULT_TOOL="${CARGO_TARGET_DIR:-target}/debug/examples/vault"
 a() { "$BIN" --profile a "$@"; }
 p() { "$BIN" --profile p "$@"; }
 b() { "$BIN" --profile b "$@"; }

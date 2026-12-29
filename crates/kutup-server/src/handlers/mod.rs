@@ -69,6 +69,7 @@ pub mod revision_commit;
 pub mod security_events;
 pub mod security_keys;
 pub mod sessions;
+pub mod share_invitations;
 pub mod shares;
 pub mod storage;
 pub mod trash;
@@ -136,7 +137,7 @@ pub(crate) async fn can_access_file(
     let row: Option<(Uuid, bool)> = sqlx::query_as(
         r#"SELECT c.owner_account_id,
                   EXISTS(SELECT 1 FROM kutup_folder_shares(c.id, $2))
-                  OR EXISTS(SELECT 1 FROM drive_file_shares fs
+                  OR EXISTS(SELECT 1 FROM drive_open_file_shares fs
                             WHERE fs.file_id = f.id AND fs.recipient_account_id = $2)
                   -- A photo in an album its mailbox_owner or a member can open
                   -- (docs/plans/photos.md): reading only.
@@ -144,7 +145,7 @@ pub(crate) async fn can_access_file(
                             JOIN drive_collections a ON a.id = ai.album_id AND a.deleted_at IS NULL
                             WHERE ai.file_id = f.id
                               AND (a.owner_account_id = $2 OR EXISTS(
-                                  SELECT 1 FROM drive_collection_shares acs
+                                  SELECT 1 FROM drive_open_collection_shares acs
                                   WHERE acs.collection_id = a.id AND acs.recipient_account_id = $2)))
            FROM drive_files f JOIN drive_collections c ON c.id = f.collection_id
            WHERE f.id = $1 AND f.deleted_at IS NULL AND c.deleted_at IS NULL"#,

@@ -31,7 +31,7 @@ trap '[ -n "${BIN:-}" ] && { "$BIN" --profile "$A" logout >/dev/null 2>&1; "$BIN
 cd "$(dirname "$0")/.."
 echo "==> building kutup-cli…"
 cargo build -q -p kutup-cli
-BIN="target/debug/kutup"
+BIN="${CARGO_TARGET_DIR:-target}/debug/kutup"
 
 pass() { printf '  \033[32mok\033[0m  %s\n' "$1"; }
 fail() { printf '  \033[31mFAIL\033[0m %s\n' "$1"; exit 1; }

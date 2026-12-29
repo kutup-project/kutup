@@ -11,7 +11,7 @@ use kutup_crypto::drive_blocks::{
 };
 use kutup_crypto::drive_envelope::{self, DriveEnvelopeContextV1, DriveEnvelopePurpose};
 use kutup_crypto::identity::AccountIdentityKeysV1;
-use kutup_crypto::named_share::NamedShareEnvelopeV1;
+use kutup_crypto::named_share::{FileShareEnvelopeV1, NamedShareEnvelopeV1};
 use reqwest::blocking::{multipart, Client, RequestBuilder, Response};
 use reqwest::StatusCode;
 use serde_json::{json, Value};
@@ -690,9 +690,54 @@ pub fn share(c: &Client, base: &str, owner: &User, folder: &Folder, to: &User, c
     assert!(shared.is_success(), "share: {shared}");
 }
 
-/// A share with `more` over the plain one: read-only, no quota, and nothing
-/// said of the folders below.
+/// A share with `more` over the plain one (read-only, no quota, and nothing
+/// said of the folders below), accepted.
 pub fn share_with(
+    c: &Client,
+    base: &str,
+    owner: &User,
+    folder: &Folder,
+    to: &User,
+    more: Value,
+) -> StatusCode {
+    let status = invite(c, base, owner, folder, to, more);
+    if status.is_success() {
+        accept_all(c, base, to);
+    }
+    status
+}
+
+/// What waits for `user`'s answer.
+pub fn invitations(c: &Client, base: &str, user: &User) -> Value {
+    let r = bearer(
+        c.get(format!("{base}/api/v1/drive/shared-with-me/invitations")),
+        &user.token,
+    )
+    .send()
+    .unwrap();
+    assert!(r.status().is_success(), "invitations: {}", r.status());
+    r.json().unwrap()
+}
+
+/// Accepts every folder, file and album waiting for `user`.
+pub fn accept_all(c: &Client, base: &str, user: &User) {
+    let waiting = invitations(c, base, user);
+    for kind in ["folders", "files", "albums"] {
+        for item in waiting[kind].as_array().unwrap() {
+            let id = item["shareId"].as_str().unwrap();
+            let r = bearer(
+                c.post(format!("{base}/api/v1/drive/shared-with-me/{id}/accept")),
+                &user.token,
+            )
+            .send()
+            .unwrap();
+            assert_eq!(r.status(), StatusCode::NO_CONTENT, "accept");
+        }
+    }
+}
+
+/// The share as its owner makes it: an invitation until `to` accepts.
+pub fn invite(
     c: &Client,
     base: &str,
     owner: &User,
@@ -735,6 +780,30 @@ pub fn share_with(
     .send()
     .unwrap()
     .status()
+}
+
+/// A file's own key sealed for `to`, as `POST …/files/{id}/share` takes it.
+pub fn file_share(
+    owner: &User,
+    file_id: &str,
+    key: &[u8; 32],
+    generation: u32,
+    to: &User,
+) -> String {
+    FileShareEnvelopeV1::seal(
+        key,
+        file_id,
+        generation,
+        &owner.person,
+        &owner.identity.incarnation_id(),
+        owner.identity.drive_signing_key(),
+        &to.person,
+        &to.identity.incarnation_id(),
+        &to.identity.drive_xwing_public_key(),
+    )
+    .unwrap()
+    .encode_b64()
+    .unwrap()
 }
 
 /// `folder`'s key sealed under `parent`'s, both at their first epoch, as

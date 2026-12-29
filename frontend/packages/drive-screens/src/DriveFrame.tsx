@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router-dom'
 import { AppShell, SidebarNavLink } from '@kutup/ui/components/app-shell'
+import { useDriveSource } from '@kutup/drive-source/context'
 import { NewMenu } from './features/create/NewMenu'
 import { SearchBox } from './features/search/SearchBox'
 import { DriveShortcuts } from './features/shortcuts/DriveShortcuts'
@@ -32,6 +33,7 @@ export function DriveFrame({
   sidePanel?: ReactNode
 }) {
   const { t } = useTranslation()
+  const { InvitationCount } = useDriveSource()
   return (
     <>
       <DriveShortcuts />
@@ -45,7 +47,7 @@ export function DriveFrame({
         nav={
           <>
             <SidebarNavLink to="/" end icon={<HardDrive />} label={t('nav.myFiles')} />
-            <SidebarNavLink to="/shared" end icon={<Users />} label={t('nav.shared')} />
+            <SidebarNavLink to="/shared" end icon={<Users />} label={t('nav.shared')} trailing={InvitationCount ? <InvitationCount /> : undefined} />
             <SidebarNavLink to="/shared-by-me" icon={<Share2 />} label={t('nav.sharedByMe')} />
             <SidebarNavLink to="/trash" icon={<Trash2 />} label={t('nav.trash')} />
             <SidebarNavLink to="/settings" icon={<Settings />} label={t('nav.settings')} />

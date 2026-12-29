@@ -284,6 +284,11 @@ pub struct TotpCodeRequest {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CollectionRow {
+    /// A folder shared with you by itself: the share, to accept it or give
+    /// it up by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<String>)]
+    pub share_id: Option<uuid::Uuid>,
     pub id: String,
     pub owner_account_id: String,
     pub name_envelope: String,
@@ -799,6 +804,7 @@ mod tests {
     fn collection_row_omits_empty_optionals() {
         // Go `,omitempty` pointers/bool are absent when nil/false.
         let row = CollectionRow {
+            share_id: None,
             id: "c1".into(),
             owner_account_id: "u1".into(),
             name_envelope: "n".into(),

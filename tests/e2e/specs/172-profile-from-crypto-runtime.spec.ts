@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '../fixtures/test'
 import { appUrl, newAccount, openDrive, registerAccount, type Account } from '../fixtures/apps'
-import { createNote, item, noteLive } from '../fixtures/drive'
+import { acceptShare, createNote, item, noteLive } from '../fixtures/drive'
 
 const PASSWORD = 'Deneme123*ProfileRuntimePassword'
 
@@ -58,6 +58,7 @@ test('a profile saved in Account opens there and in the Drive of the person shar
 
   // Bob's Drive opens her profile with that key: her name, not her address.
   const bobDrive = await openDrive(b, 'primary', '/shared')
+  await acceptShare(bobDrive, note)
   await expect(item(bobDrive, note)).toBeVisible({ timeout: 60_000 })
   await expect(bobDrive.getByText('From Alice Yılmaz').first()).toBeVisible({ timeout: 60_000 })
 

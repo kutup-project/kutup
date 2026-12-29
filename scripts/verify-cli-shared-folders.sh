@@ -46,6 +46,19 @@ BESIDE="$(owner --json mkdir --parent "$ABOVE" beside | id)"
 echo "deep words" > "$TMP/deep.txt"
 owner upload "$TMP/deep.txt" "$DEEP" >/dev/null
 owner share folder "$SHARED" "$GUEST" >/dev/null
+# An invitation until the guest says yes (docs/plans/drive-invitations.md).
+sees "$SHARED" && fail "a folder is listed before it was accepted"
+guest --json share invitations | jq -e --arg id "$SHARED" 'length == 1 and .[0].itemId == $id and .[0].name == "shared" and .[0].what == "folder"' >/dev/null || fail "the invitation is not listed by name"
+guest share decline "$SHARED" --yes >/dev/null
+[ "$(guest --json share invitations | jq length)" = 0 ] || fail "a declined invitation still waits"
+owner share folder "$SHARED" "$GUEST" >/dev/null
+guest share accept "$SHARED" >/dev/null
+sees "$SHARED" || fail "an accepted folder is not listed"
+guest share leave "$SHARED" --yes >/dev/null
+sees "$SHARED" && fail "a folder left is still listed"
+owner share folder "$SHARED" "$GUEST" >/dev/null
+guest share accept "$SHARED" >/dev/null
+pass "declined, accepted, left and accepted again"
 pass "shared a folder with folders in it"
 
 sees "$SHARED" || fail "a shared folder inside an unseen one is not in ls"

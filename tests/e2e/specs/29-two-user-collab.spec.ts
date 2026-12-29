@@ -1,7 +1,7 @@
 import { expect, test } from '../fixtures/test'
 import { apiUrl, appUrl, newAccount, openDrive, registerAccount } from '../fixtures/apps'
 import { createOffice, officeReady } from '../fixtures/office'
-import { backFromEditor, createFolder, createNote, item, itemAction, noteLive, noteText, openItem, typeAtEnd } from '../fixtures/drive'
+import { acceptShare, backFromEditor, createFolder, createNote, item, itemAction, noteLive, noteText, openItem, typeAtEnd } from '../fixtures/drive'
 
 const PASSWORD = 'Deneme123*TwoUserCollabPassword'
 
@@ -71,14 +71,8 @@ test('a note in a shared folder is edited together by two people', async ({ brow
   // through the account app first: reloading before it has settled would
   // cut that redirect short.
   const b = await openDrive(contextB, 'primary', '/shared')
-  await expect.poll(
-    async () => {
-      if ((await item(b, folder).count()) > 0) return true
-      await b.reload()
-      return false
-    },
-    { timeout: 60_000, intervals: [1_000, 2_000] },
-  ).toBe(true)
+  await acceptShare(b, folder)
+  await expect(item(b, folder)).toBeVisible({ timeout: 60_000 })
   await openItem(b, folder)
   await expect(item(b, note)).toBeVisible({ timeout: 60_000 })
   await openItem(b, note)
@@ -123,6 +117,7 @@ test('a file is shared from its own view', async ({ browser }) => {
   // Bob has the file, and no Share button of his own: a viewer cannot share.
   const b = await contextB.newPage()
   await b.goto(appUrl('drive', '/shared'))
+  await acceptShare(b, note)
   await expect(item(b, note)).toBeVisible({ timeout: 60_000 })
   await openItem(b, note)
   await expect(b.locator('.cm-content')).toBeVisible({ timeout: 60_000 })

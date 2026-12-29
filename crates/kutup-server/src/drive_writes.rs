@@ -19,7 +19,7 @@ pub async fn can_write_file(
     sqlx::query_scalar::<_, bool>(&format!(
         r#"SELECT c.owner_account_id = $2
                   OR EXISTS(SELECT 1 FROM kutup_folder_shares(c.id, $2) cs WHERE cs.can_upload)
-                  OR EXISTS(SELECT 1 FROM drive_file_shares fs
+                  OR EXISTS(SELECT 1 FROM drive_open_file_shares fs
                             WHERE fs.file_id = f.id AND fs.recipient_account_id = $2
                               AND fs.can_edit AND {FILE_SHARE_CURRENT})
            FROM drive_files f JOIN drive_collections c ON c.id = f.collection_id
@@ -50,7 +50,7 @@ pub async fn is_file_share_editor(
     file_id: Uuid,
 ) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar::<_, bool>(&format!(
-        r#"SELECT EXISTS(SELECT 1 FROM drive_file_shares fs
+        r#"SELECT EXISTS(SELECT 1 FROM drive_open_file_shares fs
                   JOIN drive_files f ON f.id = fs.file_id
                   JOIN drive_collections c ON c.id = f.collection_id
                   WHERE fs.file_id = $1 AND fs.recipient_account_id = $2 AND fs.can_edit

@@ -136,23 +136,27 @@ fn account_uuid(person: &AccountRef) -> Uuid {
     Uuid::parse_str(&person.account_id).expect("an AccountRef holds a canonical UUID")
 }
 
-/// Whether two local people share a folder or a file, either way round.
-async fn local_pair_shares(pool: &PgPool, a: Uuid, b: Uuid) -> AppResult<bool> {
+/// Whether `sender` may give `peer` their profile key: they share a folder or
+/// a file with them, or have accepted one of theirs. An invitation still
+/// waiting gives the person who sent it nothing.
+async fn may_send_to(pool: &PgPool, sender: Uuid, peer: Uuid) -> AppResult<bool> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (
             SELECT 1 FROM drive_collection_shares cs
             JOIN drive_collections c ON c.id = cs.collection_id AND c.deleted_at IS NULL
             WHERE (c.owner_account_id = $1 AND cs.recipient_account_id = $2)
-               OR (c.owner_account_id = $2 AND cs.recipient_account_id = $1))
+               OR (c.owner_account_id = $2 AND cs.recipient_account_id = $1
+                   AND cs.accepted_at IS NOT NULL))
          OR EXISTS (
             SELECT 1 FROM drive_file_shares fs
             JOIN drive_files f ON f.id = fs.file_id AND f.deleted_at IS NULL
             JOIN drive_collections c ON c.id = f.collection_id AND c.deleted_at IS NULL
             WHERE (c.owner_account_id = $1 AND fs.recipient_account_id = $2)
-               OR (c.owner_account_id = $2 AND fs.recipient_account_id = $1))",
+               OR (c.owner_account_id = $2 AND fs.recipient_account_id = $1
+                   AND fs.accepted_at IS NOT NULL))",
     )
-    .bind(a)
-    .bind(b)
+    .bind(sender)
+    .bind(peer)
     .fetch_one(pool)
     .await?)
 }
@@ -208,8 +212,8 @@ async fn store(
     Ok(())
 }
 
-/// `GET /api/v1/drive/people` — everyone you share a folder with or who
-/// shares one with you, with what you need to exchange profile keys, and
+/// `GET /api/v1/drive/people` — everyone you share a folder with or whose
+/// share you accepted, with what you need to exchange profile keys, and
 /// the keys exchanged so far.
 #[utoipa::path(
     get,
@@ -234,7 +238,7 @@ pub async fn list_people(
              JOIN drive_collections c ON c.id = cs.collection_id AND c.deleted_at IS NULL
              WHERE c.owner_account_id = $1
              UNION
-             SELECT c.owner_account_id FROM drive_collection_shares cs
+             SELECT c.owner_account_id FROM drive_open_collection_shares cs
              JOIN drive_collections c ON c.id = cs.collection_id AND c.deleted_at IS NULL
              WHERE cs.recipient_account_id = $1
              UNION
@@ -243,7 +247,7 @@ pub async fn list_people(
              JOIN drive_collections c ON c.id = f.collection_id AND c.deleted_at IS NULL
              WHERE c.owner_account_id = $1
              UNION
-             SELECT c.owner_account_id FROM drive_file_shares fs
+             SELECT c.owner_account_id FROM drive_open_file_shares fs
              JOIN drive_files f ON f.id = fs.file_id AND f.deleted_at IS NULL
              JOIN drive_collections c ON c.id = f.collection_id AND c.deleted_at IS NULL
              WHERE fs.recipient_account_id = $1)
@@ -380,7 +384,7 @@ pub async fn put_profile_key(
             .await?
             .filter(|other| other.incarnation == recipient_incarnation)
             .ok_or_else(|| AppError::not_found("no share with that person"))?;
-        if !local_pair_shares(&state.pool, me.id, other.id).await? {
+        if !may_send_to(&state.pool, me.id, other.id).await? {
             return Err(AppError::not_found("no share with that person"));
         }
         let mut tx = state.pool.begin().await?;

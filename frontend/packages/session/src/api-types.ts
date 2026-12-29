@@ -1,6 +1,8 @@
 // TypeScript interfaces matching backend handlers/models.go
 
 export interface CollectionRow {
+  /** Shared with you by itself: the share, to accept it or give it up by. */
+  shareId?: string
   id: string
   ownerAccountId: string
   nameEnvelope: string

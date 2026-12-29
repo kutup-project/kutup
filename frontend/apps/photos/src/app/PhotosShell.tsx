@@ -14,6 +14,7 @@ import { AppSwitcher } from '@kutup/ui/components/app-switcher'
 import { UserMenu } from '@kutup/ui/components/user-menu'
 import { useAccountHeadState } from '@kutup/session/useAccountHeadState'
 import { HeadStateBanner } from '@kutup/ui/components/head-state-banner'
+import { InvitationCount } from '@kutup/drive-ui/ShareInvitations'
 import { SearchBox } from '../features/search/SearchBox'
 
 /** Photos' frame: Upload, the library and its settings, the storage it shares with Drive. */
@@ -51,7 +52,7 @@ export function PhotosShell({ primaryAction }: { primaryAction?: ReactNode }) {
         <>
           <SidebarNavLink to="/" end icon={<Images />} label={t('nav.photos')} />
           <SidebarNavLink to="/places" icon={<MapPinned />} label={t('nav.places')} />
-          <SidebarNavLink to="/albums" icon={<BookImage />} label={t('nav.albums')} />
+          <SidebarNavLink to="/albums" icon={<BookImage />} label={t('nav.albums')} trailing={<InvitationCount what="albums" />} />
           <SidebarNavLink to="/favourites" icon={<Heart />} label={t('nav.favourites')} />
           <SidebarNavLink to="/archive" icon={<Archive />} label={t('nav.archive')} />
           <SidebarNavLink to="/hidden" icon={<EyeOff />} label={t('nav.hidden')} />

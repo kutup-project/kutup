@@ -36,10 +36,11 @@ import { KutupSignatureBanner } from './kutup/SignatureBanner'
 import { KutupFileHeaderBanner } from './kutup/sharing/FileHeaderBanner'
 import { useKutupPublicLink } from './kutup/sharing/publicLink'
 import { KutupAcceptInviteDialog, KutupShareDialog } from './kutup/sharing/slots'
-import { canShareFile, useLeaveRemoteFileShare, useSharedFiles, type SharedFile } from '@kutup/drive-core/fileShares'
-import { useLeaveRemoteShare } from '@kutup/drive-core/mutations'
+import { canShareFile, useLeaveFileShare, useSharedFiles, type SharedFile } from '@kutup/drive-core/fileShares'
+import { useLeaveShare } from '@kutup/drive-core/mutations'
 import { personOf, usePeople } from '@kutup/drive-core/people'
 import { KutupSharedFrom } from './kutup/sharing/SharedFrom'
+import { KutupInvitationCount, KutupInvitations } from './kutup/sharing/Invitations'
 import { useDriveIndex } from './driveIndex'
 import { sharedByMeRowOf, useSharedByMe, useSharedByMeRows } from '@kutup/drive-core/sharedByMe'
 import { folderLocation } from '@kutup/drive-core/model'
@@ -130,11 +131,11 @@ export const kutupDriveSource: DriveSource = {
   useSharedLookup: useKutupSharedLookup,
   useSharedByMe,
   useSharedFiles,
-  // Shares from other servers can be left; one on this server is the sharer's to take back.
-  mayLeaveFolder: (folder) => folder.source === 'remote' && !folder.fromAbove,
-  mayLeaveFile: (shared) => Boolean((shared as SharedFile).remoteShareId),
-  useLeaveFolder: useLeaveRemoteShare as DriveSource['useLeaveFolder'],
-  useLeaveFile: useLeaveRemoteFileShare as DriveSource['useLeaveFile'],
+  // What was shared by itself can be left; a folder below it goes with it.
+  mayLeaveFolder: (folder) => !folder.fromAbove && Boolean(folder.remoteShareId ?? (folder as Folder).shareId),
+  mayLeaveFile: (shared) => Boolean((shared as SharedFile).remoteShareId ?? (shared as SharedFile).shareId),
+  useLeaveFolder: useLeaveShare as DriveSource['useLeaveFolder'],
+  useLeaveFile: useLeaveFileShare as DriveSource['useLeaveFile'],
   usePersonName: useKutupPersonName,
   SharedFrom: KutupSharedFrom,
   // A file by itself as canShareFile says; a folder by whoever manages it.
@@ -143,6 +144,8 @@ export const kutupDriveSource: DriveSource = {
   ShareDialog: KutupShareDialog,
   usePublicLink: useKutupPublicLink,
   AcceptInviteDialog: KutupAcceptInviteDialog,
+  Invitations: KutupInvitations,
+  InvitationCount: KutupInvitationCount,
 
   useVersionHistory: useKutupVersionHistory as DriveSource['useVersionHistory'],
   useAuthorName: useKutupAuthorName,

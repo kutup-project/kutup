@@ -2096,7 +2096,9 @@ folders they share.
 
 **Auth:** Bearer JWT
 
-Everyone you share a folder with or who shares one with you:
+Everyone you share a folder with or who shares one with you. Someone who has
+not accepted your invitation yet is listed; the one who invited you is not,
+until you accept:
 
 ```json
 {
@@ -4199,12 +4201,13 @@ recipients: `GET /api/v1/drive/federation/folder-shares/:shareId/epochs`.
 
 Owner only. `{ keyEpoch, epochStatementHash, members: [{ accountId, account,
 accountIncarnationId, drivePublicKey, driveSigningPublicKey, canUpload, canDelete, uploadQuotaBytes,
-includeSubfolders, createdAt }], publicLinks: [{ id, token, ownerLinkKeyEnvelope, expiresAt?,
+includeSubfolders, waiting, createdAt }], publicLinks: [{ id, token, ownerLinkKeyEnvelope, expiresAt?,
 createdAt }], federatedShares: [{ id, recipientUsername, recipientServer,
 recipientIncarnationId, canUpload, canDelete, uploadQuotaBytes, includeSubfolders, createdAt }],
 above: [{ folderId, members: [{ accountId, account, canUpload, canDelete }],
 publicLinks }] }`. `above` is who reaches the folder through one above it shared
 with its subfolders, people on other servers included, the nearest first (`publicLinks`: how many links).
+`waiting`: invited, not accepted yet (see "Share invitations").
 Every link carries `ownerLinkKeyEnvelope`, so a rotation re-wraps it.
 
 ### POST /api/v1/drive/collections/:id/rotate
@@ -4274,8 +4277,9 @@ through its shares.
   replaces the envelope and permission. `204`.
 - **`GET /api/v1/drive/files/:id/access`**: owner only. `{ keyGeneration, members:
   [{ accountId, account, accountIncarnationId, drivePublicKey,
-  driveSigningPublicKey, canEdit, keyGeneration, createdAt }] }`. A member
-  whose `keyGeneration` is below the file's is waiting to be re-sealed.
+  driveSigningPublicKey, canEdit, keyGeneration, waiting, createdAt }] }`. A member
+  whose `keyGeneration` is below the file's is waiting to be re-sealed;
+  `waiting` is one who has not accepted yet (see "Share invitations").
 - **`POST /api/v1/drive/files/:id/rotate`**: remove people, owner only, all or
   nothing. **Body:** `{ fromGeneration, fileKeyEnvelope, metadataEnvelope,
   previousKeyEnvelope, members: [{ accountId, shareEnvelope }], removed: [accountId]
@@ -4291,8 +4295,8 @@ through its shares.
   up to date, `[{ fileId, collectionId }]`. These are shares below the file's
   generation, or a file wrapped below its folder's epoch. The owner's Drive
   re-keys the file if needed and re-seals.
-- **`GET /api/v1/drive/shared-with-me`**: files shared with the caller. `[{ file:
-  FileRow, shareEnvelope, canEdit, keyGeneration, folderKeyCurrent, server,
+- **`GET /api/v1/drive/shared-with-me`**: files shared with the caller that they
+  accepted. `[{ shareId, file: FileRow, shareEnvelope, canEdit, keyGeneration, folderKeyCurrent, server,
   ownerAccountId, ownerAccount, ownerIncarnationId, ownerSigningPublicKey,
   sharedAt }]`. The owner and the sharer are accounts on `server`, by their
   user ids (as the envelope names them); `ownerAccount` and `sharerAccount`
@@ -4344,6 +4348,28 @@ owner's.
 - **`GET /api/v1/drive/shared-by-me`**: `[{ collectionId, fileId?, people,
   otherServers, links }]`. These are your folders shared with people or by
   link, and your files shared by themselves, with counts.
+
+### Share invitations
+
+A folder, file or album shared with someone on this server is an invitation
+until they accept it (docs/plans/drive-invitations.md). Until then it opens
+nothing: it is in no listing, and its files, uploads and live editing answer
+as if it were not shared. Sharing again keeps an earlier acceptance. Joining
+an album through its link is itself the acceptance.
+
+- **`GET /api/v1/drive/shared-with-me/invitations`**: what waits for the caller.
+  `{ folders: [CollectionRow], files: [shared file], albums: [CollectionRow] }`,
+  the rows as in `GET /api/v1/drive/collections` and
+  `GET /api/v1/drive/shared-with-me`, each with its `shareId`. The names are
+  sealed; the caller opens them with the envelope in the row.
+- **`POST /api/v1/drive/shared-with-me/:shareId/accept`**: `204`, also when it
+  was accepted before; `404` when it is not the caller's or was taken back.
+- **`DELETE /api/v1/drive/shared-with-me/:shareId`**: decline it, or leave what
+  was accepted (photos the caller put in an album leave with them). `204`;
+  `404` as above. The owner is not told; the person is gone from `access`.
+
+A shared folder's row in `GET /api/v1/drive/collections` carries `shareId` when it
+was shared by itself, not when it is reached through a folder above it.
 
 ### POST /api/v1/drive/files/:id/move
 
