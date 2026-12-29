@@ -56,8 +56,6 @@ request fails with 401.
 interface MapSource {
   /** The administrator's providers and the person's choices (Kutup: GET /maps). */
   useMapConfig: () => UseQueryResult<MapConfig>
-  /** Saves the person's choices; null when they are fixed. */
-  useSaveMapPreferences: (() => UseMutationResult<MapConfig, Error, MapPreferences>) | null
   /** Signs relayed tile requests; null when this source has no relay. */
   relay: { token: () => string | null; refresh: () => Promise<unknown> } | null
   /** Where the person changes their map settings; null for none. */
@@ -65,9 +63,12 @@ interface MapSource {
 }
 ```
 
-Kutup's implementation is today's code, unchanged: the same query key, so
-the account app's settings page and every map share one cache. Maps, Chat,
-Photos and the account app get it from a provider at their roots. A source
+Kutup's implementation (`@kutup/map/kutupSource`) is today's code,
+unchanged: the same query key, so the account app's settings page and every
+map share one cache. Saving the person's choices and the admin page's cache
+key stay there too: only Kutup's account app and Maps change map settings,
+so they are not on the interface. Maps, Chat, Photos and the account app
+pass it at their roots (`MapSourceProvider`). A source
 without a relay gives a config whose providers are direct (the PMTiles kind
 already is, `proxyUrl: null`), so `usesRelay` and `effectiveMap` need no
 change.
