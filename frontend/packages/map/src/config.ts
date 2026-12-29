@@ -1,5 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import api from '@kutup/session/client'
+import { useMapSource } from './source'
 
 // Maps (docs/plans/maps.md). The administrator chooses which providers are
 // offered and whether tiles may, or must, go through this server's relay;
@@ -89,23 +88,9 @@ export interface EffectiveMap {
   url: string
 }
 
-export const mapConfigKey = ['map-config'] as const
-
+/** The providers offered and the person's choices, from the app's `MapSource`. */
 export function useMapConfig() {
-  return useQuery({
-    queryKey: mapConfigKey,
-    queryFn: async () => (await api.get<MapConfig>('/maps')).data,
-    staleTime: 5 * 60_000,
-  })
-}
-
-export function useSaveMapPreferences() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (preferences: MapPreferences) =>
-      (await api.put<MapConfig>('/maps/preferences', preferences)).data,
-    onSuccess: (config) => queryClient.setQueryData(mapConfigKey, config),
-  })
+  return useMapSource().useMapConfig()
 }
 
 /**

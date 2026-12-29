@@ -1,5 +1,4 @@
 import type { StyleSpecification } from 'maplibre-gl'
-import { getAccessToken } from '@kutup/session/store'
 
 export interface RelayRequest {
   url: string
@@ -7,14 +6,13 @@ export interface RelayRequest {
 }
 
 /**
- * Requests to this server's map relay carry the session's token; a relayed
+ * Requests to this server's map relay carry the source's token; a relayed
  * style names its tiles, glyphs and sprites by path, which is made absolute
  * here. Nothing is added to requests that go straight to a provider.
  */
-export function relayRequest(url: string, origin = window.location.origin): RelayRequest {
+export function relayRequest(url: string, token: string | null, origin = window.location.origin): RelayRequest {
   const absolute = url.startsWith('/api/') ? origin + url : url
   if (!absolute.startsWith(`${origin}/api/v1/maps/proxy/`)) return { url: absolute }
-  const token = getAccessToken()
   return { url: absolute, headers: token ? { Authorization: `Bearer ${token}` } : {} }
 }
 

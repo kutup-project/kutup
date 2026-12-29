@@ -7,8 +7,8 @@ import type { SavedPlace } from '@kutup/crypto/photosLibrary'
 import { thumbnailUrl } from '@kutup/drive-core/thumbnails'
 import { clusterPoints, type Cluster } from '@kutup/map/cluster'
 import { useMapConfig } from '@kutup/map/config'
+import { useMapSource } from '@kutup/map/source'
 import { maplibregl, useKutupMap } from '@kutup/map/useKutupMap'
-import { appUrl } from '@kutup/session/apps'
 import { Button } from '@kutup/ui/components/button'
 import { ConfirmDestructive } from '@kutup/ui/components/confirm-destructive'
 import { EmptyState } from '@kutup/ui/components/states'
@@ -272,6 +272,7 @@ function PlacesMap({ photos, loading, heading, onSaveHere, focus }: {
 }) {
   const { t, i18n } = useTranslation()
   const mapConfig = useMapConfig()
+  const { settingsUrl } = useMapSource()
   const [params, setParams] = useSearchParams()
   const located = useMemo(
     () =>
@@ -398,9 +399,11 @@ function PlacesMap({ photos, loading, heading, onSaveHere, focus }: {
           title={t('places.mapsOffTitle')}
           description={t('places.mapsOff')}
           action={
-            <Button asChild>
-              <a href={appUrl('account', '/settings/maps')}>{t('places.turnOn')}</a>
-            </Button>
+            settingsUrl && (
+              <Button asChild>
+                <a href={settingsUrl}>{t('places.turnOn')}</a>
+              </Button>
+            )
           }
         />
       </div>

@@ -1,21 +1,21 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { setAccessToken } from '@kutup/session/store'
+import { describe, expect, it } from 'vitest'
 import { absoluteStyle, relayRequest } from './relay'
 
 describe('relayRequest', () => {
-  afterEach(() => setAccessToken(''))
-
   it('sends the token only to this server’s relay', () => {
-    setAccessToken('t0ken')
-    expect(relayRequest('/api/v1/maps/proxy/openfreemap/planet', 'https://drive.example.org')).toEqual({
+    expect(relayRequest('/api/v1/maps/proxy/openfreemap/planet', 't0ken', 'https://drive.example.org')).toEqual({
       url: 'https://drive.example.org/api/v1/maps/proxy/openfreemap/planet',
       headers: { Authorization: 'Bearer t0ken' },
     })
-    expect(relayRequest('https://tiles.openfreemap.org/planet', 'https://drive.example.org')).toEqual({
+    expect(relayRequest('https://tiles.openfreemap.org/planet', 't0ken', 'https://drive.example.org')).toEqual({
       url: 'https://tiles.openfreemap.org/planet',
     })
     // Another API path on this origin is not a map request.
-    expect(relayRequest('/api/v1/account', 'https://drive.example.org').headers).toBeUndefined()
+    expect(relayRequest('/api/v1/account', 't0ken', 'https://drive.example.org').headers).toBeUndefined()
+  })
+
+  it('sends no token when there is none', () => {
+    expect(relayRequest('/api/v1/maps/proxy/openfreemap/planet', null, 'https://drive.example.org').headers).toEqual({})
   })
 })
 

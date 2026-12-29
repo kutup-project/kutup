@@ -2,6 +2,7 @@ import { maplibregl } from './maplibre'
 import type { EffectiveMap } from './config'
 import type { Place } from './list'
 import { absoluteStyle, relayRequest } from './relay'
+import type { MapRelay } from './source'
 import { styleOf } from './useKutupMap'
 
 // A place list's picture for Drive (docs/plans/maps.md): the list's places
@@ -100,7 +101,7 @@ function drawCredit(ctx: CanvasRenderingContext2D, credit: string): void {
  * The list's places on the map, as a PNG, or null: no places, the map could
  * not be drawn (no WebGL), or its tiles did not arrive in time.
  */
-export async function drawListPreview(effective: EffectiveMap, places: Place[], color: string): Promise<Blob | null> {
+export async function drawListPreview(effective: EffectiveMap, relay: MapRelay | null, places: Place[], color: string): Promise<Blob | null> {
   const bounds = previewBounds(places)
   if (!bounds) return null
   const host = document.createElement('div')
@@ -127,7 +128,7 @@ export async function drawListPreview(effective: EffectiveMap, places: Place[], 
       canvasContextAttributes: { preserveDrawingBuffer: true },
       pixelRatio: 1,
       fadeDuration: 0,
-      transformRequest: (url) => relayRequest(url),
+      transformRequest: (url) => relayRequest(url, relay?.token() ?? null),
     })
     map.setStyle(styleOf(effective, 'light', document.documentElement.lang || 'en'), { transformStyle: (_previous, next) => absoluteStyle(next) })
     if (!(await whenIdle(map))) return null
