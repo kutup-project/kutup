@@ -411,7 +411,13 @@ export interface DriveSourceBase {
   useSharingSummary: (folder: FolderView, file?: FileView) => SharingSummary | null | undefined
   /** Files shared with the person by themselves (shared folders are in `useFolders`' `sharedWithMe`). */
   useSharedFiles: () => UseQueryResult<SharedWithMeFileView[]>
-  /** Whether the person can leave a folder or a file shared with them (Kutup: shares from other servers). */
+  /**
+   * What waits for the person's answer, above "Shared with me", and how many
+   * beside it in the sidebar; absent where shares are not invitations.
+   */
+  Invitations?: ComponentType
+  InvitationCount?: ComponentType
+  /** Whether the person can leave a folder or a file shared with them. */
   mayLeaveFolder: (folder: FolderView) => boolean
   mayLeaveFile: (shared: SharedWithMeFileView) => boolean
   useLeaveFolder: () => UseMutationResult<void, Error, FolderView>

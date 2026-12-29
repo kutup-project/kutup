@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import type { AlbumSort } from '@kutup/crypto/photosLibrary'
 import { useSharedByMeRows } from '@kutup/drive-core/sharedByMe'
+import { ShareInvitations } from '@kutup/drive-ui/ShareInvitations'
 import { cn } from '@kutup/ui/lib/cn'
 import { Button } from '@kutup/ui/components/button'
 import {
@@ -119,6 +120,9 @@ export function AlbumsPage() {
           </>
         }
       />
+      <div className="-mx-4 mb-4 empty:hidden md:-mx-6">
+        <ShareInvitations what="albums" />
+      </div>
       {listed.length === 0 ? (
         (albums.data ?? []).length > 0 ? (
           // All of them archived or hidden: say where they are.

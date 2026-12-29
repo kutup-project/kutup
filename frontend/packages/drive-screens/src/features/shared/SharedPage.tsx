@@ -26,6 +26,7 @@ import type { FolderView, SharedWithMeFileView } from '@kutup/drive-source/sourc
 export function SharedPage() {
   const source = useDriveSource()
   const AcceptInvite = source.AcceptInviteDialog
+  const Invitations = source.Invitations
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const folders = source.useFolders()
@@ -92,6 +93,7 @@ export function SharedPage() {
       {folders.isError || sharedFiles.isError ? (
         <div className="p-4"><Alert variant="error">{apiErrorMessage(folders.error ?? sharedFiles.error, t('drive.loadFailed'))}</Alert></div>
       ) : null}
+      {Invitations ? <Invitations /> : null}
       {shown.length === 0 ? (
         <EmptyState title={t('shared.emptyTitle')} description={t('shared.emptyDescription')} />
       ) : (

@@ -18,6 +18,8 @@ export interface Folder {
   source: 'owned' | 'shared' | 'remote' | 'file'
   /** The collection id (for a remote share, the collection on the other server). */
   id: string
+  /** Shared with this account by itself, here: the share, to leave it by. */
+  shareId?: string
   /** Present for remote shares: the local id of the incoming share. */
   remoteShareId?: string
   /**

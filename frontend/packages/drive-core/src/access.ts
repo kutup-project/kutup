@@ -32,6 +32,8 @@ export interface AccessMember {
   uploadQuotaBytes: number | null
   /** Whether it covers the folders below (docs/plans/drive-shared-subfolders.md). */
   includeSubfolders: boolean
+  /** Invited, not accepted yet (docs/plans/drive-invitations.md). */
+  waiting: boolean
   createdAt: string
 }
 

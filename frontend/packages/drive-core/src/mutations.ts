@@ -129,11 +129,12 @@ export function useTrashFile() {
   })
 }
 
-/** Leave a folder shared from another server (it disappears from Shared with me). */
-export function useLeaveRemoteShare() {
+/** Leave a folder shared with you, here or from another server (it disappears from Shared with me). */
+export function useLeaveShare() {
   return useDriveMutation(async (folder: Folder) => {
-    if (!folder.remoteShareId) throw new Error('not a remote share')
-    await api.delete(`/drive/federation/folder-shares/${folder.remoteShareId}`)
+    if (folder.remoteShareId) await api.delete(`/drive/federation/folder-shares/${folder.remoteShareId}`)
+    else if (folder.shareId) await api.delete(`/drive/shared-with-me/${folder.shareId}`)
+    else throw new Error('not a folder shared with this account')
   })
 }
 

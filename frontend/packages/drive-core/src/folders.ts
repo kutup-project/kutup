@@ -84,6 +84,7 @@ export async function openRow(row: CollectionRowWithTimes, me: DriveIdentity): P
       )
   return {
     source: owned ? 'owned' : 'shared',
+    ...(row.shareId ? { shareId: row.shareId } : {}),
     id: row.id,
     parentId: row.parentCollectionId ?? null,
     name: result?.name ?? null,

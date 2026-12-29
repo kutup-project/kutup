@@ -123,6 +123,26 @@
     "roleFailed": "That could not be changed. Try again.",
     "otherServerFixed": "What people on other servers may do is set by their invite: remove them and share again to change it."
   },
+  "shareInvitations": {
+    "title": "Waiting for your answer",
+    "count_one": "{{count}} invitation waiting",
+    "count_other": "{{count}} invitations waiting",
+    "from": "from {{account}}",
+    "canView": "you could view it",
+    "canEdit": "you could edit it",
+    "canAdd": "you could add and edit",
+    "accept": "Accept",
+    "acceptNamed": "Accept “{{name}}”",
+    "accepted": "“{{name}}” is now shared with you",
+    "decline": "Decline",
+    "declineNamed": "Decline “{{name}}”",
+    "declineTitle": "Decline this invitation?",
+    "declineDescription": "“{{name}}” is not shared with you then. They can invite you again.",
+    "failed": "Your answer could not be saved. It may have been taken back.",
+    "loadFailed": "Could not load the invitations waiting for you.",
+    "unreadable": "An item that can't be read",
+    "waiting": "invited, not accepted yet"
+  },
   "storage": {
     "label": "Storage used",
     "usage": "{{used}} of {{total}} used",

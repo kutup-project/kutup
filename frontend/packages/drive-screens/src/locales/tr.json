@@ -201,7 +201,7 @@
     "gone": "artık paylaşılmıyor ya da sunucusuna ulaşılamıyor",
     "remove": "Kaldır",
     "removeFileTitle": "Bu dosya Benimle paylaşılanlar’dan kaldırılsın mı?",
-    "removeFileDescription": "“{{name}}” başka bir sunucuda. Artık görmezsiniz; yeniden görmek için yeni bir davet gerekir."
+    "removeFileDescription": "“{{name}}” dosyasını artık görmezsiniz. Yeniden görmek için yeni bir davet gerekir."
   },
   "trash": {
     "empty": "Çöp kutusunu boşalt",

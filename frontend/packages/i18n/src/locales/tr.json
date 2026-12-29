@@ -123,6 +123,26 @@
     "roleFailed": "Bu değiştirilemedi. Yeniden deneyin.",
     "otherServerFixed": "Başka sunuculardaki kişilerin neler yapabileceğini davetleri belirler: değiştirmek için kaldırıp yeniden paylaşın."
   },
+  "shareInvitations": {
+    "title": "Yanıtınızı bekleyenler",
+    "count_one": "Bekleyen {{count}} davet",
+    "count_other": "Bekleyen {{count}} davet",
+    "from": "{{account}} paylaştı",
+    "canView": "görüntüleyebilirsiniz",
+    "canEdit": "düzenleyebilirsiniz",
+    "canAdd": "ekleyip düzenleyebilirsiniz",
+    "accept": "Kabul et",
+    "acceptNamed": "“{{name}}” davetini kabul et",
+    "accepted": "“{{name}}” artık sizinle paylaşılıyor",
+    "decline": "Reddet",
+    "declineNamed": "“{{name}}” davetini reddet",
+    "declineTitle": "Bu davet reddedilsin mi?",
+    "declineDescription": "“{{name}}” sizinle paylaşılmaz. Sizi yeniden davet edebilirler.",
+    "failed": "Yanıtınız kaydedilemedi. Davet geri alınmış olabilir.",
+    "loadFailed": "Sizi bekleyen davetler yüklenemedi.",
+    "unreadable": "Okunamayan bir öğe",
+    "waiting": "davet edildi, henüz kabul etmedi"
+  },
   "storage": {
     "label": "Kullanılan alan",
     "usage": "{{total}} alanın {{used}} kadarı kullanılıyor",

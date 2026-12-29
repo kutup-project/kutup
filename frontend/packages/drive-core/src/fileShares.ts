@@ -35,7 +35,9 @@ import { acceptFileMetadata } from './metadataGuard'
 
 // ---------------------------------------------------------------- recipient
 
-interface SharedFileRow {
+export interface SharedFileRow {
+  /** The share here, to accept it or give it up by (none for one from another server). */
+  shareId?: string
   file: FileRowLike
   shareEnvelope: string
   canEdit: boolean
@@ -84,6 +86,8 @@ export interface SharedFile {
   sharerClaim: ClaimedKeys
   ownerClaim: ClaimedKeys
   sharedAt: string
+  /** On this server: the share (to leave it). */
+  shareId?: string
   /** From another server: the accepted invite's id here (to remove it). */
   remoteShareId?: string
 }
@@ -94,7 +98,8 @@ type Opened = { fileKey: Uint8Array; metadata: FileMetadataV2 } | null
 
 const opened = new Map<string, Promise<Opened>>()
 
-async function openShared(row: SharedFileRow, me: DriveIdentity, remoteShareId?: string): Promise<SharedFile> {
+/** A file shared by itself, opened with the envelope sealed for this account. */
+export async function openSharedRow(row: SharedFileRow, me: DriveIdentity, remoteShareId?: string): Promise<SharedFile> {
   const { file } = row
   const current = row.keyGeneration === file.keyGeneration
   let result: Opened = null
@@ -164,6 +169,7 @@ async function openShared(row: SharedFileRow, me: DriveIdentity, remoteShareId?:
     sharerClaim: { driveSigningPublicKey: row.sharerSigningPublicKey, incarnationId: row.sharerIncarnationId },
     ownerClaim: { driveSigningPublicKey: row.ownerSigningPublicKey, incarnationId: row.ownerIncarnationId },
     sharedAt: row.sharedAt,
+    shareId: row.shareId,
     remoteShareId,
   }
 }
@@ -199,7 +205,7 @@ interface RemoteFileShareRow {
 async function openRemote(row: RemoteFileShareRow, me: DriveIdentity): Promise<SharedFile> {
   try {
     const { data } = await api.get<RemoteFileShareNow>(`/drive/federation/file-shares/${row.id}`)
-    return await openShared(
+    return await openSharedRow(
       {
         file: data.file,
         shareEnvelope: data.shareEnvelope,
@@ -272,7 +278,7 @@ export function useSharedFiles({ enabled = true }: { enabled?: boolean } = {}) {
         api.get<RemoteFileShareRow[]>('/drive/federation/file-shares').catch(() => ({ data: [] as RemoteFileShareRow[] })),
       ])
       return Promise.all([
-        ...local.map((row) => openShared(row, identity.data!)),
+        ...local.map((row) => openSharedRow(row, identity.data!)),
         ...remote.map((row) => openRemote(row, identity.data!)),
       ])
     },
@@ -291,6 +297,8 @@ export interface FileAccessMember {
   canEdit: boolean
   /** Below the file's, their access waits to be re-sealed. */
   keyGeneration: number
+  /** Invited, not accepted yet (docs/plans/drive-invitations.md). */
+  waiting: boolean
   createdAt: string
 }
 
@@ -608,11 +616,12 @@ export function useSetFileRole() {
   )
 }
 
-/** Stop seeing a file shared from another server. */
-export function useLeaveRemoteFileShare() {
+/** Give up a file shared with you by itself, here or from another server. */
+export function useLeaveFileShare() {
   return useDriveMutation(async (shared: SharedFile) => {
-    if (!shared.remoteShareId) throw new Error('not a file from another server')
-    await api.delete(`/drive/federation/file-shares/${shared.remoteShareId}`)
+    if (shared.remoteShareId) await api.delete(`/drive/federation/file-shares/${shared.remoteShareId}`)
+    else if (shared.shareId) await api.delete(`/drive/shared-with-me/${shared.shareId}`)
+    else throw new Error('not a file shared with this account')
   })
 }
 
