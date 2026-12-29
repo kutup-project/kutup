@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { i18n, initI18n } from '@kutup/i18n'
 import en from '../../locales/en.json'
 import tr from '../../locales/tr.json'
 
-const state = vi.hoisted(() => ({ key: 'AQID', status: 'default', stop: vi.fn(() => Promise.resolve()), set: vi.fn(), refresh: vi.fn() }))
+const state = vi.hoisted((): { key: string | null; status: string; stop: Mock; set: Mock; refresh: Mock } => ({ key: 'AQID', status: 'default', stop: vi.fn(() => Promise.resolve()), set: vi.fn(), refresh: vi.fn() }))
 vi.mock('./push', () => ({
   usePushKey: () => ({ data: state.key }),
   sharePush: { wanted: () => true, set: state.set, refresh: state.refresh },
