@@ -11,6 +11,16 @@ export function item(page: Page, name: string) {
   return page.getByRole('button', { name: `Actions for ${name}`, exact: true })
 }
 
+/**
+ * Accepts what someone here shared (docs/plans/drive-invitations.md): on
+ * Drive's Shared with me, or Photos' Albums, it waits above the list until then.
+ */
+export async function acceptShare(page: Page, name: string) {
+  const accept = page.getByRole('button', { name: `Accept “${name}”`, exact: true })
+  await accept.click({ timeout: 120_000 })
+  await expect(accept).toHaveCount(0, { timeout: 30_000 })
+}
+
 /** Runs one of an item's actions from its menu (Rename, Move to trash, …). */
 export async function itemAction(page: Page, name: string, action: string) {
   await item(page, name).click()

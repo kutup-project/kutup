@@ -77,7 +77,7 @@ no table. Both are cheapest before the wipe.
 | Album layouts (grouped, masonry, trip) | `layout` in `media/collection.ts`, `apps/albums/.../TripLayout/` | ❌ |
 | Album map | `Collections/CollectionMapDialog.tsx` | ✅ "Show on map" in an album's menu opens its photos on Places' map (`/albums/:id/places`), with the way back |
 | Share with people: view, add photos | `Collections/CollectionShare.tsx` (viewer, collaborator, admin) | 🟡 Can view / Can add photos on this server; other servers view only; no admin role (**schema** for an admin role: `drive_collection_shares` has only `can_upload`, `can_delete`) |
-| Album invitations with Join or Decline, unverified-sender warning | Proton `PhotosWithAlbums/AlbumsInvitations.tsx` | 🟡 other servers through an invite link (`AcceptAlbumInviteDialog.tsx`); on this server the album appears at once |
+| Album invitations with Join or Decline, unverified-sender warning | Proton `PhotosWithAlbums/AlbumsInvitations.tsx` | ✅ on this server it waits above the albums ([`drive-invitations.md`](drive-invitations.md)); other servers through an invite link (`AcceptAlbumInviteDialog.tsx`) |
 | Leave a shared album | `CollectionHeader.tsx` | ✅ your photos leave with you |
 | Save a shared photo into your own library | Proton `toolbar/PhotosSavePhotoButton.tsx` | ✅ "Save to my library" in the viewer's menu and the selection's (someone else's photos): read, then uploaded as yours with the original's date, place and caption; a live photo with its video; one already in your library is skipped (`library/saveToLibrary.ts`) |
 | Public album link | `CollectionShare.tsx`, `apps/albums/src/public-album/page/PublicAlbumPage.tsx` | ✅ key in the link, several links, remove; report link; admin block |
@@ -174,9 +174,9 @@ What people hit first, with whether the fix needs the server or the schema:
    media record).
 10. ~~**Hidden lock** (account PIN, as Pass's)~~ (built 2026-12-01, account-pin.md): client plus the account's PIN;
     no schema.
-11. **Album roles** (admin who can share and remove) and **album
-    invitations** with Join or Decline on this server: **schema**
-    (`drive_collection_shares` gains a role and an accepted state).
+11. **Album roles** (admin who can share and remove): **schema**
+    (`drive_collection_shares` gains a role). ~~Album invitations with Join
+    or Decline on this server~~: built (drive-invitations.md).
 12. ~~**Image editor** saving a copy~~ (built 2026-12-02): client only.
 13. ~~**Takeout import**~~ (built 2026-12-02): client only (sidecar JSON read on the device).
 14. **Comments and likes on albums:** **schema** (new tables) or built on

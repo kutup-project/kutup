@@ -74,8 +74,8 @@ Both are cheapest before the wipe.
 | Share a folder with people: viewer or editor | `packages/drive/modals/sharingModal/internal/SharingModalView.tsx`, `DirectSharing/` | ✅ `dialogs/ShareDialog.tsx`, `dialogs/AccessList.tsx`: view, add and edit, delete own files, an upload limit; people on other servers by invite link |
 | Share one file: viewer or editor, editors may share | `SharingSettingsModal.tsx`, `useEditorsManageAccess.tsx` | ✅ `drive-ui/FileShareDialog.tsx`, incl. "editors can share" |
 | Change a role, remove someone (folder moves to a new key) | `DirectSharing/DirectSharingMemberMenu.tsx` | ✅ |
-| Invitation message, name in the mail | `DirectSharing/DirectSharingInviteMessage.tsx` | ❌ no message, no notice: a share appears silently (Mail could send it; or a web push) |
-| Accept or decline an invitation | `sections/sharedWith/buttons/AcceptButton.tsx`, `DeclineButton.tsx` | 🟡 other servers through an invite link (`shared/AcceptInviteDialog.tsx`); on this server shares appear at once, with neither Decline nor Leave: [`drive-invitations.md`](drive-invitations.md), no decline step (**schema**: an accepted state on `drive_collection_shares`, `drive_file_shares`) |
+| Invitation message, name in the mail | `DirectSharing/DirectSharingInviteMessage.tsx` | 🟡 a count in the sidebar; no message, no notice outside the app yet (browser notifications are slice 2 of [`drive-invitations.md`](drive-invitations.md)) |
+| Accept or decline an invitation | `sections/sharedWith/buttons/AcceptButton.tsx`, `DeclineButton.tsx` | ✅ on this server it waits above "Shared with me" ([`drive-invitations.md`](drive-invitations.md)); from other servers through an invite link |
 | Invite people without an account by email | `nonProtonInvitations` in the sharing modal | ❌ (public links instead; a signup-bound invite needs **schema**) |
 | Shared with me, Shared by me, stop sharing | `sections/sharedWith/SharedWithMeView.tsx`, `sections/sharedby/SharedByMeView.tsx` | ✅ `shared/SharedPage.tsx`, `shared/SharedByMePage.tsx` |
 | Public link to a folder | `PublicSharing/PublicSharing.tsx` | ✅ files and the folders below (`public/PublicSharePage.tsx`; links made before 2026-12-28 by a switch); several links; report link; admin block and site/account switch |
@@ -175,9 +175,9 @@ What people hit first, with whether the fix needs the server or the schema:
    shares): built (`features/details/DetailsDialog.tsx`).
 6. **Live updates** while a folder is open: **schema** (Drive tables into
    the change feed: triggers, tombstones) and a client subscription.
-7. **Invitations: a notice when something is shared, accept or decline:**
-   **schema** (an accepted state on the share tables) plus a notice (web
-   push or mail).
+7. ~~**Invitations: accept or decline**~~: built
+   ([`drive-invitations.md`](drive-invitations.md)). Still open: the notice
+   outside the app (web push, then mail).
 8. ~~**Search filters**~~ (type, date, location, creator, shared): built
    (`features/search/FilterBar.tsx`). Still open: a stored encrypted index
    for large Drives (client only).

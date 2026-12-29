@@ -18,3 +18,4 @@ specs/232-drive-shortcuts.spec.ts
 specs/229-drive-search-filters.spec.ts
 specs/243-drive-office-previews.spec.ts
 specs/251-shared-subfolders.spec.ts
+specs/253-share-invitations.spec.ts

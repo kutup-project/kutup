@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '../fixtures/test'
 import { ADMIN_PASSWORD, appUrl, finishNewKeys, newAccount, openDrive, registerAccount, signIn, signInAsAdmin, submitThroughRateLimit } from '../fixtures/apps'
-import { createNote, item, noteLive, openItem } from '../fixtures/drive'
+import { acceptShare, createNote, item, noteLive, openItem } from '../fixtures/drive'
 
 const PASSWORD = 'Deneme123*DriveIdentityPassword'
 const NEW_PASSWORD = 'Deneme123*DriveIdentityAfterWipe'
@@ -39,6 +39,7 @@ test("a person's new identity is warned about until trusted", async ({ browser }
 
   const bobPage = await b.newPage()
   await bobPage.goto(appUrl('drive', '/shared'))
+  await acceptShare(bobPage, first)
   await expect(item(bobPage, first)).toBeVisible({ timeout: 60_000 })
   await expect(bobPage.getByTestId('identity-warning')).toHaveCount(0)
   await openItem(bobPage, first)
@@ -81,6 +82,9 @@ test("a person's new identity is warned about until trusted", async ({ browser }
 
   // Bob: her new share comes with a warning, in the list and on the file.
   await bobPage.goto(appUrl('drive', '/shared'))
+  // The invitation says so before he accepts it.
+  await expect(bobPage.getByTestId('share-invitation').getByTestId('identity-warning')).toBeVisible({ timeout: 60_000 })
+  await acceptShare(bobPage, second)
   await expect(item(bobPage, second)).toBeVisible({ timeout: 60_000 })
   await expect(bobPage.getByTestId('identity-warning').first()).toBeVisible({ timeout: 60_000 })
 

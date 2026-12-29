@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '../fixtures/test'
 import { appUrl, newAccount, registerAccount } from '../fixtures/apps'
+import { acceptShare } from '../fixtures/drive'
 
 const PASSWORD = 'correct horse battery staple 121'
 // A 1×1 PNG.
@@ -349,6 +350,7 @@ test('a photo in an album shared with you is saved into your own library', async
 
   const bob = await bobContext.newPage()
   await bob.goto(appUrl('photos', '/albums'))
+  await acceptShare(bob, 'Picnic')
   await bob.getByRole('link', { name: /Picnic/ }).first().click({ timeout: 120_000 })
   await bob.getByRole('checkbox', { name: 'Select picnic.png' }).click({ timeout: 60_000 })
   await bob.getByRole('button', { name: 'More actions', exact: true }).click()

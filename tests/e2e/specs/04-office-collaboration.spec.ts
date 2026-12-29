@@ -1,6 +1,6 @@
 import { expect, test, type Browser } from '../fixtures/test'
 import { appUrl, newAccount, openDrive, registerAccount, signIn } from '../fixtures/apps'
-import { item, openItem } from '../fixtures/drive'
+import { acceptShare, item, openItem } from '../fixtures/drive'
 import {
   appliedCursors,
   appliedRemote,
@@ -165,6 +165,7 @@ test('Document: two accounts see each other\'s caret', async ({ browser }: { bro
     if (line.text().includes('[kutup-bridge]')) bobLogs.push(line.text())
   })
   await bobPage.goto(appUrl('drive', '/shared'))
+  await acceptShare(bobPage, 'Untitled document.docx')
   await expect(item(bobPage, 'Untitled document.docx')).toBeVisible({ timeout: 60_000 })
   await openItem(bobPage, 'Untitled document.docx')
   const b = { page: bobPage, logs: bobLogs }

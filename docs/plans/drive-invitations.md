@@ -1,9 +1,9 @@
 # Drive: a share is an invitation
 
-**Status:** proposed (2026-12-29), waiting for approval. Item 7 of
-[`drive-parity.md`](drive-parity.md)'s gaps.
+**Status:** approved 2026-12-29; slice 1 built. Slice 2 (browser
+notifications) is next. Item 7 of [`drive-parity.md`](drive-parity.md)'s gaps.
 
-## Today
+## Before this
 
 A folder or file shared with someone on this server appears in their "Shared
 with me" at once. Nothing tells them, they are not asked, and they cannot
@@ -29,8 +29,9 @@ runs count as accepted, so nothing anyone uses goes away. Additive: no wipe.
 
 **Access.** A waiting share opens nothing: no files, uploads, live editing,
 or search. Folders are decided in `kutup_folder_shares` and
-`kutup_shared_folders`; the file-share checks, today written out in several
-queries, move to one function of the same kind, so no route is missed. The
+`kutup_shared_folders`; the checks written out in single queries read the
+views `drive_open_collection_shares` and `drive_open_file_shares`, which hold
+accepted shares only, so no route is missed. The
 person sees who shared, the item's name (sealed for them, opened in their
 browser) and what they would be allowed to do.
 
@@ -41,6 +42,10 @@ folders and files shared on this server get with this. The server then
 answers that person nothing more; the key itself is not changed, as when
 someone leaves an album. An owner who wants a new key removes the person
 themselves, which already makes one.
+
+**Profile keys.** The sharer's profile key goes with the share as before (it
+is how the invitation shows who they are). The invited person's own is not
+sent back, and the sharer is not among their people, until they accept.
 
 **The owner** sees "Waiting" beside the person in the sharing dialog, may
 change the role or take the invitation back, and is not told of a decline:
