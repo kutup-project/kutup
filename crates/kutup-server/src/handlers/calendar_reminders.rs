@@ -6,8 +6,6 @@
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::Json;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -16,6 +14,7 @@ use crate::error::{AppError, AppResult};
 use crate::handlers::calendar::present;
 use crate::handlers::trusted_uuid;
 use crate::middleware::AuthAccount;
+use crate::push_subscriptions::{self, BrowserPushSubscription, PushApp};
 use crate::site_settings::CALENDAR_ALARMS_PAGE;
 use crate::AppState;
 
@@ -387,16 +386,6 @@ pub async fn put_settings(
     Ok(Json(next))
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CalendarPushSubscription {
-    /// The browser's `PushSubscription`: its endpoint, and its keys
-    /// (`p256dh`, `auth`, base64url) for RFC 8291.
-    pub endpoint: String,
-    pub p256dh: String,
-    pub auth: String,
-}
-
 /// `PUT /api/v1/calendar/push-subscription` — this signed-in browser takes
 /// reminder pushes (one subscription per session; signing out ends it).
 /// The push services are Chat's allowlist.
@@ -405,98 +394,24 @@ pub struct CalendarPushSubscription {
     path = "/api/v1/calendar/push-subscription",
     tag = "calendar",
     security(("BearerAuth" = [])),
-    request_body = CalendarPushSubscription,
+    request_body = BrowserPushSubscription,
     responses((status = 204), (status = 400), (status = 404, description = "Web Push is off on this server"))
 )]
 pub async fn put_push_subscription(
     State(state): State<AppState>,
     user: AuthAccount,
-    Json(input): Json<CalendarPushSubscription>,
+    Json(input): Json<BrowserPushSubscription>,
 ) -> AppResult<StatusCode> {
-    let push = state
-        .web_push
-        .as_ref()
-        .ok_or_else(|| AppError::not_found("Web Push is off on this server"))?;
     let user_id = trusted_uuid(&user.account_id)?;
     crate::handlers::calendar::limited(user_id)?;
-    if !push.allowed_endpoint(&input.endpoint) {
-        return Err(AppError::bad_request(
-            "this push service is not one the server sends to",
-        ));
-    }
-    let p256dh = URL_SAFE_NO_PAD
-        .decode(input.p256dh.trim_end_matches('='))
-        .ok()
-        .filter(|key| key.len() == 65 && p256::PublicKey::from_sec1_bytes(key).is_ok())
-        .ok_or_else(|| AppError::bad_request("p256dh is a P-256 public key"))?;
-    let auth = URL_SAFE_NO_PAD
-        .decode(input.auth.trim_end_matches('='))
-        .ok()
-        .filter(|auth| auth.len() == 16)
-        .ok_or_else(|| AppError::bad_request("auth is 16 bytes"))?;
-    let session = user.session.session_id;
-    let mut tx = state.pool.begin().await?;
-    // One subscription change per account at a time: two new browsers at
-    // once can't both take the same longest-held one's place and go over.
-    sqlx::query("SELECT id FROM accounts WHERE id = $1 FOR UPDATE")
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
-    // The browser's subscription is this account's under one session: this
-    // one takes it over from an earlier one (signed out, expired or still
-    // signed in). Another account in the same browser has its own.
-    sqlx::query(
-        "DELETE FROM calendar_push_subscriptions
-          WHERE account_id = $1 AND endpoint = $2 AND session_id <> $3",
+    push_subscriptions::save(
+        &state,
+        PushApp::Calendar,
+        user_id,
+        user.session.session_id,
+        &input,
     )
-    .bind(user_id)
-    .bind(&input.endpoint)
-    .bind(session)
-    .execute(&mut *tx)
     .await?;
-    // At most `calendarPushSubscriptionsPerAccount` browsers: those of
-    // sessions that ended go first, then the longest-held makes room for
-    // this one. An account over a lowered limit keeps what it has: one goes
-    // for each that comes, never more.
-    let most = crate::site_settings::CALENDAR_PUSH_SUBSCRIPTIONS_PER_ACCOUNT
-        .load_for(&mut *tx, user_id)
-        .await?;
-    sqlx::query(
-        "DELETE FROM calendar_push_subscriptions p USING auth_sessions a
-          WHERE p.account_id = $1 AND a.id = p.session_id
-            AND (a.revoked_at IS NOT NULL OR a.expires_at <= now())",
-    )
-    .bind(user_id)
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query(
-        "DELETE FROM calendar_push_subscriptions WHERE session_id IN (
-           SELECT session_id FROM calendar_push_subscriptions
-            WHERE account_id = $1 AND session_id <> $2
-            ORDER BY created_at LIMIT 1)
-           AND (SELECT count(*) FROM calendar_push_subscriptions
-                 WHERE account_id = $1 AND session_id <> $2) >= $3
-           AND NOT EXISTS (SELECT 1 FROM calendar_push_subscriptions WHERE session_id = $2)",
-    )
-    .bind(user_id)
-    .bind(session)
-    .bind(most)
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query(
-        "INSERT INTO calendar_push_subscriptions (session_id, account_id, endpoint, p256dh, auth)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (session_id) DO UPDATE
-            SET endpoint = EXCLUDED.endpoint, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth",
-    )
-    .bind(session)
-    .bind(user_id)
-    .bind(&input.endpoint)
-    .bind(&p256dh)
-    .bind(&auth)
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -512,9 +427,6 @@ pub async fn delete_push_subscription(
     State(state): State<AppState>,
     user: AuthAccount,
 ) -> AppResult<StatusCode> {
-    sqlx::query("DELETE FROM calendar_push_subscriptions WHERE session_id = $1")
-        .bind(user.session.session_id)
-        .execute(&state.pool)
-        .await?;
+    push_subscriptions::remove(&state, PushApp::Calendar, user.session.session_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -405,7 +405,7 @@ pub async fn share_file(
         &sharer,
         &recipient,
     )?;
-    sqlx::query(
+    let (new, waiting): (bool, bool) = sqlx::query_as(
         "INSERT INTO drive_file_shares (file_id, sharer_account_id, recipient_account_id, share_envelope,
                                   key_generation, can_edit)
          VALUES ($1, $2, $3, kutup_unb64($4), $5, $6)
@@ -413,7 +413,8 @@ pub async fn share_file(
              sharer_account_id = EXCLUDED.sharer_account_id,
              share_envelope = EXCLUDED.share_envelope,
              key_generation = EXCLUDED.key_generation,
-             can_edit = EXCLUDED.can_edit",
+             can_edit = EXCLUDED.can_edit
+         RETURNING xmax = 0, accepted_at IS NULL",
     )
     .bind(file_id)
     .bind(user_id)
@@ -421,9 +422,12 @@ pub async fn share_file(
     .bind(&req.share_envelope)
     .bind(generation)
     .bind(req.can_edit)
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
+    if new && waiting {
+        crate::drive_share_notices::invited(&state, user_id, req.recipient_account_id, false);
+    }
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 

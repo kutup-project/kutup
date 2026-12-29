@@ -920,7 +920,7 @@ pub async fn share_collection(
     .bind(recipient_id)
     .fetch_optional(&mut *tx)
     .await?;
-    sqlx::query(
+    let waiting: bool = sqlx::query_scalar(
         r#"INSERT INTO drive_collection_shares (collection_id, sharer_account_id, recipient_account_id,
                                           named_share_envelope, can_upload, can_delete, upload_quota_bytes,
                                           include_subfolders, accepted_at)
@@ -931,7 +931,8 @@ pub async fn share_collection(
            ON CONFLICT (collection_id, recipient_account_id)
            DO UPDATE SET named_share_envelope = EXCLUDED.named_share_envelope, can_upload = $5, can_delete = $6,
                          upload_quota_bytes = $7, include_subfolders = $8,
-                         accepted_at = COALESCE(drive_collection_shares.accepted_at, EXCLUDED.accepted_at)"#,
+                         accepted_at = COALESCE(drive_collection_shares.accepted_at, EXCLUDED.accepted_at)
+           RETURNING accepted_at IS NULL"#,
     )
     .bind(coll_id)
     .bind(sharer_id)
@@ -941,7 +942,7 @@ pub async fn share_collection(
     .bind(req.can_delete)
     .bind(req.upload_quota_bytes)
     .bind(req.include_subfolders.or(covered).unwrap_or(false))
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await?;
     // No longer below: they hold the keys there, so those folders need new ones.
     if covered == Some(true) && req.include_subfolders == Some(false) {
@@ -951,6 +952,10 @@ pub async fn share_collection(
             .await?;
     }
     tx.commit().await?;
+    // A new invitation; a changed one was told of already.
+    if waiting && covered.is_none() {
+        crate::drive_share_notices::invited(&state, sharer_id, recipient_id, kind != "folder");
+    }
 
     Ok((
         StatusCode::CREATED,

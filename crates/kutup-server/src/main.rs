@@ -43,6 +43,7 @@ mod drive_federation_files;
 mod drive_federation_ranges;
 mod drive_names;
 mod drive_profile_keys;
+mod drive_share_notices;
 mod drive_writes;
 mod entitlements;
 mod error;
@@ -74,6 +75,7 @@ mod photos;
 mod photos_join;
 mod public_fetch;
 mod public_sharing;
+mod push_subscriptions;
 mod ratelimit;
 mod readiness;
 mod registration;
@@ -150,6 +152,7 @@ pub struct AppState {
     pub storage_probe: Option<Arc<storage_probe::StorageProbe>>,
     /// Web Push wake-ups for closed browsers; `None` when `CHAT_WEB_PUSH=false`.
     pub(crate) web_push: Option<Arc<web_push::WebPush>>,
+    pub(crate) share_notices: drive_share_notices::ShareNotices,
     /// Map providers, people's choices and the tile relay (docs/plans/maps.md).
     pub(crate) maps: Arc<maps::MapService>,
     /// Live editing across servers (docs/plans/collab-federation.md).
@@ -589,6 +592,7 @@ async fn main() -> anyhow::Result<()> {
         sealed_sender,
         storage_probe,
         web_push,
+        share_notices: Default::default(),
         maps,
     };
     if let (true, Some(federation)) = (background_jobs, state.federation.as_ref()) {
@@ -1771,6 +1775,10 @@ fn build_router(state: AppState) -> Router {
             get(file_shares::pending),
         )
         // --- Invitations (docs/plans/drive-invitations.md). ---
+        .route(
+            "/api/v1/drive/push-subscription",
+            put(handlers::drive_push::put).delete(handlers::drive_push::delete),
+        )
         .route(
             "/api/v1/drive/shared-with-me/invitations",
             get(share_invitations::list),

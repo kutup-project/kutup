@@ -28,6 +28,7 @@ pub mod collections;
 pub mod contacts;
 pub mod csp_reports;
 pub mod drive_move;
+pub mod drive_push;
 pub mod feedback;
 pub mod file_assets;
 pub mod file_shares;

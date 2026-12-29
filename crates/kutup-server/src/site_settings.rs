@@ -1616,7 +1616,31 @@ pub const PHOTOS_JOIN_REQUESTS_PER_DAY: NumericSetting = NumericSetting {
     unit: SettingUnit::Count,
     per_account: true,
 };
-pub const DRIVE_SETTINGS: [NumericSetting; 14] = [
+/// Browsers one account keeps taking Drive's notices (a new one past it ends
+/// the longest-held).
+pub const DRIVE_PUSH_SUBSCRIPTIONS_PER_ACCOUNT: NumericSetting = NumericSetting {
+    key: "drive.push_subscriptions_per_account",
+    field: "drivePushSubscriptionsPerAccount",
+    default: 10,
+    min: 1,
+    max: 100,
+    unit: SettingUnit::Count,
+    per_account: true,
+};
+/// How long after telling someone of a person's share they are told of that
+/// person's next (0: of every one).
+pub const DRIVE_SHARE_NOTICE_INTERVAL_SECONDS: NumericSetting = NumericSetting {
+    key: "drive.share_notice_interval_seconds",
+    field: "driveShareNoticeIntervalSeconds",
+    default: 60,
+    min: 0,
+    max: 86_400,
+    unit: SettingUnit::Count,
+    per_account: false,
+};
+pub const DRIVE_SETTINGS: [NumericSetting; 16] = [
+    DRIVE_PUSH_SUBSCRIPTIONS_PER_ACCOUNT,
+    DRIVE_SHARE_NOTICE_INTERVAL_SECONDS,
     PHOTOS_HIDDEN_UNLOCK_SECONDS,
     PHOTOS_JOIN_REQUESTS_PER_DAY,
     DRIVE_TRASH_RETENTION_DAYS,
