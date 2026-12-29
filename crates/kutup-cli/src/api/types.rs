@@ -208,6 +208,9 @@ pub struct AccountMe {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Collection {
+    /// Shared with this account by itself: the share, to answer or leave it by.
+    #[serde(default)]
+    pub share_id: Option<String>,
     pub id: String,
     #[serde(default)]
     pub owner_account_id: String,
@@ -278,6 +281,32 @@ impl Collection {
     pub fn is_from_above(&self) -> bool {
         self.is_shared && self.named_share_envelope.is_none()
     }
+}
+
+/// A file shared with this account by itself.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedFile {
+    pub share_id: String,
+    pub file: File,
+    pub share_envelope: String,
+    pub can_edit: bool,
+    /// The generation the envelope opens.
+    pub key_generation: u32,
+    pub server: String,
+    /// Who sealed the envelope.
+    pub sharer_account_id: String,
+    pub sharer_account: String,
+    pub sharer_incarnation_id: String,
+    pub sharer_signing_public_key: String,
+}
+
+/// `GET /drive/shared-with-me/invitations`: shared and not accepted yet.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ShareInvitations {
+    pub folders: Vec<Collection>,
+    pub files: Vec<SharedFile>,
+    pub albums: Vec<Collection>,
 }
 
 /// A subfolder's key sealed under its parent's, for the server to hand to

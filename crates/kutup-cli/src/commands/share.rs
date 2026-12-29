@@ -88,6 +88,22 @@ pub enum ShareCmd {
         #[arg(long)]
         yes: bool,
     },
+    /// What people on this server shared with you and waits for your answer.
+    Invitations,
+    /// Accept an invitation, by the id `share invitations` shows.
+    Accept { id: String },
+    /// Decline an invitation, by the id `share invitations` shows.
+    Decline {
+        id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Leave a folder someone on this server shared with you.
+    Leave {
+        collection_id: String,
+        #[arg(long)]
+        yes: bool,
+    },
     /// List, accept, or remove federated shares received from other servers.
     Incoming {
         #[command(subcommand)]
@@ -172,6 +188,14 @@ pub fn run(profile: &str, json: bool, cmd: &ShareCmd) -> Result<()> {
             who,
             yes,
         } => crate::commands::access::remove(profile, json, collection_id, who, *yes),
+        ShareCmd::Invitations => crate::commands::invitations::list(profile, json),
+        ShareCmd::Accept { id } => crate::commands::invitations::accept(profile, json, id),
+        ShareCmd::Decline { id, yes } => {
+            crate::commands::invitations::decline(profile, json, id, *yes)
+        }
+        ShareCmd::Leave { collection_id, yes } => {
+            crate::commands::invitations::leave(profile, json, collection_id, *yes)
+        }
         ShareCmd::Incoming { command } => match command {
             IncomingCmd::List => incoming_list(profile, json),
             IncomingCmd::Accept { invite_url } => incoming_accept(profile, json, invite_url),

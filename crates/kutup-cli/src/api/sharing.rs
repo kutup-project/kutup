@@ -5,7 +5,7 @@ use reqwest::Method;
 
 use super::{
     AccountLookup, Client, FederatedShareRequest, FederatedShareResponse, PublicShareRequest,
-    PublicShareResponse, ShareRequest,
+    PublicShareResponse, ShareInvitations, ShareRequest,
 };
 
 impl Client {
@@ -20,6 +20,32 @@ impl Client {
             .json(req)
             .send()?;
         super::check_ok(resp)
+    }
+
+    /// What others here shared with this account and waits for its answer.
+    pub fn share_invitations(&self) -> Result<ShareInvitations> {
+        super::decode_json(
+            self.request(Method::GET, "/drive/shared-with-me/invitations")
+                .send()?,
+        )
+    }
+
+    pub fn accept_share(&self, share_id: &str) -> Result<()> {
+        super::check_ok(
+            self.request(
+                Method::POST,
+                &format!("/drive/shared-with-me/{share_id}/accept"),
+            )
+            .send()?,
+        )
+    }
+
+    /// Declines an invitation, or leaves what was accepted.
+    pub fn give_up_share(&self, share_id: &str) -> Result<()> {
+        super::check_ok(
+            self.request(Method::DELETE, &format!("/drive/shared-with-me/{share_id}"))
+                .send()?,
+        )
     }
 
     /// Shares a collection with a user on another server. Mirrors `ShareFederated`.

@@ -6,6 +6,7 @@ pub mod color;
 pub mod devices;
 pub mod download;
 pub mod identity;
+pub mod invitations;
 pub mod login;
 pub mod logout;
 pub mod ls;
