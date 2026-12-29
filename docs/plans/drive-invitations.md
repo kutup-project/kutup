@@ -43,9 +43,10 @@ answers that person nothing more; the key itself is not changed, as when
 someone leaves an album. An owner who wants a new key removes the person
 themselves, which already makes one.
 
-**Profile keys.** The sharer's profile key goes with the share as before (it
-is how the invitation shows who they are). The invited person's own is not
-sent back, and the sharer is not among their people, until they accept.
+**Who it is from** is shown by address, not by the name the sharer chose for
+themselves: anyone can invite anyone, and a chosen name could pass for
+someone else's. Names and pictures come once it is accepted; the invited
+person's own profile key is not sent to the sharer before that either.
 
 **The owner** sees "Waiting" beside the person in the sharing dialog, may
 change the role or take the invitation back, and is not told of a decline:
