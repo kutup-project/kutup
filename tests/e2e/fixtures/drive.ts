@@ -3,7 +3,8 @@ import { appOrigin, appUrl } from './apps'
 
 /** Drive's primary navigation: My files, Shared, Trash, … */
 export async function openSection(page: Page, name: 'My files' | 'Shared with me' | 'Shared by me' | 'Trash') {
-  await page.getByRole('link', { name, exact: true }).first().click()
+  // Its name goes on with how many invitations wait, when some do.
+  await page.getByRole('link', { name: new RegExp(`^${name}`) }).first().click()
 }
 
 /** The item called `name` in the current listing (list or grid view). */
