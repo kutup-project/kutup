@@ -62,6 +62,8 @@ pub struct FileAccessMember {
     /// The generation their envelope opens; below the file's, it waits for
     /// the owner to re-seal it.
     pub key_generation: i32,
+    /// Invited, not accepted yet (docs/plans/drive-invitations.md).
+    pub waiting: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
 }
@@ -200,6 +202,8 @@ pub struct MetadataAtShare {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SharedFile {
+    /// The share itself, to accept it or give it up by.
+    pub share_id: Uuid,
     /// The file as a folder listing shows it.
     pub file: FileRow,
     pub share_envelope: String,
@@ -295,7 +299,7 @@ async fn editor_may_share(
 ) -> AppResult<Option<i32>> {
     let row: Option<(i32, bool)> = sqlx::query_as(&format!(
         "SELECT f.key_generation, f.editors_can_share
-         FROM drive_file_shares fs
+         FROM drive_open_file_shares fs
          JOIN drive_files f ON f.id = fs.file_id
          JOIN drive_collections c ON c.id = f.collection_id
          WHERE fs.file_id = $1 AND fs.recipient_account_id = $2 AND fs.can_edit
@@ -469,11 +473,13 @@ async fn members(pool: &PgPool, file_id: Uuid, domain: &str) -> AppResult<Vec<Fi
         Option<String>,
         bool,
         i32,
+        bool,
         OffsetDateTime,
     );
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT u.id, u.username, COALESCE(encode(u.account_incarnation_id, 'hex'), ''), COALESCE(kutup_b64(u.drive_xwing_public_key), ''),
-                u.identity_suite, COALESCE(kutup_b64(u.drive_signing_public_key), ''), fs.can_edit, fs.key_generation, fs.created_at
+                u.identity_suite, COALESCE(kutup_b64(u.drive_signing_public_key), ''), fs.can_edit, fs.key_generation,
+                fs.accepted_at IS NULL, fs.created_at
          FROM drive_file_shares fs JOIN accounts u ON u.id = fs.recipient_account_id
          WHERE fs.file_id = $1 ORDER BY fs.created_at",
     )
@@ -492,6 +498,7 @@ async fn members(pool: &PgPool, file_id: Uuid, domain: &str) -> AppResult<Vec<Fi
                 signing,
                 can_edit,
                 key_generation,
+                waiting,
                 created_at,
             )| {
                 FileAccessMember {
@@ -503,6 +510,7 @@ async fn members(pool: &PgPool, file_id: Uuid, domain: &str) -> AppResult<Vec<Fi
                     drive_signing_public_key: signing,
                     can_edit,
                     key_generation,
+                    waiting,
                     created_at,
                 }
             },
@@ -1006,19 +1014,37 @@ pub async fn shared_with_me(
     user: AuthAccount,
 ) -> AppResult<Json<Vec<SharedFile>>> {
     let user_id = trusted_uuid(&user.account_id)?;
+    Ok(Json(shared_files(&state, user_id, false).await?))
+}
+
+/// Files shared with `user_id` by themselves: those they accepted, or the
+/// invitations still waiting.
+pub(crate) async fn shared_files(
+    state: &AppState,
+    user_id: Uuid,
+    waiting: bool,
+) -> AppResult<Vec<SharedFile>> {
     let domain = state.config.chat_server_name.as_str();
     let files = file_rows(
         &state.pool,
-        "f.id IN (SELECT fs.file_id FROM drive_file_shares fs
-                  JOIN drive_files sf ON sf.id = fs.file_id
-                  JOIN drive_collections sc ON sc.id = sf.collection_id AND sc.deleted_at IS NULL
-                  WHERE fs.recipient_account_id = $1)",
+        if waiting {
+            "f.id IN (SELECT fs.file_id FROM drive_file_shares fs
+                      JOIN drive_files sf ON sf.id = fs.file_id
+                      JOIN drive_collections sc ON sc.id = sf.collection_id AND sc.deleted_at IS NULL
+                      WHERE fs.recipient_account_id = $1 AND fs.accepted_at IS NULL)"
+        } else {
+            "f.id IN (SELECT fs.file_id FROM drive_open_file_shares fs
+                      JOIN drive_files sf ON sf.id = fs.file_id
+                      JOIN drive_collections sc ON sc.id = sf.collection_id AND sc.deleted_at IS NULL
+                      WHERE fs.recipient_account_id = $1)"
+        },
         user_id,
         user_id,
     )
     .await?;
     #[derive(sqlx::FromRow)]
     struct Row {
+        share_id: Uuid,
         file_id: Uuid,
         share_envelope: String,
         can_edit: bool,
@@ -1038,7 +1064,7 @@ pub async fn shared_with_me(
         editors_can_share: bool,
     }
     let shares: Vec<Row> = sqlx::query_as(
-        "SELECT fs.file_id, kutup_b64(fs.share_envelope) AS share_envelope, fs.can_edit,
+        "SELECT fs.id AS share_id, fs.file_id, kutup_b64(fs.share_envelope) AS share_envelope, fs.can_edit,
                 fs.key_generation,
                 f.key_epoch = c.key_epoch AS folder_key_current, fs.created_at AS shared_at,
                 c.owner_account_id, o.username AS owner_username,
@@ -1060,45 +1086,45 @@ pub async fn shared_with_me(
          LEFT JOIN drive_file_key_history h
                 ON h.file_id = fs.file_id AND h.generation = fs.key_generation + 1
                AND fs.key_generation < f.key_generation
-         WHERE fs.recipient_account_id = $1",
+         WHERE fs.recipient_account_id = $1 AND (fs.accepted_at IS NULL) = $2",
     )
     .bind(user_id)
+    .bind(waiting)
     .fetch_all(&state.pool)
     .await?;
     let mut by_file: BTreeMap<String, Row> = shares
         .into_iter()
         .map(|row| (row.file_id.to_string(), row))
         .collect();
-    Ok(Json(
-        files
-            .into_iter()
-            .filter_map(|file| {
-                let row = by_file.remove(&file.id)?;
-                Some(SharedFile {
-                    file,
-                    share_envelope: row.share_envelope,
-                    can_edit: row.can_edit,
-                    key_generation: row.key_generation,
-                    folder_key_current: row.folder_key_current,
-                    server: domain.to_owned(),
-                    owner_account_id: row.owner_account_id,
-                    owner_account: format!("{}@{domain}", row.owner_username?),
-                    owner_incarnation_id: row.owner_incarnation_id,
-                    owner_signing_public_key: row.owner_signing_public_key?,
-                    sharer_account_id: row.sharer_account_id,
-                    sharer_account: format!("{}@{domain}", row.sharer_username?),
-                    sharer_incarnation_id: row.sharer_incarnation_id,
-                    sharer_signing_public_key: row.sharer_signing_public_key?,
-                    editors_can_share: row.editors_can_share,
-                    shared_at: row.shared_at,
-                    metadata_at_share: row
-                        .metadata_envelope
-                        .zip(row.metadata_revision)
-                        .map(|(envelope, revision)| MetadataAtShare { envelope, revision }),
-                })
+    Ok(files
+        .into_iter()
+        .filter_map(|file| {
+            let row = by_file.remove(&file.id)?;
+            Some(SharedFile {
+                share_id: row.share_id,
+                file,
+                share_envelope: row.share_envelope,
+                can_edit: row.can_edit,
+                key_generation: row.key_generation,
+                folder_key_current: row.folder_key_current,
+                server: domain.to_owned(),
+                owner_account_id: row.owner_account_id,
+                owner_account: format!("{}@{domain}", row.owner_username?),
+                owner_incarnation_id: row.owner_incarnation_id,
+                owner_signing_public_key: row.owner_signing_public_key?,
+                sharer_account_id: row.sharer_account_id,
+                sharer_account: format!("{}@{domain}", row.sharer_username?),
+                sharer_incarnation_id: row.sharer_incarnation_id,
+                sharer_signing_public_key: row.sharer_signing_public_key?,
+                editors_can_share: row.editors_can_share,
+                shared_at: row.shared_at,
+                metadata_at_share: row
+                    .metadata_envelope
+                    .zip(row.metadata_revision)
+                    .map(|(envelope, revision)| MetadataAtShare { envelope, revision }),
             })
-            .collect(),
-    ))
+        })
+        .collect())
 }
 
 #[derive(Debug, Serialize, ToSchema)]

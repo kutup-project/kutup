@@ -11,7 +11,8 @@
 mod common;
 
 use common::{
-    bearer, client, ctx, owner_collection_key, owner_link_key, register, share, uuid, Folder, User,
+    bearer, client, ctx, invitations, invite, owner_collection_key, owner_link_key, register,
+    share, uuid, Folder, User,
 };
 use kutup_crypto::album_record::{encode_album_record, AlbumOrder, AlbumRecordV1};
 use kutup_crypto::collection_epoch::CollectionEpochStatementV1;
@@ -416,7 +417,9 @@ fn people_with_an_album_link_ask_to_join_and_the_owner_completes_it() {
     assert_eq!(remove(&joiner), StatusCode::NOT_FOUND);
 
     // The owner's client completes it: a signed share, then the request goes.
-    share(&c, &base, &owner, &album, &joiner, false);
+    // Asking was saying yes: nothing waits for the joiner's answer.
+    assert!(invite(&c, &base, &owner, &album, &joiner, json!({})).is_success());
+    assert_eq!(invitations(&c, &base, &joiner)["albums"], json!([]));
     assert_eq!(remove(&owner), StatusCode::NO_CONTENT);
     assert!(requests(&owner).is_empty());
     assert_eq!(standing(&joiner), json!("member"));

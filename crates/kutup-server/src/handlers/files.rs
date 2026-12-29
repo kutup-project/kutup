@@ -146,7 +146,7 @@ pub async fn list_all_files(
              SELECT c.id FROM drive_collections c
              WHERE c.deleted_at IS NULL AND c.kind = 'folder'
                AND (c.owner_account_id = $1
-                    OR EXISTS (SELECT 1 FROM drive_collection_shares cs
+                    OR EXISTS (SELECT 1 FROM drive_open_collection_shares cs
                                WHERE cs.collection_id = c.id AND cs.recipient_account_id = $1)))"
         },
         user_id,

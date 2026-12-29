@@ -132,7 +132,7 @@ async fn standing(state: &AppState, album: Uuid, owner: Uuid, me: Uuid) -> AppRe
         return Ok(JoinStanding::Owner);
     }
     let (member, requested): (bool, bool) = sqlx::query_as(
-        "SELECT EXISTS (SELECT 1 FROM drive_collection_shares
+        "SELECT EXISTS (SELECT 1 FROM drive_open_collection_shares
                          WHERE collection_id = $1 AND recipient_account_id = $2),
                 EXISTS (SELECT 1 FROM photos_join_requests
                          WHERE album_id = $1 AND account_id = $2)",
@@ -202,6 +202,21 @@ pub async fn request_join(
     if now != JoinStanding::None {
         return Ok(Json(JoinState {
             standing: now,
+            album_id: album,
+        }));
+    }
+    // Invited already: opening the link and joining is accepting that.
+    let accepted = sqlx::query(
+        "UPDATE drive_collection_shares SET accepted_at = now()
+          WHERE collection_id = $1 AND recipient_account_id = $2 AND accepted_at IS NULL",
+    )
+    .bind(album)
+    .bind(me)
+    .execute(&state.pool)
+    .await?;
+    if accepted.rows_affected() > 0 {
+        return Ok(Json(JoinState {
+            standing: JoinStanding::Member,
             album_id: album,
         }));
     }

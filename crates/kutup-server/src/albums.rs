@@ -153,7 +153,7 @@ async fn album_access(state: &AppState, user_id: Uuid, album_id: &str) -> AppRes
     let id = Uuid::parse_str(album_id).map_err(|_| AppError::not_found("album not found"))?;
     let row: Option<(i32, Uuid, Option<bool>)> = sqlx::query_as(
         "SELECT c.key_epoch, c.owner_account_id,
-                (SELECT cs.can_upload FROM drive_collection_shares cs
+                (SELECT cs.can_upload FROM drive_open_collection_shares cs
                   WHERE cs.collection_id = c.id AND cs.recipient_account_id = $2)
          FROM drive_collections c WHERE c.id = $1 AND c.kind = 'album' AND c.deleted_at IS NULL",
     )
@@ -307,20 +307,31 @@ pub async fn leave(
         ));
     }
     let mut tx = state.pool.begin().await?;
+    end_membership(&mut tx, access.id, user_id).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Takes someone out of an album at their own wish, with the photos they
+/// put in.
+pub(crate) async fn end_membership(
+    conn: &mut sqlx::PgConnection,
+    album: Uuid,
+    account: Uuid,
+) -> sqlx::Result<()> {
     sqlx::query("DELETE FROM photos_album_items WHERE album_id = $1 AND added_by_account_id = $2")
-        .bind(access.id)
-        .bind(user_id)
-        .execute(&mut *tx)
+        .bind(album)
+        .bind(account)
+        .execute(&mut *conn)
         .await?;
     sqlx::query(
         "DELETE FROM drive_collection_shares WHERE collection_id = $1 AND recipient_account_id = $2",
     )
-    .bind(access.id)
-    .bind(user_id)
-    .execute(&mut *tx)
+    .bind(album)
+    .bind(account)
+    .execute(&mut *conn)
     .await?;
-    tx.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 #[derive(Debug, Serialize, ToSchema)]

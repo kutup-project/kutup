@@ -824,7 +824,8 @@ fn build_router(state: AppState) -> Router {
     use handlers::{
         admin, auth, chat, chat_link_preview, chat_media, collab, collections, drive_move,
         feedback, file_assets, file_shares, file_thumbnails, file_versions, files, folder_access,
-        identity, link_reports, revision_commit, sessions as session_routes, shares, trash, tus,
+        identity, link_reports, revision_commit, sessions as session_routes, share_invitations,
+        shares, trash, tus,
     };
 
     Router::new()
@@ -1768,6 +1769,19 @@ fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/drive/shared-with-me/pending",
             get(file_shares::pending),
+        )
+        // --- Invitations (docs/plans/drive-invitations.md). ---
+        .route(
+            "/api/v1/drive/shared-with-me/invitations",
+            get(share_invitations::list),
+        )
+        .route(
+            "/api/v1/drive/shared-with-me/:id/accept",
+            post(share_invitations::accept),
+        )
+        .route(
+            "/api/v1/drive/shared-with-me/:id",
+            delete(share_invitations::give_up),
         )
         .route("/api/v1/drive/shared-by-me", get(file_shares::shared_by_me))
         // --- Moving files and folders (docs/plans/drive-move.md). ---

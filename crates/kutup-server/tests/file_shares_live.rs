@@ -28,23 +28,6 @@ fn account(user: &User) -> String {
     user.account.clone()
 }
 
-fn file_share(owner: &User, file_id: &str, key: &[u8; 32], generation: u32, to: &User) -> String {
-    FileShareEnvelopeV1::seal(
-        key,
-        file_id,
-        generation,
-        &owner.person,
-        &owner.identity.incarnation_id(),
-        owner.identity.drive_signing_key(),
-        &to.person,
-        &to.identity.incarnation_id(),
-        &to.identity.drive_xwing_public_key(),
-    )
-    .unwrap()
-    .encode_b64()
-    .unwrap()
-}
-
 #[test]
 fn file_share_contract() {
     let Ok(base) = std::env::var("KUTUP_LIVE_SERVER") else {
@@ -63,7 +46,7 @@ fn file_share_contract() {
         .is_success());
 
     let share = |to: &User, envelope: String, can_edit: bool, by: &User| {
-        bearer(
+        let status = bearer(
             c.post(format!("{base}/api/v1/drive/files/{}/share", file.id)),
             &by.token,
         )
@@ -72,7 +55,11 @@ fn file_share_contract() {
         )
         .send()
         .unwrap()
-        .status()
+        .status();
+        if status.is_success() {
+            accept_all(&c, &base, to);
+        }
+        status
     };
     // Bob may view, Carol may edit.
     assert_eq!(
@@ -345,6 +332,7 @@ fn stale_file_shares_wait_for_the_owner() {
     .unwrap()
     .status();
     assert_eq!(status, StatusCode::NO_CONTENT);
+    accept_all(&c, &base, &carol);
 
     // Shared by me: the folder (two people) and the file by itself (one).
     let by_me = get(
@@ -542,7 +530,7 @@ fn editors_share_and_rename_when_allowed() {
         .status()
         .is_success());
     let share = |by: &User, to: &User, can_edit: bool| {
-        bearer(
+        let status = bearer(
             c.post(format!("{base}/api/v1/drive/files/{}/share", file.id)),
             &by.token,
         )
@@ -551,7 +539,11 @@ fn editors_share_and_rename_when_allowed() {
                        "canEdit": can_edit }))
         .send()
         .unwrap()
-        .status()
+        .status();
+        if status.is_success() {
+            accept_all(&c, &base, to);
+        }
+        status
     };
     assert_eq!(share(&alice, &carol, true), StatusCode::NO_CONTENT);
     assert_eq!(share(&alice, &erin, false), StatusCode::NO_CONTENT);
@@ -889,6 +881,7 @@ fn a_public_link_to_one_file() {
         .unwrap()
         .status();
     assert_eq!(status, StatusCode::NO_CONTENT);
+    accept_all(&c, &base, &bob);
     let mut next = [0u8; 32];
     kutup_crypto::primitives::random(&mut next);
     let link_id = link["id"].as_str().unwrap();
