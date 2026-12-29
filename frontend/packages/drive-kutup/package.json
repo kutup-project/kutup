@@ -8,6 +8,7 @@
     "./kutupSource": "./src/kutupSource.ts",
     "./kutupSession": "./src/kutupSession.ts",
     "./kutupPublic": "./src/kutupPublic.ts",
+    "./notifications/push": "./src/kutup/notifications/push.ts",
     "./uploads/useUploadActions": "./src/kutup/uploads/useUploadActions.ts",
     "./thumbnails/officePreview": "./src/kutup/thumbnails/officePreview.tsx",
     "./locales/*": "./src/locales/*"

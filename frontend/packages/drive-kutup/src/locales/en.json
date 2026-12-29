@@ -101,5 +101,17 @@
       "unknown": "The digital signature could not be checked: you have not met the person who signed it, or their keys could not be looked up.",
       "failed": "The digital signature could not be checked."
     }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "description": "This browser can tell you when someone shares something with you, even while Drive is closed.",
+    "enable": "Turn on notifications",
+    "denied": "Notifications are turned off for Drive in this browser. Allow them in the browser's site settings.",
+    "unsupported": "This browser doesn't show notifications.",
+    "shares": "When someone shares something with me",
+    "push": {
+      "title": "Kutup Drive",
+      "body": "{{from}} shared something with you"
+    }
   }
 }

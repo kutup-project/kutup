@@ -1186,6 +1186,10 @@
       "driveLimits": {
         "driveTrashRetentionDays": "Çöp kutusundakileri sakla (gün)",
         "driveTrashRetentionDaysHint": "Silinen bir dosya ya da klasörün kalıcı olarak silinmeden önce geri yüklenebildiği süre. 0, çöp kutusunu sahibi boşaltana kadar tutar.",
+        "drivePushSubscriptionsPerAccount": "Hesap başına yeni paylaşımları bildiren tarayıcı",
+        "drivePushSubscriptionsPerAccountHint": "Biri bir şey paylaştığında bir hesabın kaç tarayıcısına bildirim gittiği; fazlası en eskisinin yerini alır.",
+        "driveShareNoticeIntervalSeconds": "Paylaşım bildirimleri arasındaki süre (saniye)",
+        "driveShareNoticeIntervalSecondsHint": "Birine bir kişinin paylaşımı bildirildikten sonra, aynı kişinin sonraki paylaşımının yeniden bildirilmesi için geçecek süre. 0 her seferinde bildirir.",
         "photosHiddenUnlockSeconds": "Fotoğraflar'da Gizli açık kalır (saniye)",
         "photosHiddenUnlockSecondsHint": "Doğru PIN ya da paroladan sonra Fotoğraflar'ın gizli fotoğrafları o sekmede yeniden sormadan ne kadar gösterdiği. 0 her seferinde sorar.",
         "photosJoinRequestsPerDay": "Bir kişinin bağlantıdan katılmak isteyebileceği albüm (günde)",

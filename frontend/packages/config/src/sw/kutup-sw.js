@@ -4,8 +4,8 @@
 // file into those apps' builds as it is: a plain script with no imports,
 // free of app code. An app opts into a feature by what it registers:
 //
-// - Push, when the registration URL names one (`?push=chat&…` or
-//   `?push=calendar&…`), its words in the URL in the language of the page
+// - Push, when the registration URL names one (`?push=chat&…`,
+//   `?push=calendar&…` or `?push=drive&…`), its words in the URL in the language of the page
 //   that registered it (docs/chat-notifications.md, docs/plans/calendar.md).
 // - Streaming (docs/plans/drive-block-format.md §4), always: GET
 //   /sw/stream/{streamId} from a <video> or <audio> answers one Range from
@@ -444,13 +444,74 @@ async function calendarClick(event) {
   await self.clients.openWindow(url)
 }
 
+// ---------------------------------------------------------------------------
+// Drive push: someone shared something ({ kind, from, album, account },
+// encrypted to this browser). The server can't read what, so the
+// notification says only who (docs/plans/drive-invitations.md). One per
+// person who shares; an open Drive is told to load the invitation.
+// ---------------------------------------------------------------------------
+
+async function drivePush(event) {
+  let data
+  try {
+    data = event.data.json()
+  } catch {
+    return
+  }
+  if (data.kind !== 'share' || typeof data.from !== 'string' || data.from === '') return
+  const mine = await ours(data.account)
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  for (const client of windows) client.postMessage({ type: 'share_invited' })
+  await self.registration.showNotification(params.get('title') || 'Kutup Drive', {
+    body: fill(params.get('body') || '{{from}} shared something with you', { from: data.from }),
+    tag: `kutup-drive-share:${data.from}`,
+    renotify: true,
+    icon: '/favicon.svg',
+    // Another account's share in this browser opens Drive's start page.
+    data: { to: !mine ? 'start' : data.album === true ? 'albums' : 'shared' },
+  })
+}
+
+/** Where a click goes: Drive's own pages, or the albums of the Photos its registration named. */
+function driveTarget(to) {
+  if (to === 'albums') {
+    try {
+      const photos = new URL('/albums', params.get('photos') || '')
+      if (photos.protocol === 'https:') return photos.href
+    } catch {
+      // No Photos here.
+    }
+    return '/'
+  }
+  return to === 'shared' ? '/shared' : '/'
+}
+
+async function driveClick(event) {
+  const url = driveTarget(event.notification.data && event.notification.data.to)
+  // An open Drive is brought to it; Photos opens in a tab of its own.
+  if (url.startsWith('/')) {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    for (const client of windows) {
+      // Never away from an open file or a public link's page.
+      const path = new URL(client.url).pathname
+      if (!('focus' in client) || !/^\/(shared|shared-by-me|trash|settings)?$/.test(path)) continue
+      await client.focus()
+      if ('navigate' in client && path !== url) await client.navigate(url).catch(() => undefined)
+      return
+    }
+  }
+  await self.clients.openWindow(url)
+}
+
 self.addEventListener('push', (event) => {
   if (PUSH === 'chat') event.waitUntil(chatPush())
   else if (PUSH === 'calendar') event.waitUntil(calendarPush(event))
+  else if (PUSH === 'drive') event.waitUntil(drivePush(event))
 })
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   if (PUSH === 'chat') event.waitUntil(chatClick())
   else if (PUSH === 'calendar') event.waitUntil(calendarClick(event))
+  else if (PUSH === 'drive') event.waitUntil(driveClick(event))
 })

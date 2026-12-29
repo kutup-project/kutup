@@ -41,6 +41,7 @@ import { useLeaveShare } from '@kutup/drive-core/mutations'
 import { personOf, usePeople } from '@kutup/drive-core/people'
 import { KutupSharedFrom } from './kutup/sharing/SharedFrom'
 import { KutupInvitationCount, KutupInvitations } from './kutup/sharing/Invitations'
+import { KutupNotificationSettings } from './kutup/notifications/NotificationSettings'
 import { useDriveIndex } from './driveIndex'
 import { sharedByMeRowOf, useSharedByMe, useSharedByMeRows } from '@kutup/drive-core/sharedByMe'
 import { folderLocation } from '@kutup/drive-core/model'
@@ -146,6 +147,7 @@ export const kutupDriveSource: DriveSource = {
   AcceptInviteDialog: KutupAcceptInviteDialog,
   Invitations: KutupInvitations,
   InvitationCount: KutupInvitationCount,
+  NotificationSettings: KutupNotificationSettings,
 
   useVersionHistory: useKutupVersionHistory as DriveSource['useVersionHistory'],
   useAuthorName: useKutupAuthorName,

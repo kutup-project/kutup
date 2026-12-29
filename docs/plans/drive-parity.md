@@ -74,7 +74,7 @@ Both are cheapest before the wipe.
 | Share a folder with people: viewer or editor | `packages/drive/modals/sharingModal/internal/SharingModalView.tsx`, `DirectSharing/` | ✅ `dialogs/ShareDialog.tsx`, `dialogs/AccessList.tsx`: view, add and edit, delete own files, an upload limit; people on other servers by invite link |
 | Share one file: viewer or editor, editors may share | `SharingSettingsModal.tsx`, `useEditorsManageAccess.tsx` | ✅ `drive-ui/FileShareDialog.tsx`, incl. "editors can share" |
 | Change a role, remove someone (folder moves to a new key) | `DirectSharing/DirectSharingMemberMenu.tsx` | ✅ |
-| Invitation message, name in the mail | `DirectSharing/DirectSharingInviteMessage.tsx` | 🟡 a count in the sidebar; no message, no notice outside the app yet (browser notifications are slice 2 of [`drive-invitations.md`](drive-invitations.md)) |
+| Invitation message, name in the mail | `DirectSharing/DirectSharingInviteMessage.tsx` | 🟡 a count in the sidebar and, where turned on, a browser notification ([`drive-invitations.md`](drive-invitations.md)); no message, no mail |
 | Accept or decline an invitation | `sections/sharedWith/buttons/AcceptButton.tsx`, `DeclineButton.tsx` | ✅ on this server it waits above "Shared with me" ([`drive-invitations.md`](drive-invitations.md)); from other servers through an invite link |
 | Invite people without an account by email | `nonProtonInvitations` in the sharing modal | ❌ (public links instead; a signup-bound invite needs **schema**) |
 | Shared with me, Shared by me, stop sharing | `sections/sharedWith/SharedWithMeView.tsx`, `sections/sharedby/SharedByMeView.tsx` | ✅ `shared/SharedPage.tsx`, `shared/SharedByMePage.tsx` |
@@ -176,8 +176,8 @@ What people hit first, with whether the fix needs the server or the schema:
 6. **Live updates** while a folder is open: **schema** (Drive tables into
    the change feed: triggers, tombstones) and a client subscription.
 7. ~~**Invitations: accept or decline**~~: built
-   ([`drive-invitations.md`](drive-invitations.md)). Still open: the notice
-   outside the app (web push, then mail).
+   ([`drive-invitations.md`](drive-invitations.md)). So is the browser
+   notification. Still open: a mail.
 8. ~~**Search filters**~~ (type, date, location, creator, shared): built
    (`features/search/FilterBar.tsx`). Still open: a stored encrypted index
    for large Drives (client only).

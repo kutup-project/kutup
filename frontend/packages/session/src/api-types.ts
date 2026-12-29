@@ -397,6 +397,8 @@ export interface AdminSettings {
   chatDistributionMessageBytes: number
   /** Drive's trash, uploads and streaming (site_settings::DRIVE_SETTINGS), sizes in bytes. */
   driveTrashRetentionDays: number
+  drivePushSubscriptionsPerAccount: number
+  driveShareNoticeIntervalSeconds: number
   photosHiddenUnlockSeconds: number
   photosJoinRequestsPerDay: number
   driveUploadMaxBytes: number

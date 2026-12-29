@@ -1,7 +1,6 @@
 # Drive: a share is an invitation
 
-**Status:** approved 2026-12-29; slice 1 built. Slice 2 (browser
-notifications) is next. Item 7 of [`drive-parity.md`](drive-parity.md)'s gaps.
+**Status:** approved 2026-12-29; both slices built. Item 7 of [`drive-parity.md`](drive-parity.md)'s gaps.
 
 ## Before this
 
@@ -60,7 +59,11 @@ Decline. Joining an album through its link is itself the acceptance.
    top. Refreshed when the window is looked at again.
 2. A browser notification, for those who turn it on: "ayse shared something
    with you". The push is encrypted to the browser (as Calendar's reminders
-   are). The name is not in it, because the server does not know it.
+   are). The name is not in it, because the server does not know it. Turned
+   on in Drive's settings; a click opens "Shared with me", or Photos for an
+   album. One person's shares notify at most once a minute
+   (`drive.share_notice_interval_seconds`), so sharing and taking back can't
+   be used to pester someone. An open Drive shows the invitation at once.
 3. An email comes with system emails (roadmap, "System emails through
    Kutup's Stalwart"), also without the name.
 
