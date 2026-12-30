@@ -59,8 +59,9 @@ test('a favourite is kept in the library record and survives a reload', async ({
   // Hidden, the first is out of the timeline.
   await page.goto(appUrl('photos'))
   await page.getByRole('checkbox', { name: `Select ${names[0]}` }).click({ timeout: 60_000 })
+  await page.getByRole('button', { name: 'More actions', exact: true }).click()
   const hidden = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/account/records')
-  await page.getByRole('button', { name: 'Hide', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Hide', exact: true }).click()
   expect((await hidden).status()).toBe(200)
   await expect(tile(names[0])).toHaveCount(0)
 

@@ -11,8 +11,8 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use kutup_crypto::primitives::{hash, Suite};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use crate::error::{AppError, AppResult};
 
@@ -20,7 +20,7 @@ use crate::error::{AppError, AppResult};
 pub(crate) fn json<T: Serialize>(headers: &HeaderMap, value: &T) -> AppResult<Response> {
     let body = serde_json::to_vec(value)
         .map_err(|error| AppError::internal(format!("an answer could not be written: {error}")))?;
-    let tag = format!("\"{}\"", URL_SAFE_NO_PAD.encode(Sha256::digest(&body)));
+    let tag = format!("\"{}\"", URL_SAFE_NO_PAD.encode(hash(Suite::V1, &body)));
     let unchanged = names(headers, &tag);
     let tag = HeaderValue::from_str(&tag)
         .map_err(|error| AppError::internal(format!("an ETag could not be written: {error}")))?;
