@@ -140,7 +140,8 @@ in the live gate.
 As built (`calendar-core/bookings.ts` `completeBookings`, run by
 `features/booking/useBookingCompleter.ts` in Calendar's shell): while
 Calendar is open, at start, every minute and when the tab comes back, one
-pass at a time:
+pass at a time (asked for during one, another follows it; one that failed or
+left a request tries again after 10 seconds, three times):
 
 1. `GET /calendar/booking-requests`; each request opened with the account
    key, and refused unless it names the slot it was posted for (start and

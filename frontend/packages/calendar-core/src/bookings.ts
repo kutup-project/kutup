@@ -240,7 +240,11 @@ export async function completeBookings(
         continue
       }
     }
-    await api.delete(`/calendar/booking-requests/${encodeURIComponent(request.id)}`)
+    // The event is made. A request that stays is found `already` made by a
+    // later pass; its outcome is still said now.
+    await api.delete(`/calendar/booking-requests/${encodeURIComponent(request.id)}`).catch(() => {
+      out.push({ kind: 'later', requestId: request.id })
+    })
   }
   return out
 }

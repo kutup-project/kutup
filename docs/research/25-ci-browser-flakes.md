@@ -217,3 +217,18 @@ Layers now, in `@kutup/ui`: dialogs and popovers 50 (the photo editor 60),
 toasts 65, open lists and menus 70. Popovers stay with the dialogs, because a
 dialog can open from one. The spec opens the list at that place and checks the
 order.
+
+## Spec 246 (booking pages): 2026-12-30, cause not proven
+
+Failed once on master (run 52773520463, #536): "Booking added to your
+calendar" did not show within a minute of the request. It passed 12 of 12
+locally on the same code, and the sanitized artifacts don't say more; the
+server logged no failed request.
+
+Reading the completer found two ways to be a minute or more late, both
+fixed: coming back to the tab during a pass was ignored, so a request that
+arrived after that pass had read the server waited for the next minute (the
+test waited exactly one); and a pass that failed waited the same minute.
+Also, a request that could not be deleted after its event was made lost the
+notice. The spec now waits for any word about the booking first, so a next
+failure's line tells a late one from a wrong one.
