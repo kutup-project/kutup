@@ -83,7 +83,7 @@ Both are cheapest before the wipe.
 | Link password | `PublicLinkSettingsModal.tsx`, `publicPage/PublicPagePassword.tsx` | ✅ link settings dialog and password page ([`drive-link-password.md`](drive-link-password.md)); CLI flags on the roadmap |
 | Link expiry | `PublicLinkSettingsModal.tsx` | ✅ the link settings dialog (end of a chosen day, at most the site's `drive.public_link_max_expiry_days` ahead) |
 | Link with edit rights, uploads through a link | `PublicRoleDropdownMenu.tsx`, `publicPage/PublicFolderView.tsx` (anonymous signatures) | ❌ (**schema**: a role on the link, owner-charged anonymous uploads) |
-| Download everything a link shows, or what is selected | `sections/publicPage/DownloadDropdown.tsx` | ✅ Download all / Download (n) on the link's page: one ZIP, each folder with all below it (`editors/src/public/share.ts`, `downloadPublicZip`) |
+| Download everything a link shows, or what is selected | `sections/publicPage/DownloadDropdown.tsx` | ✅ Download all / Download (n) on the link's page: one ZIP, each folder with all below it (`editors/src/public/share.ts`, `downloadPublicZip`). Still open: a note's or whiteboard's pictures, which its own download from a link leaves out too |
 | Save a public link to your own Drive (bookmark) | `sections/publicPage/BookmarkButton.tsx`, `sharedWith/buttons/OpenBookmarkButton.tsx` | ❌ (**schema** or an account record: the link key must be kept sealed) |
 | Pick a file to share from a dialog | `modals/SelectLinkToShareModal/` | ❌ |
 | Download count for links | details modal | ❌ (**schema**: a counter) |

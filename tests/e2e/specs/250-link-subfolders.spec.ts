@@ -60,7 +60,8 @@ test("a folder's link opens the folders below until its owner turns that off", a
   const download = page.getByTestId('public-download')
   await expect(download).toHaveText('Download all')
   const [zip] = await Promise.all([page.waitForEvent('download'), download.click()])
-  expect(zip.suggestedFilename()).toBe('Shared files.zip')
+  // Named after the one folder that is all there is.
+  expect(zip.suggestedFilename()).toBe('Days.zip')
   // Stored, not compressed: names and text are in it as they are.
   const body = Buffer.concat((await (await zip.createReadStream()).toArray()) as Buffer[])
   expect(body.includes(Buffer.from(`Days/Monday/${note}`))).toBe(true)
