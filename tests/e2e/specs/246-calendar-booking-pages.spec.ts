@@ -49,6 +49,8 @@ test('a visitor books a time on a booking page and the owner’s Calendar makes 
   // The owner's Calendar completes it when it next looks (on focus here).
   await page.bringToFront()
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  // Any word about it first: which line fails says whether it was late or went wrong.
+  await expect(page.getByText(new RegExp(guest.address.replace(/[.+]/g, '\\$&'))).first()).toBeVisible({ timeout: 90_000 })
   await expect(page.getByText(`Booking added to your calendar; ${guest.address} is invited.`)).toBeVisible({ timeout: 60_000 })
 
   // The event now holds the time: the visitor sees five times left.
