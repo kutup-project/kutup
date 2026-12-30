@@ -6,12 +6,15 @@ import type { PublicFileView, PublicSource } from '@kutup/drive-source/public'
 import { publicDocumentUrl } from '@kutup/editors/paths'
 import {
   downloadPublicFile,
+  downloadPublicZip,
   loadShare,
   openPublicFilePlayback,
   publicFailure,
   publicRetryAfter,
   type PublicFile,
 } from '@kutup/editors/public/share'
+import { BlobDownloadTooLarge } from '@kutup/files/download/streamDownload'
+import { FsaRequiredError } from '@kutup/files/zipDownload'
 import { loadAppDirectory } from '@kutup/session/apps'
 import { reportPublicLink } from '@kutup/drive-core/linkReports'
 
@@ -26,6 +29,8 @@ export const kutupPublicSource: PublicSource = {
   readable: (file) => Boolean(kutup(file).fileKey),
   playable: (file) => Boolean(kutup(file).fileKey && kutup(file).content),
   download: (token, file) => downloadPublicFile(token, kutup(file)),
+  downloadZip: (token, { files, folders }, archive, onProgress) => downloadPublicZip(token, { files: files.map(kutup), folders }, archive, onProgress),
+  downloadFailure: (error) => (error instanceof FsaRequiredError ? 'zipTooLarge' : error instanceof BlobDownloadTooLarge ? 'fileTooLarge' : 'other'),
   openPlayback: (token, file, signal, onProgress, onFallback) => openPublicFilePlayback(token, kutup(file), signal, onProgress, onFallback),
   // Office reads the document with the link's key, from the fragment.
   documentUrl: (token, file, folderId) => publicDocumentUrl(token, file.row.id, window.location.hash, folderId),

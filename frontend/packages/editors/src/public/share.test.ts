@@ -19,6 +19,16 @@ const http = vi.hoisted(() => ({ get: vi.fn(), interceptors: { request: { use: v
 vi.mock('@kutup/session/client', () => ({ default: http }))
 vi.mock('@kutup/drive-core/playback', () => ({ openPublicPlayback: vi.fn() }))
 vi.mock('@kutup/session/store', () => ({ getAccessToken: () => null }))
+const zip = vi.hoisted(() => ({ saved: [] as { path: string; content?: unknown }[], name: '' }))
+vi.mock('@kutup/session/apiBase', () => ({ resolveApiBase: () => Promise.resolve('https://api') }))
+vi.mock('@kutup/files/zipDownload', async (original) => ({
+  ...(await original<object>()),
+  saveZip: async (name: string, entries: () => Promise<typeof zip.saved>) => {
+    zip.name = name
+    zip.saved = await entries()
+    return zip.saved.length ? 'done' : 'empty'
+  },
+}))
 vi.mock('@kutup/session/apps', () => ({ goToLinkHome: () => Promise.resolve(false) }))
 
 import { deriveAccountIdentityKeys, sealPublicLinkCollectionKeyV1 } from '@kutup/crypto'
@@ -28,7 +38,7 @@ import { sealPreviousCollectionKey } from '@kutup/crypto/collectionKeyring'
 import { DRIVE_ENVELOPE_PURPOSE, sealDriveEnvelope } from '@kutup/crypto/driveEnvelope'
 import { sealFolderKeyForParentV1 } from '@kutup/crypto/folderTree'
 import { encodeLinkFragment } from '@kutup/crypto/linkFragment'
-import { loadShare, PublicLinkError } from './share'
+import { downloadPublicZip, loadShare, PublicLinkError, type PublicFile } from './share'
 
 const id = (n: number) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`
 const OWNER = id(9)
@@ -107,5 +117,31 @@ describe("a link's folders below the shared one", () => {
     const refused = await loadShare('tok', undefined, id(2)).catch((e: unknown) => e)
     expect(refused).toBeInstanceOf(PublicLinkError)
     expect((refused as PublicLinkError).failure).toBe('notFound')
+  })
+})
+
+describe('a ZIP of what a link shows', () => {
+  beforeEach(() => vi.stubGlobal('window', { location: { hash: `#${encodeLinkFragment(secret).replace(/^#/, '')}` } }))
+  const file = (name: string | null) => ({ row: { id: id(7) }, name, fileKey: name ? new Uint8Array(32) : null, content: name ? {} : null }) as unknown as PublicFile
+
+  it('has each folder with all below it, empty ones too, and every name once', async () => {
+    await serve([await below(3, 'Deep', 2, 1), await below(2, '../Reports', 1, 1), await below(4, 'New', 1, 2)])
+    const items = { files: [file('a.txt'), file('A.txt'), file(null)], folders: [{ id: id(2) }] }
+    await expect(downloadPublicZip('tok', items, 'Trip', vi.fn())).resolves.toEqual({ result: 'done', skipped: 1 })
+    expect(zip.name).toBe('Trip')
+    // Not the folder that was not chosen (New).
+    expect(zip.saved.map((e) => [e.path, Boolean(e.content)])).toEqual([
+      ['a.txt', true],
+      ['A (1).txt', true],
+      ['.._Reports', false],
+      ['.._Reports/Deep', false],
+    ])
+    const listed = http.get.mock.calls.filter(([url]) => String(url).endsWith('/files')).map(([, o]) => (o as { params: unknown }).params)
+    expect(listed).toEqual([{ folder: id(2) }, { folder: id(3) }])
+  })
+
+  it('stops when a chosen folder is no longer behind the link', async () => {
+    await serve([])
+    await expect(downloadPublicZip('tok', { files: [], folders: [{ id: id(2) }] }, 'x', vi.fn())).rejects.toBeInstanceOf(PublicLinkError)
   })
 })

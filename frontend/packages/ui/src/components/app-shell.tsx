@@ -1,5 +1,5 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { Menu, PanelLeftClose, PanelLeftOpen, RotateCw, X } from 'lucide-react'
+import { ChevronRight, Menu, PanelLeftClose, PanelLeftOpen, RotateCw, X } from 'lucide-react'
 import { useEffect, useState, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, useLocation } from 'react-router-dom'
@@ -209,6 +209,8 @@ export function SidebarNavLink({
   trailing,
   drop,
   refresh,
+  expand,
+  depth = 0,
 }: {
   to: string
   icon: ReactNode
@@ -218,6 +220,10 @@ export function SidebarNavLink({
   drop?: SidebarDrop
   /** Fetches the open place again: a button on the open row, and a click on it while open (Proton's sidebar). */
   refresh?: SidebarRefresh
+  /** Rows below this one that it shows or hides: a button at the row's end. */
+  expand?: { open: boolean; label: string; onToggle: () => void }
+  /** How many rows it lies below (a folder in a tree). */
+  depth?: number
 }) {
   const [over, setOver] = useState(false)
   const refreshing = useSidebarRefresh(to, refresh)
@@ -247,7 +253,7 @@ export function SidebarNavLink({
         className={({ isActive }) =>
           cn(
             'relative flex h-9 items-center gap-3 rounded-md px-3 text-sm transition-colors',
-            isActive && refresh && 'pr-9',
+            ((isActive && refresh) || expand) && 'pr-9',
             over && 'ring-2 ring-chrome-active',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chrome-active',
             '[&_svg]:size-4 [&_svg]:shrink-0',
@@ -256,6 +262,9 @@ export function SidebarNavLink({
               : 'text-chrome-muted hover:bg-chrome-accent/60 hover:text-chrome-foreground',
           )
         }
+        // Deep folders stop moving in: their names need the room.
+        style={depth ? { paddingInlineStart: `${0.75 + Math.min(depth, 6) * 0.875}rem` } : undefined}
+        title={depth ? label : undefined}
       >
         {({ isActive }) => (
           <>
@@ -267,6 +276,17 @@ export function SidebarNavLink({
         )}
       </NavLink>
       {refresh ? <SidebarRefreshButton to={to} end={end} refresh={refresh} state={refreshing} /> : null}
+      {expand ? (
+        <button
+          type="button"
+          aria-expanded={expand.open}
+          aria-label={expand.label}
+          onClick={expand.onToggle}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-chrome-muted hover:bg-chrome-accent hover:text-chrome-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chrome-active"
+        >
+          <ChevronRight className={cn('size-4 transition-transform', expand.open && 'rotate-90')} />
+        </button>
+      ) : null}
     </li>
   )
 }

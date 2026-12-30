@@ -8,7 +8,9 @@
     "shared": "Benimle paylaşılanlar",
     "sharedByMe": "Paylaştıklarım",
     "trash": "Çöp kutusu",
-    "settings": "Ayarlar"
+    "settings": "Ayarlar",
+    "showFolders": "{{name}} içindeki klasörleri göster",
+    "hideFolders": "{{name}} içindeki klasörleri gizle"
   },
   "explorer": {
     "sortBy": "Sırala",
@@ -224,6 +226,10 @@
     "withFiles_other": "İçinde {{count}} dosya"
   },
   "public": {
+    "downloadAll": "Hepsini indir",
+    "downloadSelected": "İndir ({{count}})",
+    "zipSkipped_one": "{{count}} dosya bu bağlantıyla okunamadı ve ZIP’te yok.",
+    "zipSkipped_other": "{{count}} dosya bu bağlantıyla okunamadı ve ZIP’te yok.",
     "path": "Klasör yolu",
     "top": "Paylaşılan klasör",
     "title": "Paylaşılan dosyalar",

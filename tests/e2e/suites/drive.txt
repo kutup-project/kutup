@@ -19,4 +19,5 @@ specs/229-drive-search-filters.spec.ts
 specs/243-drive-office-previews.spec.ts
 specs/251-shared-subfolders.spec.ts
 specs/254-drive-live-updates.spec.ts
+specs/255-drive-sidebar-folders.spec.ts
 specs/253-share-invitations.spec.ts

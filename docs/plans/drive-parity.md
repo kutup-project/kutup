@@ -34,7 +34,7 @@ Both are cheapest before the wipe.
 | Type filter | (none) | ✅ Kutup's: show only folders, documents, images… |
 | Columns: name, modified, size, location, sharing | `sections/commonDriveExplorerCells/` | 🟡 name, modified, size, shared mark; location only in search results |
 | Breadcrumbs, drop on a crumb to move | `sections/folders/FolderViewBreadcrumbs/` | ✅ |
-| Folder tree in the sidebar | `sections/sidebar/DriveSidebarFolders/` | ❌ My files, Shared with me, Shared by me, Trash, Settings |
+| Folder tree in the sidebar | `sections/sidebar/DriveSidebarFolders/` | ✅ under My files, a level at a time, by name; items can be dropped on them, which Proton's can't (`drive-screens/src/features/drive/SidebarFolders.tsx`) |
 | Multi-select: Ctrl, Shift, arrows, marquee | `useArrowKeyNavigation.ts`, `modules/selection/` | ✅ plus marquee (`explorer/useMarquee.ts`), Home/End, Escape |
 | Drag to move between folders | `modules/selection/useDriveDragMove.ts` | ✅ (`explorer/dragItems.ts`, `drive/useMove.ts`) |
 | Context menu and toolbar | `sections/folders/menus/FolderItemContextMenu.tsx`, `FolderToolbar.tsx` | ✅ `explorer/ExplorerContextMenu.tsx`, `explorer/Toolbar.tsx` |
@@ -83,6 +83,7 @@ Both are cheapest before the wipe.
 | Link password | `PublicLinkSettingsModal.tsx`, `publicPage/PublicPagePassword.tsx` | ✅ link settings dialog and password page ([`drive-link-password.md`](drive-link-password.md)); CLI flags on the roadmap |
 | Link expiry | `PublicLinkSettingsModal.tsx` | ✅ the link settings dialog (end of a chosen day, at most the site's `drive.public_link_max_expiry_days` ahead) |
 | Link with edit rights, uploads through a link | `PublicRoleDropdownMenu.tsx`, `publicPage/PublicFolderView.tsx` (anonymous signatures) | ❌ (**schema**: a role on the link, owner-charged anonymous uploads) |
+| Download everything a link shows, or what is selected | `sections/publicPage/DownloadDropdown.tsx` | ✅ Download all / Download (n) on the link's page: one ZIP, each folder with all below it (`editors/src/public/share.ts`, `downloadPublicZip`). Still open: a note's or whiteboard's pictures, which its own download from a link leaves out too |
 | Save a public link to your own Drive (bookmark) | `sections/publicPage/BookmarkButton.tsx`, `sharedWith/buttons/OpenBookmarkButton.tsx` | ❌ (**schema** or an account record: the link key must be kept sealed) |
 | Pick a file to share from a dialog | `modals/SelectLinkToShareModal/` | ❌ |
 | Download count for links | details modal | ❌ (**schema**: a counter) |
@@ -181,7 +182,7 @@ What people hit first, with whether the fix needs the server or the schema:
 8. ~~**Search filters**~~ (type, date, location, creator, shared): built
    (`features/search/FilterBar.tsx`). Still open: a stored encrypted index
    for large Drives (client only).
-9. **Folder tree in the sidebar:** client only.
+9. ~~**Folder tree in the sidebar**~~: built (`features/drive/SidebarFolders.tsx`).
 10. **Bookmarks** (save a public link to Shared with me): an account record
     (**format**), or a table if the server must list them (**schema**).
 11. **Editable links and uploads through a link:** **schema** (link role,
