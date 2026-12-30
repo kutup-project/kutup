@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DriveFile, Folder } from '@kutup/drive-core/model'
 import { filesKey } from '@kutup/drive-core/files'
 import type { MadeThumbnails } from '@kutup/files/thumbnails'
-import { kutupCollab, kutupDocumentStore } from './kutupStore'
+import { kutupDocumentStore } from './kutupStore'
 import type { OpenDocument } from './store'
 
 const m = vi.hoisted(() => ({
@@ -27,6 +27,8 @@ const m = vi.hoisted(() => ({
   storeThumbnails: vi.fn(() => Promise.resolve(true)),
   jobs: [] as Array<() => Promise<boolean>>,
   kutupStates: vi.fn(() => ({})),
+  kutupCrypto: vi.fn((options: { fileKeyAt?: (generation: number) => Promise<Uint8Array> }) => ({ options })),
+  get: vi.fn(() => Promise.resolve({ data: {} })),
   stateCommitter: vi.fn(() => 'committer'),
 }))
 
@@ -38,6 +40,10 @@ vi.mock('@kutup/drive-core/thumbnails', () => ({ storeThumbnails: m.storeThumbna
 vi.mock('@kutup/collab/api', () => ({ listVersions: m.listVersions, patchVersion: m.patchVersion, deleteVersion: m.deleteVersion }))
 vi.mock('@kutup/collab/whiteboardAssets', () => ({ uploadAsset: m.uploadAsset, fetchAsset: m.fetchAsset }))
 vi.mock('@kutup/collab/kutupStates', () => ({ kutupStates: m.kutupStates }))
+vi.mock('@kutup/collab/kutupCrypto', () => ({ kutupCrypto: m.kutupCrypto }))
+vi.mock('@kutup/drive-core/identityPins', () => ({ accountAuthorityVerdict: 'authority' }))
+vi.mock('@kutup/drive-core/accountName', () => ({ accountNameOfKey: 'names' }))
+vi.mock('@kutup/session/client', () => ({ default: { get: m.get } }))
 vi.mock('@kutup/session/apps', () => ({ getAppDirectory: () => ({ editor: 'https://editor.example' }) }))
 vi.mock('./snapshots', () => ({ saveFileVersion: m.saveFileVersion, loadVersionBytes: m.loadVersionBytes }))
 vi.mock('./content', () => ({ currentContent: m.currentContent, contentAt: m.contentAt, versionToOpen: m.versionToOpen }))
@@ -108,24 +114,29 @@ describe('kutupDocumentStore: open', () => {
   })
 
   it("a file here: versions may be deleted, live editing uses this server's routes", async () => {
-    const { doc } = await opened()
+    const { store, doc } = await opened()
     expect(doc).toMatchObject({ fileId: 'f1', readOnly: false, mayDeleteVersions: true })
-    const live = kutupCollab(doc)
-    expect(live).toMatchObject({ fileKey, keyGeneration: 3, base: undefined })
-    expect(await live.fileKeyAt(2)).toEqual(new Uint8Array(32).fill(7))
+    store.crypto(doc)
+    // Sealed under the file's current key; senders checked against the identity pins.
+    expect(m.kutupCrypto).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fileId: 'f1', base: undefined, fileKey, keyGeneration: 3, authority: 'authority', name: 'names' }),
+    )
+    const [options] = m.kutupCrypto.mock.lastCall ?? []
+    expect(await options?.fileKeyAt?.(2)).toEqual(new Uint8Array(32).fill(7))
   })
 
   it("a file on another server: reached through this one's route, its versions kept", async () => {
-    const { doc } = await opened(undefined, folderOf({ source: 'remote', remoteShareId: 's1' }))
+    const { store, doc } = await opened(undefined, folderOf({ source: 'remote', remoteShareId: 's1' }))
     expect(doc.mayDeleteVersions).toBe(false)
-    expect(kutupCollab(doc).base).toBe('/drive/federation/folder-shares/s1/files/f1')
+    store.crypto(doc)
+    expect(m.kutupCrypto).toHaveBeenLastCalledWith(expect.objectContaining({ base: '/drive/federation/folder-shares/s1/files/f1' }))
   })
 
   it('only takes documents it opened', () => {
     const store = kutupDocumentStore(new QueryClient())
     const foreign: OpenDocument = { fileId: 'f1', readOnly: false, mayDeleteVersions: false }
     expect(() => store.versions(foreign)).toThrow()
-    expect(() => kutupCollab(foreign)).toThrow()
+    expect(() => store.crypto(foreign)).toThrow()
   })
 })
 
@@ -231,6 +242,14 @@ describe('kutupDocumentStore: versions, states and pictures', () => {
     expect(m.uploadAsset).toHaveBeenCalledWith({ fileId: 'f1', assetId: 'a1', generation: 3 }, bytes, fileKey, undefined)
     expect(await store.assets.get(doc, 'a1')).toEqual(new Uint8Array([9]))
     expect(m.fetchAsset).toHaveBeenCalledWith({ fileId: 'f1', assetId: 'a1', generation: 3 }, fileKey, expect.any(Function), undefined)
+  })
+
+  it('tells a blocked socket from an outage by an ordinary request', async () => {
+    const store = kutupDocumentStore(new QueryClient())
+    expect(await store.reachable()).toBe(true)
+    expect(m.get).toHaveBeenCalledWith('/auth/settings')
+    m.get.mockRejectedValueOnce(new Error('offline'))
+    expect(await store.reachable()).toBe(false)
   })
 
   it('opens office documents in the editor app', () => {

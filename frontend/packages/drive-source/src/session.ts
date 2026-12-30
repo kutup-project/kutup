@@ -14,4 +14,21 @@ export interface SessionSource {
    * opened in that folder); null where there is no password app, and the item is not shown.
    */
   newPasswordUrl: ((folderId: string) => string) | null
+  /**
+   * This person as collaborators see them in a live editor (live): the name over
+   * their cursor, and the cursor colour they chose (null: none yet, and the editors
+   * keep one picked in this browser).
+   */
+  usePresence: () => Presence
+  /**
+   * Saves the cursor colour: `usePresence` shows it at once, and goes back to the
+   * previous one if the save fails (the promise then rejects).
+   */
+  setCursorColor: (hex: string) => Promise<void>
+}
+
+/** How collaborators see this person. */
+export interface Presence {
+  name: string | null
+  color: string | null
 }

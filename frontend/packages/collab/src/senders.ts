@@ -27,38 +27,17 @@ import {
 } from '@kutup/crypto/accountManifest'
 import { fetchManifest, fetchManifestHistory } from '@kutup/session/devices'
 import { forgetManifestPin, keepManifestPin, manifestPin } from '@kutup/session/manifestPins'
+import type { FrameVerdict, SenderCallbacks, SenderRefusal, SenderVerifier } from './crypto'
+
+export type { FrameVerdict, SenderRefusal } from './crypto'
 
 /** The identity pins' word on `authority` for `account` (drive-core's `authorityVerdict`). */
 export type AuthorityVerdict = (account: string, authority: string) => Promise<'pinned' | 'changed' | 'unknown'>
 
-/** What to do with a frame. */
-export type FrameVerdict = 'take' | 'forged' | 'unverified'
-
-/** A sender whose frames are dropped. */
-export interface SenderRefusal {
-  account: string
-  /** What to call the sender (its address), or the account itself. */
-  name: string
-  /** `reset`: the account was reset; `unverified`: some frames couldn't be checked or didn't check out. */
-  reason: 'reset' | 'unverified'
-  /**
-   * For a reset the identity pins don't know about: trust the account's new
-   * keys (forget the old pin), and replay what was held.
-   */
-  trust?: () => Promise<void>
-}
-
-export interface SenderCheckOptions {
+export interface SenderCheckOptions extends SenderCallbacks {
   authority: AuthorityVerdict
   /** What to call an account (drive-core's `accountNameOfKey`). */
   name?: (account: string) => Promise<string | null>
-  /** Told once per sender and reason. */
-  onRefused?: (refusal: SenderRefusal) => void
-  /**
-   * A frame the server relayed that isn't a frame at all (it names no sender
-   * that could be trusted): dropped, and told at most once a minute.
-   */
-  onMalformed?: () => void
 }
 
 /** How often a malformed frame is told about. */
@@ -90,7 +69,7 @@ class ResetAccount extends Error {
   }
 }
 
-export class SenderCheck {
+export class SenderCheck implements SenderVerifier {
   private readonly senders = new Map<string, Promise<Sender>>()
   private readonly trusted = new Set<() => void>()
   private malformedToldAt = -Infinity

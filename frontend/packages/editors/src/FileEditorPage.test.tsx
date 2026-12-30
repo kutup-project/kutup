@@ -10,6 +10,8 @@ import { DriveSourceProvider, SessionSourceProvider } from '@kutup/drive-source/
 import { configureClient } from '@kutup/session/client'
 import type { SessionSource } from '@kutup/drive-source/session'
 import type { DriveSource, FileView, FolderView } from '@kutup/drive-source/source'
+import type { CollabCrypto } from '@kutup/collab/crypto'
+import type { OfficePresence } from './office/OfficeEditor'
 import type { DocumentStore, DocumentVersion, OpenDocument } from './store'
 import { DocumentStoreProvider } from './storeContext'
 import { FileEditorPage } from './FileEditorPage'
@@ -22,10 +24,6 @@ vi.mock('./office/EditorNotice', () => ({ EditorNotice: () => null }))
 vi.mock('./useCursorColor', () => ({ useCursorColor: () => ['#336699', () => undefined] }))
 // A digest of the bytes themselves is enough to tell contents apart here.
 vi.mock('@kutup/crypto/hash', () => ({ hash: (bytes: Uint8Array) => Promise.resolve(bytes.slice()) }))
-// Live editing still seals with Kutup's keys until CollabCrypto (3e).
-vi.mock('./kutupStore', () => ({
-  kutupCollab: () => ({ fileKey: new Uint8Array(32), keyGeneration: 1, fileKeyAt: undefined, base: undefined }),
-}))
 // The editors themselves are not under test: each shows what it was given.
 vi.mock('./dispatch', () => ({
   TextCollabEditor: (props: { doc: OpenDocument; initialContent?: string; readOnly?: boolean }) => (
@@ -33,8 +31,17 @@ vi.mock('./dispatch', () => ({
       {props.initialContent}
     </div>
   ),
-  OfficeEditor: (props: { initialBytes: Uint8Array; onOutdated?: (base?: { versionId: string; seq: number }) => void }) => (
-    <div data-testid="office-editor">
+  OfficeEditor: (props: {
+    initialBytes: Uint8Array
+    collab: CollabCrypto | null
+    presence: OfficePresence | null
+    onOutdated?: (base?: { versionId: string; seq: number }) => void
+  }) => (
+    <div
+      data-testid="office-editor"
+      data-collab={props.collab === collab ? 'store' : 'other'}
+      data-presence={JSON.stringify(props.presence)}
+    >
       {new TextDecoder().decode(props.initialBytes)}
       <button type="button" onClick={() => props.onOutdated?.({ versionId: 'v5', seq: 3 })}>
         moved on
@@ -51,6 +58,8 @@ vi.mock('./dispatch', () => ({
 }))
 
 const doc: OpenDocument = { fileId: 'f1', readOnly: false, mayDeleteVersions: true }
+/** The store's live-editing crypto for `doc` (never called here: the editors are stubs). */
+const collab = {} as CollabCrypto
 
 function folderOf(over: Partial<FolderView> = {}): FolderView {
   return {
@@ -76,6 +85,7 @@ function fakeStore(over: Partial<DocumentStore> = {}) {
     loadAt: vi.fn<DocumentStore['loadAt']>().mockResolvedValue({ bytes: new TextEncoder().encode('scene-0'), base: { versionId: 'v1', seq: 0 } }),
     loadFile: vi.fn<DocumentStore['loadFile']>().mockResolvedValue(new TextEncoder().encode('hello')),
     states: vi.fn(),
+    crypto: vi.fn<DocumentStore['crypto']>().mockReturnValue(collab),
     saveFile: vi.fn<DocumentStore['saveFile']>().mockResolvedValue({ id: 'v3', seqAtSnapshot: 0 }),
     versions: vi.fn<DocumentStore['versions']>().mockResolvedValue(versions),
     labelVersion: vi.fn(),
@@ -85,6 +95,7 @@ function fakeStore(over: Partial<DocumentStore> = {}) {
     saved: vi.fn<DocumentStore['saved']>(),
     isQuotaExceeded: (error: unknown) => error instanceof Error && error.message === 'full',
     officeOrigin: null,
+    reachable: vi.fn<DocumentStore['reachable']>().mockResolvedValue(true),
     ...over,
   } satisfies DocumentStore
 }
@@ -110,7 +121,11 @@ function fakeSource(folder: FolderView, file: FileView): DriveSource {
   } as unknown as DriveSource
 }
 
-const session = { accountId: 'me' } as unknown as SessionSource
+const session = {
+  accountId: 'me',
+  usePresence: () => ({ name: 'me@example.test', color: '#336699' }),
+  setCursorColor: vi.fn(),
+} as unknown as SessionSource
 
 function open(store: DocumentStore, folder: FolderView, file: FileView) {
   return render(

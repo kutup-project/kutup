@@ -24,6 +24,8 @@ const session = (newPasswordUrl: SessionSource['newPasswordUrl']): SessionSource
   useShortcutsEnabled: () => true,
   setShortcutsEnabled: () => Promise.resolve(),
   newPasswordUrl,
+  usePresence: () => ({ name: null, color: null }),
+  setCursorColor: () => Promise.resolve(),
 })
 
 const folder = { id: 'f1', name: 'Docs', source: 'owned', canUpload: true, canManage: true } as unknown as FolderView

@@ -15,8 +15,6 @@ export function thumbnailAfterUpload(uploaded: UploadedFile, file: File): void {
           fileId: uploaded.fileId,
           name: file.name,
           bytes: new Uint8Array(await file.arrayBuffer()),
-          fileKey: uploaded.fileKey,
-          keyGeneration: uploaded.keyGeneration,
         }),
         uploaded.versionId ?? 'original',
       ),

@@ -1,5 +1,5 @@
 import { ArrowLeft, BookmarkPlus, Check, Download, Eye, History, Save, UserPlus, WifiOff, X } from 'lucide-react'
-import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type MutableRefObject, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -12,7 +12,6 @@ import { kindTileSvg } from '@kutup/drive-ui/kindTile'
 import { NameDialog } from '@kutup/drive-ui/NameDialog'
 import { appUrl } from '@kutup/session/apps'
 import { useAccountUiPreferences } from '@kutup/session/uiPreferences'
-import api from '@kutup/session/client'
 import { KutupLogo } from '@kutup/ui/components/brand'
 import { Button } from '@kutup/ui/components/button'
 import { LoadingPanel } from '@kutup/ui/components/states'
@@ -28,8 +27,7 @@ import CursorColorPicker from './CursorColorPicker'
 import { OfficeEditor, TextCollabEditor, WhiteboardEditor } from './dispatch'
 import type { OfficeEditorHandle } from './office/OfficeEditor'
 import { EditorNotice } from './office/EditorNotice'
-import { kutupCollab } from './kutupStore'
-import type { LogPosition, OpenDocument, SessionBase } from './store'
+import type { DocumentStore, LogPosition, OpenDocument, SessionBase } from './store'
 import { useDocumentStore } from './storeContext'
 import { exportScene, thumbnailsOfDrawing, thumbnailsOfPicture } from './thumbnails/make'
 import RestoreConfirmDialog, { type RestoreChoice } from './versions/RestoreConfirmDialog'
@@ -77,7 +75,7 @@ const LIVE_BLOCKED_AFTER = 3
  */
 type LiveEditing = 'live' | 'blocked' | 'blockedWithEdits'
 
-function useLiveEditingBlocked(): LiveEditing {
+function useLiveEditingBlocked(store: DocumentStore): LiveEditing {
   const failures = useSyncExternalStore(subscribeCollabConnectivity, collabSocketFailures)
   const [state, setState] = useState<LiveEditing>('live')
   useEffect(() => {
@@ -88,17 +86,16 @@ function useLiveEditingBlocked(): LiveEditing {
     if (failures < LIVE_BLOCKED_AFTER || state !== 'live') return
     let alive = true
     // The server not answering either is an outage, not a blocked socket.
-    api
-      .get('/auth/settings')
+    void store.reachable().then((reachable) => {
       // Edits still waiting to be sent stay where they are: rebuilding the
       // editor read-only would throw them away. They go out if the socket
       // opens after all.
-      .then(() => alive && setState(unsentCollabFrames() > 0 ? 'blockedWithEdits' : 'blocked'))
-      .catch(() => undefined)
+      if (reachable && alive) setState(unsentCollabFrames() > 0 ? 'blockedWithEdits' : 'blocked')
+    })
     return () => {
       alive = false
     }
-  }, [failures, state])
+  }, [failures, state, store])
   return state
 }
 
@@ -183,13 +180,13 @@ function OpenFile({ listed }: { listed: Listed }) {
   const { fid, folder, file, sharedFile } = listed
   // Declared before the hook below, so it runs first for a new file.
   useEffect(() => resetCollabConnectivity(), [fid])
-  const live = useLiveEditingBlocked()
+  const store = useDocumentStore()
+  const live = useLiveEditingBlocked(store)
   // Read-only only when nothing typed here is still waiting to be sent.
   const liveBlocked = live === 'blocked'
   const { t } = useTranslation()
   const source = useDriveSource()
   const session = useSessionSource()
-  const store = useDocumentStore()
 
   // The folder and file as they were when the file opened. The document is
   // what the editors hold: a rename refetches the list, and reopening the
@@ -602,26 +599,27 @@ function Workspace({
   const wholeFile: EditorKind | null =
     opened.kind === 'office' || opened.kind === 'whiteboard' ? opened.kind : null
   const { FileHeaderBanner, ShareDialog } = source
+  // Office is told who is editing (a public link's page has nobody); the
+  // other editors read it from the session source.
+  const session = useSessionSource()
+  const { name: presenceName, color: presenceColor } = session.usePresence()
+  const presence = useMemo(
+    () => ({ accountId: session.accountId, name: presenceName, color: presenceColor }),
+    [session.accountId, presenceName, presenceColor],
+  )
+  // Office's frames, through the store (the note and whiteboard editors ask it themselves).
+  const officeCollab = useMemo(() => (opened.kind === 'office' ? store.crypto(doc) : null), [opened.kind, store, doc])
 
   const editor = (() => {
-    // Live editing seals its frames with Kutup's keys until CollabCrypto (3e).
-    const live = kutupCollab(doc)
-    const common = {
-      fileId: file.id,
-      filename: name,
-      fileKey: live.fileKey,
-      keyGeneration: live.keyGeneration,
-    }
+    const common = { fileId: file.id, filename: name }
     switch (opened.kind) {
       case 'text':
         return (
           <TextCollabEditor
             {...common}
-            fileKeyAt={live.fileKeyAt}
             doc={doc}
             initialContent={opened.initialText}
             readOnly={readOnly}
-            base={live.base}
           />
         )
       case 'office':
@@ -629,7 +627,8 @@ function Workspace({
           <OfficeEditor
             ref={officeRef}
             {...common}
-            fileKeyAt={live.fileKeyAt}
+            collab={officeCollab}
+            presence={presence}
             officeOrigin={store.officeOrigin ?? ''}
             initialBytes={opened.bytes}
             base={opened.base}

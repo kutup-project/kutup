@@ -7,7 +7,7 @@ import { getCursorColor } from '@kutup/collab/identity'
 import { kutupStates } from '@kutup/collab/kutupStates'
 import { deterministicSeed, openCollabSession, type CollabSession } from '@kutup/collab/session'
 import { stateCommitterOf } from '@kutup/drive-core/metadataCommit'
-import { SenderCheck } from '@kutup/collab/senders'
+import { kutupCrypto } from '@kutup/collab/kutupCrypto'
 import { accountNameOfKey } from '@kutup/drive-core/accountName'
 import { accountAuthorityVerdict } from '@kutup/drive-core/identityPins'
 import { TooManyDevicesError } from '@kutup/session/currentDevice'
@@ -121,13 +121,19 @@ export function useListSession(file: DriveFile | null, readOnly: boolean, folder
       try {
         const initial = await uploadedPlaces(file, folder)
         if (controller.signal.aborted) return
-        session = await openCollabSession({
+        // Frames sealed under the list's key; edits apply only when their sender's devices signed them.
+        const crypto = kutupCrypto({
           fileId: file.id,
           // A list on another server: live through this one (docs/plans/collab-federation.md).
           base: location.kind === 'local' ? undefined : collabBase(location, file.id),
           fileKey,
           keyGeneration: file.keyGeneration,
           fileKeyAt: (generation) => fileKeyAt(file, generation),
+          authority: accountAuthorityVerdict,
+          name: accountNameOfKey,
+        })
+        session = await openCollabSession({
+          crypto,
           readOnly,
           // The list's saved states; each commits with its next metadata naming it.
           states: kutupStates({
@@ -163,11 +169,8 @@ export function useListSession(file: DriveFile | null, readOnly: boolean, folder
             picture()
           },
           onCollaborators: setCollaborators,
-          // Edits apply only when their sender's devices signed them.
-          senders: new SenderCheck({
+          senders: crypto.senders({
             onMalformed: () => toast.error(t('list.editUnverified')),
-            authority: accountAuthorityVerdict,
-            name: accountNameOfKey,
             onRefused: ({ name, reason, trust }) =>
               toast.error(t(reason === 'reset' ? 'list.senderReset' : 'list.senderUnverified', { name }), {
                 // A reset the identity pins don't know: the person may trust it here.

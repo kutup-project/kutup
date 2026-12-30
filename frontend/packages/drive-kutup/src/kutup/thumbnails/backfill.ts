@@ -41,13 +41,12 @@ export function backfill(folder: Folder, file: DriveFile, accountId: string): vo
   // Bound to the content it is drawn from: the revision the metadata commits to.
   const revisionId = file.content?.revisionId
   if (!revisionId) return
-  const keyGeneration = file.keyGeneration
   enqueueThumbnail(file.id, async () => {
     const content = await currentContent(folder, file)
     const blob = await readFile(folder, file)
     // An office file: drawn by OnlyOffice in a hidden sandbox (docs/plans/drive-office-previews.md).
     const made = office
-      ? await officeThumbnails({ fileId: file.id, name, bytes: new Uint8Array(await blob.arrayBuffer()), fileKey, keyGeneration })
+      ? await officeThumbnails({ fileId: file.id, name, bytes: new Uint8Array(await blob.arrayBuffer()) })
       : await thumbnailsOfFile(new File([blob], name, { type: file.mimeType }))
     return storeThumbnails(
       { fileId: file.id, fileKey, keyGeneration: file.keyGeneration, revisionId },

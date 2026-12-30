@@ -5,7 +5,8 @@
 //
 // Extracted from the notes editor (docs/plans/maps.md, slice 4a); the steps
 // and their order are unchanged:
-//   1. this sign-in's device (listed in the account's manifest),
+//   1. this tab's sender (Kutup: this sign-in's device, listed in the
+//      account's manifest),
 //   2. the local Y.Doc and awareness,
 //   3. the snapshot trigger (editors only) and the restore handler,
 //   4. local updates and awareness changes sealed and sent,
@@ -14,16 +15,12 @@
 import * as Y from 'yjs'
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import { yjsSeedClientId } from '@kutup/crypto/yjsSeed'
-import { currentDevice, replaceRefusedDevice } from '@kutup/session/currentDevice'
-import { localBase } from './api'
-import { encryptCollabFrame, openCollabFrameAtGeneration } from './cryptoFrame'
+import type { CollabCrypto, SenderVerifier } from './crypto'
 import { LogPosition } from './logPosition'
-import type { SenderCheck } from './senders'
 import { KIND } from './envelope'
 import { buildAwarenessName, randomSenderSeqPrefix, withAlpha } from './identity'
 import { SnapshotTrigger } from './snapshot'
 import type { CollabStates } from './states'
-import { collabSocketUrl } from './socketUrl'
 import { CollabTransport, type HelloMsg, type PositionMsg } from './transport'
 
 /**
@@ -53,17 +50,11 @@ export type RestoreChoice = 'save-and-restore' | 'restore-only'
 const RESYNC_AFTER_MS = 60_000
 
 export interface CollabSessionOptions {
-  fileId: string
   /**
-   * Where the relay socket goes: here by default; for a file on another
-   * server, its route through this server (docs/plans/collab-federation.md).
+   * How frames are sealed, opened and trusted, bound to the file (Kutup:
+   * `kutupCrypto`; the editors: their `DocumentStore`'s).
    */
-  base?: string
-  /** The file's current key and its generation: frames are sealed under it. */
-  fileKey: Uint8Array
-  keyGeneration: number
-  /** Older generations' keys, for frames sealed before a re-key. */
-  fileKeyAt?: (generation: number) => Promise<Uint8Array>
+  crypto: CollabCrypto
   /** Follow edits live, change nothing (no saving, no restoring). */
   readOnly: boolean
   /**
@@ -99,12 +90,13 @@ export interface CollabSessionOptions {
   /** Other people (tabs) in the document now. */
   onCollaborators?: (count: number) => void
   /**
-   * Who may edit: a frame is applied only when its sender account's devices
-   * signed it (docs/plans/one-device-list.md §8, slice 3). The caller makes
-   * it (it tells the editor about refused senders); the session closes it
-   * with itself.
+   * Who may edit: a frame is applied only when its sender is trusted
+   * (`crypto.senders`; Kutup: its account's devices signed it,
+   * docs/plans/one-device-list.md §8, slice 3). The caller makes it (it
+   * tells the editor about refused senders); the session closes it with
+   * itself.
    */
-  senders: SenderCheck
+  senders: SenderVerifier
   /** Stop: resolves to null if aborted before the session was up. */
   signal: AbortSignal
 }
@@ -130,12 +122,11 @@ export interface CollabSession {
  * `onReplayed` once it has replayed the changes since the saved state.
  */
 export async function openCollabSession(options: CollabSessionOptions): Promise<CollabSession | null> {
-  const { fileId, fileKey, keyGeneration, fileKeyAt, readOnly, signal } = options
-  const base = options.base ?? localBase(fileId)
+  const { crypto, readOnly, signal } = options
 
-  // 1. This sign-in's device (throws TooManyDevicesError at the account's
-  // device limit). Replaced if the account stops listing it.
-  let dev = await currentDevice()
+  // 1. This tab's sender (throws what `crypto.isDeviceLimit` recognises at
+  // the account's limit). Replaced if the account stops listing it.
+  let dev = await crypto.sender()
   if (signal.aborted) return null
 
   // 2. The document and awareness. Each tab has its own name and colour.
@@ -154,11 +145,6 @@ export async function openCollabSession(options: CollabSessionOptions): Promise<
   let resyncTimer: ReturnType<typeof setTimeout> | null = null
   let stopTrusted: () => void = () => {}
   let docKeyId = 1
-  const keyOf = async (generation: number): Promise<Uint8Array> => {
-    if (generation === keyGeneration) return fileKey
-    if (!fileKeyAt) throw new Error('no key for an older generation')
-    return fileKeyAt(generation)
-  }
   // Per-tab sender_seq partition: the tabs of one sign-in share a device,
   // so a random prefix keeps (file, sender, sender_seq) unique.
   let outboundSeq = randomSenderSeqPrefix()
@@ -198,13 +184,7 @@ export async function openCollabSession(options: CollabSessionOptions): Promise<
     if (origin === 'remote') return
     const sent = (async () => {
       outboundSeq++
-      const frame = await encryptCollabFrame(
-        update,
-        KIND.YJS_UPDATE,
-        { fileId, keyGeneration, docKeyId, sequence: outboundSeq },
-        fileKey,
-        dev,
-      )
+      const frame = await crypto.seal(dev, { kind: KIND.YJS_UPDATE, plaintext: update, sequence: outboundSeq, docKeyId })
       // Loading the file's content into a new document is not an edit.
       transport?.send(frame, { edit: origin !== 'seed' })
     })()
@@ -223,13 +203,7 @@ export async function openCollabSession(options: CollabSessionOptions): Promise<
     void (async () => {
       const update = encodeAwarenessUpdate(awareness, changed)
       outboundSeq++
-      const frame = await encryptCollabFrame(
-        update,
-        KIND.YJS_AWARENESS,
-        { fileId, keyGeneration, docKeyId, sequence: outboundSeq },
-        fileKey,
-        dev,
-      )
+      const frame = await crypto.seal(dev, { kind: KIND.YJS_AWARENESS, plaintext: update, sequence: outboundSeq, docKeyId })
       transport?.send(frame, { edit: false })
     })()
   }
@@ -297,7 +271,7 @@ export async function openCollabSession(options: CollabSessionOptions): Promise<
   // A sender trusted again: replay what was held.
   stopTrusted = options.senders.whenTrusted(() => transport?.resync())
   transport = new CollabTransport({
-    url: () => collabSocketUrl(dev, base),
+    url: () => crypto.socketUrl(dev),
     lastSeenSeq: () => position.applied,
     onPosition: async (message: PositionMsg) => {
       if (message.type === 'stored') {
@@ -313,7 +287,8 @@ export async function openCollabSession(options: CollabSessionOptions): Promise<
     // Account → Devices): checked, and replaced if so; frames sealed from
     // then on carry the new one.
     onRefused: async () => {
-      dev = (await replaceRefusedDevice(dev)) ?? dev
+      const replacement = await crypto.refused(dev)
+      if (replacement) dev = (await replacement.next()) ?? dev
     },
     onHello: (hello: HelloMsg) => {
       // A new connection replays from `applied`: what was held is checked again.
@@ -349,7 +324,7 @@ export async function openCollabSession(options: CollabSessionOptions): Promise<
       if (verdict !== 'take') return
       try {
         // A frame from before a re-key opens with its generation's key.
-        const frame = await openCollabFrameAtGeneration(bytes, keyOf, { fileId, keyGeneration })
+        const frame = await crypto.open(bytes, { anyGeneration: true })
         if (frame.kind === KIND.YJS_UPDATE) Y.applyUpdate(doc, frame.plaintext, 'remote')
         else if (frame.kind === KIND.YJS_AWARENESS) applyAwarenessUpdate(awareness, frame.plaintext, 'remote')
       } catch (error) {
