@@ -32,6 +32,7 @@ mod chat_media_federation;
 mod client_family;
 mod client_version;
 mod collab_federation;
+mod conditional;
 mod config;
 mod content_range;
 mod db;
@@ -3142,6 +3143,7 @@ fn build_cors(allowed_origins: &str) -> CorsLayer {
             axum::http::header::CONTENT_TYPE,
             axum::http::header::ACCEPT,
             axum::http::header::AUTHORIZATION,
+            axum::http::header::IF_NONE_MATCH,
             // tus.io resumable-upload headers (mirrors the Go AllowHeaders list).
             HeaderName::from_static("tus-resumable"),
             HeaderName::from_static("upload-length"),
@@ -3162,6 +3164,7 @@ fn build_cors(allowed_origins: &str) -> CorsLayer {
             HeaderName::from_static(client_version::MIN_CLIENT_HEADER),
             HeaderName::from_static(instance::INSTANCE_HEADER),
             axum::http::header::LOCATION,
+            axum::http::header::ETAG,
         ])
 }
 

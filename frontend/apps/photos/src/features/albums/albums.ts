@@ -232,24 +232,28 @@ export function useAlbumMarkedPhotos(
   hiddenAlbums: ReadonlySet<string>,
   index: FolderIndex | undefined,
   library: readonly Photo[],
-): { inArchivedAlbums: ReadonlySet<string>; inHiddenAlbums: ReadonlySet<string> } {
+): { inArchivedAlbums: ReadonlySet<string>; inHiddenAlbums: ReadonlySet<string>; pending: boolean } {
   const queryClient = useQueryClient()
   const albums = useAlbums()
   const marked = (albums.data ?? []).filter((a) => archivedAlbums.has(a.id) || hiddenAlbums.has(a.id))
   const ids = marked.map((a) => a.id).join(',')
   // Stable while the marks and the albums' items are: the sets change only then.
   const combine = useCallback(
-    (results: { data?: Photo[] }[]) => {
+    (results: { data?: Photo[]; isPending: boolean }[]) => {
       const order = ids ? ids.split(',') : []
       const items = new Map<string, readonly Photo[]>()
       results.forEach((r, i) => {
         if (r.data) items.set(order[i], r.data)
       })
-      return albumMarkedPhotos(items, archivedAlbums, hiddenAlbums)
+      // A hidden album's photos are not known yet. One that can't be read at
+      // all (its server is away) doesn't hold the library back for good.
+      const pending = results.some((r, i) => r.isPending && hiddenAlbums.has(order[i]))
+      return { ...albumMarkedPhotos(items, archivedAlbums, hiddenAlbums), pending }
     },
     [ids, archivedAlbums, hiddenAlbums],
   )
-  return useQueries({ queries: marked.map((album) => albumItemsQuery(queryClient, album, index, library)), combine })
+  const found = useQueries({ queries: marked.map((album) => albumItemsQuery(queryClient, album, index, library)), combine })
+  return { ...found, pending: found.pending || (hiddenAlbums.size > 0 && albums.isPending) }
 }
 
 /** The photos in archived albums and in hidden albums, by the albums' items. */

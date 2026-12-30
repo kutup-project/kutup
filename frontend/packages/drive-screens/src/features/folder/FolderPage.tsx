@@ -109,7 +109,7 @@ export function FolderPage() {
   const folders = source.useFolders()
   const folder = folders.data ? resolveFolder(folders.data, params.id, params.shareId) : undefined
   useDeclareCurrentFolder(folder)
-  const files = source.useFolderFiles(folder)
+  const files = source.useFolderFiles(folder, { live: true })
   const [prefs, updatePrefs] = useExplorerPrefs()
   const [selection, setSelection] = useState<Set<string>>(new Set())
   // The page stays mounted from folder to folder: a selection belongs to the
@@ -356,6 +356,11 @@ export function FolderPage() {
     [lookup, mayChangeFile, moveToTrash, open, download, source, createPublicLink, movable, t],
   )
 
+  // Items that went (deleted or moved by someone else) leave the selection.
+  if (files.data && [...selection].some((key) => !lookup.has(key))) {
+    setSelection(new Set([...selection].filter((key) => lookup.has(key))))
+  }
+
   const selectedTargets = [...selection].flatMap((key) => {
     const target = lookup.get(key)
     return target ? [target] : []
@@ -439,7 +444,8 @@ export function FolderPage() {
   }
 
   if (folders.isPending || (!folder && folders.data?.pending) || (folder && source.isOpen(folder) && files.isPending)) return <ListSkeleton label={t('common.loading')} />
-  if (folders.isError) {
+  // A refresh that failed leaves what is shown; the next one tries again.
+  if (folders.isError && !folders.data) {
     return (
       <div className="p-6">
         <Alert variant="error">{apiErrorMessage(folders.error, t('drive.loadFailed'))}</Alert>
@@ -532,7 +538,7 @@ export function FolderPage() {
       </div>
 
       <ExplorerContextMenu menuFor={menuFor}>
-        {files.isError ? (
+        {files.isError && !files.data ? (
           <div className="p-4">
             <Alert variant="error">{apiErrorMessage(files.error, t('drive.loadFailed'))}</Alert>
           </div>

@@ -19,6 +19,7 @@ import { PageBody, PageHeader } from '@kutup/ui/components/page'
 import { EmptyState } from '@kutup/ui/components/states'
 import { GridSkeleton } from '@kutup/ui/components/skeleton'
 import { useLibraryContext } from '../library/libraryContext'
+import { MarksFailed } from '../library/MarksFailed'
 import { useThumbnail } from '../timeline/useThumbnail'
 import type { Photo } from '../library/library'
 import { AcceptAlbumInviteDialog } from './AcceptAlbumInviteDialog'
@@ -84,7 +85,9 @@ export function AlbumsPage() {
     [sharedRows.data],
   )
   const listed = useMemo(() => listedAlbums(albums.data ?? [], marks.archivedAlbums, marks.hiddenAlbums), [albums.data, marks.archivedAlbums, marks.hiddenAlbums])
-  if (albums.isPending) return <GridSkeleton label={t('albums.loading')} count={8} className="grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4" />
+  // Which albums are hidden can't be told: none is named.
+  if (marks.error && !marks.known) return <MarksFailed />
+  if (albums.isPending || !marks.known) return <GridSkeleton label={t('albums.loading')} count={8} className="grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4" />
   return (
     <PageBody className="px-4 py-6 md:px-8 md:py-8">
       <PageHeader

@@ -4,6 +4,7 @@ import api from '@kutup/session/client'
 import type { FileRow } from '@kutup/session/api-types'
 import { fileKind } from './kinds'
 import { foldersKey } from './folders'
+import { getList, LIVE_MS } from './listings'
 import { refreshRemoteBelow } from './remoteBelow'
 import { folderKeyAt } from './keyring'
 import { acceptFileMetadata } from './metadataGuard'
@@ -97,13 +98,16 @@ export function toDriveFile(
 export async function loadFolderFiles(folder: Folder): Promise<DriveFile[]> {
   if (!folder.key) return []
   const location = folderLocation(folder)
-  const { data } = await api.get<FileRowLike[]>(
+  const rows =
     location.kind === 'local'
-      ? `/drive/collections/${location.collectionId}/files`
-      : `/drive/federation/folder-shares/${location.shareId}/files`,
-    location.kind === 'remote' && location.below ? { params: location.below } : undefined,
-  )
-  return Promise.all(data.map((row) => openRow(row, folder)))
+      ? await getList<FileRowLike>(`/drive/collections/${location.collectionId}/files`)
+      : (
+          await api.get<FileRowLike[]>(
+            `/drive/federation/folder-shares/${location.shareId}/files`,
+            location.below ? { params: location.below } : undefined,
+          )
+        ).data
+  return Promise.all(rows.map((row) => openRow(row, folder)))
 }
 
 /** The key of the account's whole listing (`GET /drive/files`); under `['files']`, so every change refreshes it. */
@@ -137,10 +141,19 @@ export async function loadAllFiles(
   return out
 }
 
-/** The files directly in a folder, decrypted. */
-export function useFolderFiles(folder: Folder | undefined) {
+/** One on another server: each time is a request to that server too. */
+const LIVE_REMOTE_MS = 120_000
+
+/**
+ * The files directly in a folder, decrypted. `live`: kept current while the
+ * page is in view, and at once when it comes back into view
+ * (docs/plans/drive-live-updates.md).
+ */
+export function useFolderFiles(folder: Folder | undefined, { live = false }: { live?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useQuery({
+    refetchInterval: live ? (folder?.remoteShareId ? LIVE_REMOTE_MS : LIVE_MS) : false,
+    refetchOnWindowFocus: live,
     queryKey: folder ? folderFilesKey(folder) : filesKey(''),
     enabled: Boolean(folder?.key),
     queryFn: async () => {

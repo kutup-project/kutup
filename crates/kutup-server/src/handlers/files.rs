@@ -97,12 +97,16 @@ pub struct ClaimSeedResponse {
     tag = "drive",
     security(("BearerAuth" = [])),
     params(("id" = String, Path, description = "Collection id")),
-    responses((status = 200, description = "Files in the collection", body = Vec<FileRow>))
+    responses(
+        (status = 200, description = "Files in the collection, with an ETag", body = Vec<FileRow>),
+        (status = 304, description = "Unchanged since the ETag in If-None-Match"),
+    )
 )]
 pub async fn list_files(
     State(state): State<AppState>,
     user: AuthAccount,
     Path(id): Path<String>,
+    headers: HeaderMap,
 ) -> AppResult<Response> {
     let user_id = trusted_uuid(&user.account_id)?;
     let coll_id = Uuid::parse_str(&id).map_err(|_| AppError::forbidden("forbidden"))?;
@@ -112,7 +116,7 @@ pub async fn list_files(
     }
 
     let out = file_rows(&state.pool, "f.collection_id = $1", coll_id, user_id).await?;
-    Ok(Json(out).into_response())
+    crate::conditional::json(&headers, &out)
 }
 
 /// `GET /api/v1/drive/files` — every file in the folders this account owns or
@@ -833,7 +837,7 @@ pub(crate) async fn file_rows(
            LEFT JOIN drive_file_thumbnails sm ON sm.file_id = f.id AND sm.variant = 'sm'
            LEFT JOIN drive_file_thumbnails lg ON lg.file_id = f.id AND lg.variant = 'lg'
            WHERE {} AND f.deleted_at IS NULL
-           ORDER BY f.created_at DESC"#,
+           ORDER BY f.created_at DESC, f.id"#,
         crate::models::FILE_KEY_HISTORY_SQL,
         crate::models::CONTENT_KEY_GENERATION_SQL,
         filter

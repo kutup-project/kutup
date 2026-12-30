@@ -110,3 +110,13 @@ gone (deleted, or no longer shared with you) is dropped at the next write.
 - Tests: Rust (canonical form, uuid and order checks), unit
   (`marks.test.ts`, `order.test.ts`, `visibility.test.ts`), browser spec
   241 (`tests/e2e/specs/241-photos-album-marks.spec.ts`, account suite).
+
+## Until the marks are known
+
+No photo shows on the timeline, in search or in Places, and no album is
+named, before the marks and the hidden albums' photos are read (fixed
+2026-12-30: empty marks were taken for "nothing is hidden", so hidden photos
+showed while the record loaded, and stayed when it couldn't be read). If the
+record can't be read, the page says the library could not be loaded. A hidden
+album that can't be read (its server is away) doesn't hold the library back:
+your own photos in it show until it answers.
