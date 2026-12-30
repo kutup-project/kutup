@@ -100,6 +100,7 @@ export function DriveSettingsPage() {
           {t('explorer.showPreviews')}
         </label>
       </Section>
+      {source.NotificationSettings ? <source.NotificationSettings /> : null}
       <Section title={t('shortcutsSetting.title')} description={t('settings.shortcutsHint')}>
         <ShortcutsSwitch enabled={shortcuts} onEnabledChange={setShortcutsEnabled} />
       </Section>

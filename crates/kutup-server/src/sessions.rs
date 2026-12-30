@@ -23,6 +23,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
+use crate::push_subscriptions::PushApp;
 
 /// `account`'s idle session lifetime (`account.session_ttl_days`: its own
 /// value, else the site's, else 30 days); every refresh slides it forward.
@@ -417,14 +418,17 @@ async fn revoke_tree(
     .bind(now)
     .execute(&mut **tx)
     .await?;
-    // A signed-out browser takes no more reminder pushes.
-    sqlx::query(
-        "DELETE FROM calendar_push_subscriptions
-          WHERE session_id IN (SELECT id FROM auth_sessions WHERE id = $1 OR parent_session_id = $1)",
-    )
-    .bind(session_id)
-    .execute(&mut **tx)
-    .await?;
+    // A signed-out browser takes no more pushes.
+    for app in PushApp::ALL {
+        sqlx::query(&format!(
+            "DELETE FROM {} WHERE session_id IN
+               (SELECT id FROM auth_sessions WHERE id = $1 OR parent_session_id = $1)",
+            app.table()
+        ))
+        .bind(session_id)
+        .execute(&mut **tx)
+        .await?;
+    }
     Ok(())
 }
 
@@ -506,13 +510,16 @@ pub async fn revoke_all_for_user_in(
     .bind(keep_root)
     .execute(&mut **tx)
     .await?;
-    sqlx::query(
-        "DELETE FROM calendar_push_subscriptions s USING auth_sessions a
-          WHERE s.session_id = a.id AND a.account_id = $1 AND a.revoked_at IS NOT NULL",
-    )
-    .bind(user_id)
-    .execute(&mut **tx)
-    .await?;
+    for app in PushApp::ALL {
+        sqlx::query(&format!(
+            "DELETE FROM {} s USING auth_sessions a
+              WHERE s.session_id = a.id AND a.account_id = $1 AND a.revoked_at IS NOT NULL",
+            app.table()
+        ))
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
+    }
     Ok(())
 }
 

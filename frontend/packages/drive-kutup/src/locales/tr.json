@@ -101,5 +101,17 @@
       "unknown": "Dijital imza denetlenemedi: imzalayan kişiyle daha önce karşılaşmadınız ya da anahtarlarına ulaşılamadı.",
       "failed": "Dijital imza denetlenemedi."
     }
+  },
+  "notifications": {
+    "title": "Bildirimler",
+    "description": "Biri sizinle bir şey paylaştığında, Depo kapalıyken de, bu tarayıcı size haber verebilir.",
+    "enable": "Bildirimleri aç",
+    "denied": "Bu tarayıcıda Depo'nun bildirimleri kapalı. Tarayıcının site ayarlarından izin verin.",
+    "unsupported": "Bu tarayıcı bildirim göstermiyor.",
+    "shares": "Biri benimle bir şey paylaştığında",
+    "push": {
+      "title": "Kutup Depo",
+      "body": "{{from}} sizinle bir şey paylaştı"
+    }
   }
 }

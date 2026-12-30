@@ -417,6 +417,8 @@ export interface DriveSourceBase {
    */
   Invitations?: ComponentType
   InvitationCount?: ComponentType
+  /** A section of Drive's settings: the notices this browser shows. */
+  NotificationSettings?: ComponentType
   /** Whether the person can leave a folder or a file shared with them. */
   mayLeaveFolder: (folder: FolderView) => boolean
   mayLeaveFile: (shared: SharedWithMeFileView) => boolean

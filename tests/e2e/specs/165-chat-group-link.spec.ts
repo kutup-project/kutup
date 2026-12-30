@@ -64,8 +64,22 @@ test('a stranger asks through the group link, is approved, then banned; the old 
   // A picture: scaled down and sealed here, stored on the home as a blob.
   await pageA.getByTestId('chat-group-picture-input').setInputFiles({ name: 'team.png', mimeType: 'image/png', buffer: PICTURE })
   await expect(pageA.getByText('Group picture changed.')).toBeVisible({ timeout: 45_000 })
-  await pageA.getByTestId('chat-group-link-mode').click()
-  await pageA.getByTestId('chat-group-link-mode-approve').click()
+  // The list opens low in the panel, where the toast is: it must be over it.
+  const linkMode = pageA.getByTestId('chat-group-link-mode')
+  await expect(linkMode).toBeEnabled({ timeout: 45_000 })
+  await linkMode.evaluate((element) => element.scrollIntoView({ block: 'end' }))
+  await linkMode.click()
+  const approve = pageA.getByTestId('chat-group-link-mode-approve')
+  await expect(approve).toBeVisible()
+  const layers = await approve.evaluate((option) => {
+    const layerOf = (element: Element | null) => Number(element ? getComputedStyle(element).zIndex : Number.NaN)
+    return {
+      toasts: layerOf(document.querySelector('[data-sonner-toaster]')),
+      list: layerOf(option.closest('[data-radix-popper-content-wrapper]')),
+    }
+  })
+  expect(layers.list).toBeGreaterThan(layers.toasts)
+  await approve.click()
   const url = (await pageA.getByTestId('chat-group-link-url').textContent({ timeout: 45_000 }))!.trim()
   expect(url).toMatch(/\/join#[A-Za-z0-9_-]+$/)
 

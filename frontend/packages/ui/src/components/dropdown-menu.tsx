@@ -16,7 +16,8 @@ export const DropdownMenuContent = forwardRef<
         ref={ref}
         sideOffset={sideOffset}
         className={cn(
-          'z-50 min-w-44 overflow-hidden rounded-md border border-border bg-popover p-1',
+          // Above a toast (z-[65], sonner.tsx).
+          'z-[70] min-w-44 overflow-hidden rounded-md border border-border bg-popover p-1',
           'text-popover-foreground shadow-md',
           className,
         )}
@@ -138,7 +139,8 @@ export const DropdownMenuSubContent = forwardRef<
       <DropdownMenuPrimitive.SubContent
         ref={ref}
         className={cn(
-          'z-50 min-w-40 overflow-hidden rounded-md border border-border bg-popover p-1',
+          // Above a toast (z-[65], sonner.tsx).
+          'z-[70] min-w-40 overflow-hidden rounded-md border border-border bg-popover p-1',
           'text-popover-foreground shadow-md',
           className,
         )}

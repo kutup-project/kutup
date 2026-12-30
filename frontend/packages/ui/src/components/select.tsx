@@ -57,7 +57,9 @@ export const SelectContent = forwardRef<
         ref={ref}
         position={position}
         className={cn(
-          'relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-md border border-border',
+          // Above a toast (z-[65], sonner.tsx): an open list is what the user
+          // is aiming at, and a toast over it would take the click.
+          'relative z-[70] max-h-96 min-w-[8rem] overflow-hidden rounded-md border border-border',
           'bg-popover text-popover-foreground shadow-md',
           'data-[state=open]:animate-in data-[state=closed]:animate-out',
           'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',

@@ -4368,6 +4368,16 @@ an album through its link is itself the acceptance.
   was accepted (photos the caller put in an album leave with them). `204`;
   `404` as above. The owner is not told; the person is gone from `access`.
 
+- **`PUT` · `DELETE /api/v1/drive/push-subscription`**: this signed-in session's
+  browser is told of new invitations by Web Push, or no longer. Body, answers
+  and the limit's rules as for `/api/v1/calendar/push-subscription`; an account
+  keeps at most `drivePushSubscriptionsPerAccount` (10). The payload is
+  `{ kind: "share", from, album, account }`: the sharer's address and whether it is
+  an album, never what was shared (the server can't read it). Someone is told
+  of one person's shares at most once every
+  `driveShareNoticeIntervalSeconds` (60); sharing again what already waits or
+  was accepted tells nobody.
+
 A shared folder's row in `GET /api/v1/drive/collections` carries `shareId` when it
 was shared by itself, not when it is reached through a folder above it.
 

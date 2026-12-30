@@ -14,6 +14,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::calendar_reminders::{self, Reminder, ReminderType};
+use crate::push_subscriptions::{self, Notice, PushApp};
 use crate::site_settings::{
     CALENDAR_ALARMS_PER_ACCOUNT, CALENDAR_ALARM_BATCH, CALENDAR_ALARM_BATCH_PER_ACCOUNT,
     CALENDAR_ALARM_SENDS, CALENDAR_ALARM_TICK_SECONDS, CALENDAR_RECOMPUTE_BATCH,
@@ -305,14 +306,7 @@ pub fn spawn(state: AppState) {
         }
     });
     tokio::spawn(async move {
-        // Chat's push client: no redirects (the push service allowlist
-        // holds for the URL sent to, never another), short timeouts.
-        let client = match crate::tls::client_builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(std::time::Duration::from_secs(5))
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-        {
+        let client = match push_subscriptions::client() {
             Ok(client) => client,
             Err(error) => {
                 tracing::error!(%error, "calendar: cannot build an HTTP client; reminders are off");
@@ -623,18 +617,6 @@ async fn push(
     alarm: &Due,
     lateness: i64,
 ) -> anyhow::Result<()> {
-    let Some(sender) = &state.web_push else {
-        return Ok(());
-    };
-    let subscriptions: Vec<(Uuid, String, Vec<u8>, Vec<u8>)> = sqlx::query_as(
-        "SELECT p.session_id, p.endpoint, p.p256dh, p.auth
-           FROM calendar_push_subscriptions p
-           JOIN auth_sessions a ON a.id = p.session_id
-          WHERE p.account_id = $1 AND a.revoked_at IS NULL AND a.expires_at > now()",
-    )
-    .bind(alarm.user)
-    .fetch_all(&state.pool)
-    .await?;
     let start = alarm
         .occurrence_start
         .format(&time::format_description::well_known::Rfc3339)?;
@@ -643,49 +625,23 @@ async fn push(
         .format(&time::format_description::well_known::Rfc3339)?;
     let until_start = (alarm.occurrence_start - time::OffsetDateTime::now_utc()).whole_seconds();
     let ttl = until_start.max(lateness).clamp(1, MAX_TTL_SECONDS) as u32;
-    for (session, endpoint, p256dh, auth) in subscriptions {
-        // Keyed by the browser's own secret: the push service can't link
-        // two members' pushes for one event, nor one account's browsers.
-        // The Topic (at most 32 base64url characters) keeps one push per
-        // event; `account` lets the browser tell its signed-in accounts
-        // apart (it holds the secret and its accounts' ids).
-        let topic = subscription_tag(&auth, b"topic", alarm.event.as_bytes(), 32);
-        let account = subscription_tag(&auth, b"account", alarm.user.as_bytes(), 22);
-        let payload =
-            serde_json::json!({ "eventId": alarm.event, "startUtc": start, "fireAt": fire_at, "allDay": alarm.all_day, "account": account })
-                .to_string();
-        let body = crate::web_push_payload::encrypt(&p256dh, &auth, payload.as_bytes())?;
-        match sender
-            .send_encrypted(client, &endpoint, body, &topic, ttl)
-            .await
-        {
-            Ok(status)
-                if status == reqwest::StatusCode::NOT_FOUND
-                    || status == reqwest::StatusCode::GONE =>
-            {
-                sqlx::query("DELETE FROM calendar_push_subscriptions WHERE session_id = $1")
-                    .bind(session)
-                    .execute(&state.pool)
-                    .await?;
-            }
-            Ok(_) => {}
-            Err(error) => tracing::debug!(error = %error, "calendar: a reminder push failed"),
-        }
-    }
-    Ok(())
-}
-
-/// base64url(MAC(auth, label ‖ 0 ‖ value)), cut to `length` characters.
-fn subscription_tag(auth: &[u8], label: &[u8], value: &[u8], length: usize) -> String {
-    use base64::Engine as _;
-    let mut tag =
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(kutup_crypto::primitives::mac(
-            kutup_crypto::primitives::Suite::V1,
-            auth,
-            &[label, &[0], value],
-        ));
-    tag.truncate(length);
-    tag
+    let mut payload = serde_json::Map::new();
+    payload.insert("eventId".into(), alarm.event.to_string().into());
+    payload.insert("startUtc".into(), start.into());
+    payload.insert("fireAt".into(), fire_at.into());
+    payload.insert("allDay".into(), alarm.all_day.into());
+    push_subscriptions::send(
+        state,
+        client,
+        PushApp::Calendar,
+        alarm.user,
+        &Notice {
+            subject: alarm.event.as_bytes(),
+            ttl,
+            payload,
+        },
+    )
+    .await
 }
 
 /// An email reminder: to the member's own Kutup address, only when (the
@@ -832,12 +788,12 @@ mod tests {
     fn the_account_tag_matches_the_service_worker_s() {
         let account = Uuid::parse_str("3f1c9a52-6b7e-4f0e-9d1a-2c3b4d5e6f70").unwrap();
         assert_eq!(
-            subscription_tag(&[1; 16], b"account", account.as_bytes(), 22),
+            push_subscriptions::tag(&[1; 16], b"account", account.as_bytes(), 22),
             "bOzkrVOAPAcr6dlqCNiyod"
         );
         let event = Uuid::parse_str("11111111-2222-4333-8444-555555555555").unwrap();
         assert_eq!(
-            subscription_tag(&[1; 16], b"topic", event.as_bytes(), 32),
+            push_subscriptions::tag(&[1; 16], b"topic", event.as_bytes(), 32),
             "uNoLKqi4nmMfISj-3ezbUTFjYbMOclUk"
         );
     }
@@ -845,23 +801,23 @@ mod tests {
     #[test]
     fn tags_are_the_browser_s_own_and_fit_a_topic() {
         let event = Uuid::new_v4();
-        let one = subscription_tag(&[1; 16], b"topic", event.as_bytes(), 32);
+        let one = push_subscriptions::tag(&[1; 16], b"topic", event.as_bytes(), 32);
         assert_eq!(one.len(), 32);
         assert!(one
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
         assert_eq!(
             one,
-            subscription_tag(&[1; 16], b"topic", event.as_bytes(), 32)
+            push_subscriptions::tag(&[1; 16], b"topic", event.as_bytes(), 32)
         );
         // Another browser's secret, or another label: unrelated.
         assert_ne!(
             one,
-            subscription_tag(&[2; 16], b"topic", event.as_bytes(), 32)
+            push_subscriptions::tag(&[2; 16], b"topic", event.as_bytes(), 32)
         );
         assert_ne!(
             one,
-            subscription_tag(&[1; 16], b"account", event.as_bytes(), 32)
+            push_subscriptions::tag(&[1; 16], b"account", event.as_bytes(), 32)
         );
     }
 

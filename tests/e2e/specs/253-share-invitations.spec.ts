@@ -69,3 +69,23 @@ test('a shared folder waits for an answer: declined, accepted, left', async ({ b
   await contextA.close()
   await contextB.close()
 })
+
+// Drive's settings offer notices of new shares (slice 2). A real push needs a
+// browser vendor's push service, so what one shows is tested against the
+// worker (drive-kutup push-sw.test.ts); here, that the setting is reachable
+// and follows the browser's permission.
+test('Drive offers to say when someone shares something', async ({ browser }) => {
+  const context = await browser.newContext()
+  await registerAccount(context, newAccount('notified', PASSWORD))
+  const page = await openDrive(context, 'primary', '/settings')
+  const setting = page.getByTestId('drive-notifications')
+  await expect(setting).toBeVisible({ timeout: 60_000 })
+  await context.grantPermissions(['notifications'], { origin: new URL(page.url()).origin })
+  await page.reload()
+  const shares = page.getByRole('checkbox', { name: 'When someone shares something with me' })
+  await expect(shares).toBeChecked({ timeout: 60_000 })
+  await shares.click()
+  await page.reload()
+  await expect(shares).not.toBeChecked({ timeout: 60_000 })
+  await context.close()
+})

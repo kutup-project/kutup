@@ -32,7 +32,12 @@ export function Toaster() {
       // A modal dialog makes the page under it inert to the pointer (Radix
       // sets `pointer-events: none` on the body); a toast shown over one, with
       // an action ("Turn off auto-add"), must still take the click.
-      style={{ pointerEvents: 'auto' }}
+      //
+      // Its layer: above dialogs (z-50, the photo editor z-[60]) and below an
+      // open list or menu (z-[70]). Sonner's own is above everything, so a
+      // toast in the corner covered the options of a select opened there, and
+      // under the pointer it never left (its timer pauses).
+      style={{ pointerEvents: 'auto', zIndex: 65 }}
       // The tokens, so a toast belongs to the same surface as the cards behind
       // it in both themes.
       toastOptions={{

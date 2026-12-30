@@ -98,6 +98,78 @@ impl Live<'_> {
     }
 }
 
+/// A browser's subscription to share notices is its session's: held once,
+/// apart from Calendar's, and gone when the session signs out. Skipped where
+/// Web Push is off; needs `KUTUP_LIVE_DATABASE_URL` to count.
+#[test]
+fn a_browser_takes_share_notices_until_it_signs_out() {
+    let (Ok(base), Ok(database_url)) = (
+        std::env::var("KUTUP_LIVE_SERVER"),
+        std::env::var("KUTUP_LIVE_DATABASE_URL"),
+    ) else {
+        return;
+    };
+    let base = base.trim_end_matches('/').to_string();
+    let c = client();
+    let user = register(&c, &base);
+    let p256dh = {
+        use p256::elliptic_curve::sec1::ToEncodedPoint;
+        let browser = p256::SecretKey::random(&mut kutup_crypto::primitives::Rng);
+        base64::Engine::encode(
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+            browser.public_key().to_encoded_point(false).as_bytes(),
+        )
+    };
+    let path = format!("{base}/api/v1/drive/push-subscription");
+    let subscribe = |endpoint: &str| {
+        bearer(c.put(&path), &user.token)
+            .json(&json!({ "endpoint": endpoint, "p256dh": p256dh, "auth": "AAAAAAAAAAAAAAAAAAAAAA" }))
+            .send()
+            .unwrap()
+            .status()
+    };
+    let fcm = format!("https://fcm.googleapis.com/fcm/send/{}", uuid());
+    let first = subscribe(&fcm);
+    if first == StatusCode::NOT_FOUND {
+        eprintln!("Web Push is off on this server; skipping");
+        purge_accounts(&c, &base, &[&user]);
+        return;
+    }
+    assert_eq!(first, StatusCode::NO_CONTENT);
+    assert_eq!(subscribe(&fcm), StatusCode::NO_CONTENT, "renewed");
+    assert_eq!(
+        subscribe("https://push.example.com/x"),
+        StatusCode::BAD_REQUEST
+    );
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let pool = runtime
+        .block_on(sqlx::PgPool::connect(&database_url))
+        .unwrap();
+    let held = |table: &str| -> i64 {
+        runtime
+            .block_on(
+                sqlx::query_scalar(&format!(
+                    "SELECT count(*) FROM {table} WHERE account_id = $1::uuid"
+                ))
+                .bind(&user.id)
+                .fetch_one(&pool),
+            )
+            .unwrap()
+    };
+    assert_eq!(held("drive_push_subscriptions"), 1);
+    assert_eq!(held("calendar_push_subscriptions"), 0);
+    let end = bearer(c.delete(&path), &user.token).send().unwrap();
+    assert_eq!(end.status(), StatusCode::NO_CONTENT);
+    assert_eq!(held("drive_push_subscriptions"), 0);
+
+    assert_eq!(subscribe(&fcm), StatusCode::NO_CONTENT);
+    let out = bearer(c.post(format!("{base}/api/v1/auth/logout")), &user.token)
+        .send()
+        .unwrap();
+    assert!(out.status().is_success(), "{}", out.status());
+    assert_eq!(held("drive_push_subscriptions"), 0, "signed out");
+}
+
 #[test]
 fn folder_invitation() {
     let Ok(base) = std::env::var("KUTUP_LIVE_SERVER") else {

@@ -12,6 +12,7 @@ import { DriveFrame } from '@kutup/drive-screens/DriveFrame'
 import { AppSwitcher } from '@kutup/ui/components/app-switcher'
 import { UserMenu } from '@kutup/ui/components/user-menu'
 import { usePeople } from '@kutup/drive-core/people'
+import { useSharePush } from '@kutup/drive-kutup/notifications/push'
 import { StorageMeter } from '@kutup/drive-ui/StorageMeter'
 import { useAccountHeadState } from '@kutup/session/useAccountHeadState'
 import { HeadStateBanner } from '@kutup/ui/components/head-state-banner'
@@ -25,6 +26,8 @@ export function KutupFrame() {
   useAccountUiPreferences()
   // Exchange profile keys with the people you share with while Drive is open.
   usePeople()
+  // Told of new invitations while Drive is closed, where that is on.
+  useSharePush()
   const [calendarPanel, setCalendarPanel] = useCalendarPanel('drive')
   return (
     <DriveFrame
