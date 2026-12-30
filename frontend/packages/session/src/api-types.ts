@@ -441,6 +441,7 @@ export interface AdminSettings {
   accountRecordsCalendarSettings: number
   accountRecordsCalendarEventColours: number
   accountRecordsMailAliases: number
+  accountRecordsSavedLinks: number
   accountRecordsJoinedMeetings: number
   accountRecordsBatchItems: number
   accountRecordsPage: number

@@ -102,6 +102,12 @@ export interface PublicSource {
   /** Capability `documents`: where an office document (in `folderId`) opens to be read; null without. */
   documentUrl: ((token: string, file: PublicFileView, folderId: string | null) => string) | null
   /**
+   * Capability: hands the link to the person's own Drive, which asks them
+   * before it saves it, and returns where that is (a path in this app); null
+   * when it could not. The page itself never reaches an account.
+   */
+  save: ((token: string, share: PublicShareView) => string | null) | null
+  /**
    * Capability `reports`: reports a link to the server's administrators;
    * null where nobody receives reports (the page offers no Report button).
    */

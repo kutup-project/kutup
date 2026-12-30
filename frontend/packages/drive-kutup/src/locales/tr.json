@@ -113,5 +113,28 @@
       "title": "Kutup Depo",
       "body": "{{from}} sizinle bir şey paylaştı"
     }
+  },
+  "savedLinks": {
+    "title": "Kaydedilen bağlantılar",
+    "from": "{{account}} hesabından herkese açık bağlantı",
+    "actions": "{{name}} için işlemler",
+    "open": "Aç",
+    "copy": "Bağlantıyı kopyala",
+    "copied": "Bağlantı kopyalandı.",
+    "copyFailed": "Bağlantı kopyalanamadı.",
+    "rename": "Yeniden adlandır",
+    "renameTitle": "Kaydedilen bağlantıyı yeniden adlandır",
+    "remove": "Drive’ımdan kaldır",
+    "removeTitle": "Kaydedilen bağlantı kaldırılsın mı?",
+    "removeDescription": "“{{name}}” Drive’ından kalkar. Bağlantının kendisi, ona sahip olan herkes için çalışmaya devam eder.",
+    "saveTitle": "Bu bağlantı Drive’ına kaydedilsin mi?",
+    "saveDescription": "{{account}} hesabından herkese açık bir bağlantı. Drive’ında yalnızca sen görürsün. Dosyalar yerinde kalır: bağlantı kapatılırsa açılmaz.",
+    "defaultName": "{{account}} hesabından dosyalar",
+    "save": "Kaydet",
+    "saved": "“{{name}}” kaydedildi",
+    "failed": "Değişiklik kaydedilemedi.",
+    "loadFailed": "Kaydedilen bağlantıların yüklenemedi.",
+    "unreadable_one": "{{count}} kayıtlı bağlantı için Kutup’un daha yeni bir sürümü gerekiyor.",
+    "unreadable_other": "{{count}} kayıtlı bağlantı için Kutup’un daha yeni bir sürümü gerekiyor."
   }
 }

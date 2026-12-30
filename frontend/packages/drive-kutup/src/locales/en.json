@@ -113,5 +113,28 @@
       "title": "Kutup Drive",
       "body": "{{from}} shared something with you"
     }
+  },
+  "savedLinks": {
+    "title": "Saved links",
+    "from": "Public link from {{account}}",
+    "actions": "Actions for {{name}}",
+    "open": "Open",
+    "copy": "Copy link",
+    "copied": "Link copied.",
+    "copyFailed": "The link could not be copied.",
+    "rename": "Rename",
+    "renameTitle": "Rename this saved link",
+    "remove": "Remove from my Drive",
+    "removeTitle": "Remove this saved link?",
+    "removeDescription": "“{{name}}” leaves your Drive. The link itself keeps working for anyone who has it.",
+    "saveTitle": "Save this link to your Drive?",
+    "saveDescription": "A public link from {{account}}. Only you see it in your Drive. The files stay where they are: if the link is turned off, it stops opening.",
+    "defaultName": "Files from {{account}}",
+    "save": "Save",
+    "saved": "Saved “{{name}}”",
+    "failed": "The change could not be saved.",
+    "loadFailed": "Your saved links could not be loaded.",
+    "unreadable_one": "{{count}} saved link needs a newer version of Kutup.",
+    "unreadable_other": "{{count}} saved links need a newer version of Kutup."
   }
 }

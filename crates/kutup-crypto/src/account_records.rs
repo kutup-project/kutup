@@ -60,6 +60,7 @@ pub enum RecordScope {
     JoinedMeetings,
     CalendarEventColours,
     MailAliases,
+    SavedLinks,
 }
 
 /// One registry row.
@@ -75,7 +76,7 @@ pub struct ScopeInfo {
 
 impl RecordScope {
     /// Every scope, in number order.
-    pub const ALL: [RecordScope; 11] = [
+    pub const ALL: [RecordScope; 12] = [
         RecordScope::PassSecrets,
         RecordScope::Pins,
         RecordScope::ChatGroups,
@@ -87,6 +88,7 @@ impl RecordScope {
         RecordScope::JoinedMeetings,
         RecordScope::CalendarEventColours,
         RecordScope::MailAliases,
+        RecordScope::SavedLinks,
     ];
 
     pub const fn info(self) -> ScopeInfo {
@@ -164,6 +166,14 @@ impl RecordScope {
                 number: 11,
                 name: "mailAliases",
                 purpose: AccountRecordPurpose::MailAlias,
+                id: IdForm::Hashed,
+            },
+            // Keyed by `hashed_object` of the link's token
+            // (docs/plans/drive-saved-links.md).
+            RecordScope::SavedLinks => ScopeInfo {
+                number: 12,
+                name: "savedLinks",
+                purpose: AccountRecordPurpose::SavedLink,
                 id: IdForm::Hashed,
             },
         }
@@ -614,7 +624,7 @@ mod tests {
             let policy = scope.info().purpose.policy();
             assert!(policy.mutable || scope.info().id == IdForm::Random);
         }
-        assert_eq!(numbers, vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+        assert_eq!(numbers, vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     }
 
     #[test]

@@ -84,7 +84,7 @@ Both are cheapest before the wipe.
 | Link expiry | `PublicLinkSettingsModal.tsx` | ✅ the link settings dialog (end of a chosen day, at most the site's `drive.public_link_max_expiry_days` ahead) |
 | Link with edit rights, uploads through a link | `PublicRoleDropdownMenu.tsx`, `publicPage/PublicFolderView.tsx` (anonymous signatures) | ❌ (**schema**: a role on the link, owner-charged anonymous uploads) |
 | Download everything a link shows, or what is selected | `sections/publicPage/DownloadDropdown.tsx` | ✅ Download all / Download (n) on the link's page: one ZIP, each folder with all below it (`editors/src/public/share.ts`, `downloadPublicZip`). Still open: a note's or whiteboard's pictures, which its own download from a link leaves out too |
-| Save a public link to your own Drive (bookmark) | `sections/publicPage/BookmarkButton.tsx`, `sharedWith/buttons/OpenBookmarkButton.tsx` | ❌ (**schema** or an account record: the link key must be kept sealed) |
+| Save a public link to your own Drive (bookmark) | `sections/publicPage/BookmarkButton.tsx`, `sharedWith/buttons/OpenBookmarkButton.tsx` | ✅ a sealed account record, under Shared with me ([`drive-saved-links.md`](drive-saved-links.md)); not in search yet |
 | Pick a file to share from a dialog | `modals/SelectLinkToShareModal/` | ❌ |
 | Download count for links | details modal | ❌ (**schema**: a counter) |
 | Report a link | `modals/ReportAbuseModal/` | ✅ `drive-ui/ReportLinkDialog.tsx` |
@@ -183,8 +183,8 @@ What people hit first, with whether the fix needs the server or the schema:
    (`features/search/FilterBar.tsx`). Still open: a stored encrypted index
    for large Drives (client only).
 9. ~~**Folder tree in the sidebar**~~: built (`features/drive/SidebarFolders.tsx`).
-10. **Bookmarks** (save a public link to Shared with me): an account record
-    (**format**), or a table if the server must list them (**schema**).
+10. ~~**Bookmarks**~~ (save a public link to Shared with me): built
+    ([`drive-saved-links.md`](drive-saved-links.md)), no schema.
 11. **Editable links and uploads through a link:** **schema** (link role,
     anonymous uploads charged to the owner, limits as site settings) and a
     server upload path for links.
@@ -197,6 +197,5 @@ What people hit first, with whether the fix needs the server or the schema:
 16. Invite people without an account, Google import, malware scan, a
     desktop sync app, native apps: later, each with its own plan.
 
-**Schema before the wipe:** items 1, 2, 6, 7, 11, 12, 15 (and 10 if the
-server lists bookmarks). Items 1, 2 and 11 all touch `drive_public_shares`:
+**Schema before the wipe:** items 1, 2, 6, 7, 11, 12, 15. Items 1, 2 and 11 all touch `drive_public_shares`:
 design them together so the table changes once.

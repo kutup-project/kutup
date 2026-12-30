@@ -27,6 +27,7 @@ export function SharedPage() {
   const source = useDriveSource()
   const AcceptInvite = source.AcceptInviteDialog
   const Invitations = source.Invitations
+  const SavedLinks = source.SavedLinks
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const folders = source.useFolders()
@@ -76,6 +77,8 @@ export function SharedPage() {
     )
   }
 
+  const empty = <EmptyState title={t('shared.emptyTitle')} description={t('shared.emptyDescription')} />
+
   if (folders.isPending || sharedFiles.isPending) return <ListSkeleton label={t('common.loading')} />
 
   return (
@@ -94,9 +97,7 @@ export function SharedPage() {
         <div className="p-4"><Alert variant="error">{apiErrorMessage(folders.error ?? sharedFiles.error, t('drive.loadFailed'))}</Alert></div>
       ) : null}
       {Invitations ? <Invitations /> : null}
-      {shown.length === 0 ? (
-        <EmptyState title={t('shared.emptyTitle')} description={t('shared.emptyDescription')} />
-      ) : (
+      {shown.length === 0 ? (SavedLinks ? null : empty) : (
         <Explorer
           items={shown}
           view={prefs.view}
@@ -179,6 +180,7 @@ export function SharedPage() {
           }}
         />
       )}
+      {SavedLinks ? <SavedLinks none={shown.length === 0 ? empty : null} open={(path) => void navigate(path)} /> : null}
       {AcceptInvite ? <AcceptInvite open={inviting} onOpenChange={setInviting} /> : null}
       <ConfirmDestructive
         open={leavingFile !== null}

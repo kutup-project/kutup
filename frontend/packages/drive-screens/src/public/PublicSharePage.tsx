@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, Download, ExternalLink, FolderOpen, Play } from 'lucide-react'
+import { BookmarkPlus, ChevronRight, Download, ExternalLink, FolderOpen, Play } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -126,6 +126,13 @@ export function PublicSharePage() {
     }
   }
 
+  /** To the person's own Drive, which asks before it keeps the link. */
+  function save() {
+    const to = share.data && source.save?.(token, share.data)
+    if (to) void navigate(to)
+    else toast.error(t('public.saveFailed'))
+  }
+
   /** A document opens on Office, a video or song plays here; anything else downloads. */
   function open(file: PublicFileView) {
     const url = documentUrl(source, token, file, share.data?.folderId ?? null)
@@ -170,6 +177,12 @@ export function PublicSharePage() {
               <Button size="sm" variant="outline" disabled={zipping} onClick={() => void downloadItems(selected.length > 0 ? selected : shown)} data-testid="public-download">
                 <Download />
                 {selected.length > 0 ? t('public.downloadSelected', { count: selected.length }) : t(shown.length > 1 || inside.length > 0 ? 'public.downloadAll' : 'drive.actions.download')}
+              </Button>
+            ) : null}
+            {source.save ? (
+              <Button size="sm" variant="outline" onClick={save} data-testid="public-save">
+                <BookmarkPlus />
+                {t('public.save')}
               </Button>
             ) : null}
             <Toolbar prefs={prefs} update={updatePrefs} />

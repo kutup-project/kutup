@@ -334,6 +334,7 @@ pub enum Scope {
     JoinedMeetings,
     CalendarEventColours,
     MailAliases,
+    SavedLinks,
 }
 
 impl Scope {
@@ -352,6 +353,7 @@ impl Scope {
             "joinedMeetings" => Scope::JoinedMeetings,
             "calendarEventColours" => Scope::CalendarEventColours,
             "mailAliases" => Scope::MailAliases,
+            "savedLinks" => Scope::SavedLinks,
             _ => return None,
         })
     }
@@ -359,7 +361,7 @@ impl Scope {
 
 impl Scope {
     /// Every scope, in the order the basis covers them.
-    pub const ALL: [Scope; 13] = [
+    pub const ALL: [Scope; 14] = [
         Scope::Contacts,
         Scope::MailNames,
         Scope::Pins,
@@ -373,6 +375,7 @@ impl Scope {
         Scope::JoinedMeetings,
         Scope::CalendarEventColours,
         Scope::MailAliases,
+        Scope::SavedLinks,
     ];
 
     /// The account-records scope this head scope is, if it is one.
@@ -395,6 +398,7 @@ impl Scope {
             Scope::JoinedMeetings => "joinedMeetings",
             Scope::CalendarEventColours => "calendarEventColours",
             Scope::MailAliases => "mailAliases",
+            Scope::SavedLinks => "savedLinks",
         }
     }
 }
