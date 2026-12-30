@@ -55,6 +55,38 @@ test('a favourite is kept in the library record and survives a reload', async ({
   await page.goto(appUrl('photos', '/favourites'))
   await expect(tile(names[0])).toBeVisible({ timeout: 30_000 })
   await expect(tile(names[1])).toBeVisible()
+
+  // Hidden, the first is out of the timeline.
+  await page.goto(appUrl('photos'))
+  await page.getByRole('checkbox', { name: `Select ${names[0]}` }).click({ timeout: 60_000 })
+  const hidden = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/account/records')
+  await page.getByRole('button', { name: 'Hide', exact: true }).click()
+  expect((await hidden).status()).toBe(200)
+  await expect(tile(names[0])).toHaveCount(0)
+
+  // While the marks load it doesn't show either, nor when they can't be read.
+  let ask = () => {}
+  const asked = new Promise<void>((resolve) => (ask = resolve))
+  let refuse = () => {}
+  const refused = new Promise<void>((resolve) => (refuse = resolve))
+  await page.route('**/api/v1/account/records/photosLibrary*', async (route) => {
+    ask()
+    await refused
+    await route.abort()
+  })
+  const listed = page.waitForResponse((r) => /\/drive\/collections\/[^/]+\/files$/.test(new URL(r.url()).pathname))
+  await page.reload()
+  await Promise.all([asked, listed])
+  await page.waitForTimeout(3_000)
+  await expect(page.getByRole('button', { name: /\.png,/ })).toHaveCount(0)
+  refuse()
+  await expect(page.getByText('Your library could not be loaded')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole('button', { name: /\.png,/ })).toHaveCount(0)
+
+  await page.unroute('**/api/v1/account/records/photosLibrary*')
+  await page.reload()
+  await expect(tile(names[1])).toBeVisible({ timeout: 60_000 })
+  await expect(tile(names[0])).toHaveCount(0)
   await context.close()
 })
 

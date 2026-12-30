@@ -147,6 +147,11 @@ export interface Marks {
   hiddenAlbums: ReadonlySet<string>
   loading: boolean
   error: boolean
+  /**
+   * Whether the marks were read. Until then the sets are empty because
+   * nothing is known, not because nothing is hidden.
+   */
+  known: boolean
   /** Mark or unmark photos; resolves once stored. */
   set: (kind: MarkKind, ids: readonly string[], on: boolean) => Promise<void>
   /** Mark or unmark albums; `known` drops the marks of albums gone. Resolves once stored. */
@@ -223,8 +228,9 @@ export function useMarks(): Marks {
   const albumSort = data?.marks.albumSort ?? 'updated'
   const loading = query.isPending
   const error = query.isError
+  const known = data !== undefined
   return useMemo(
-    () => ({ ...sets, loading, error, set, setAlbum, savedPlaces, savePlace, removePlace, albumSort, setAlbumSort }),
-    [sets, loading, error, set, setAlbum, savedPlaces, savePlace, removePlace, albumSort, setAlbumSort],
+    () => ({ ...sets, loading, error, known, set, setAlbum, savedPlaces, savePlace, removePlace, albumSort, setAlbumSort }),
+    [sets, loading, error, known, set, setAlbum, savedPlaces, savePlace, removePlace, albumSort, setAlbumSort],
   )
 }

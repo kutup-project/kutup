@@ -22,6 +22,7 @@ import { GridSkeleton } from '@kutup/ui/components/skeleton'
 import { EmptyState } from '@kutup/ui/components/states'
 import { HiddenGate } from '../library/HiddenGate'
 import { useLibraryContext } from '../library/libraryContext'
+import { MarksFailed } from '../library/MarksFailed'
 import type { AlbumMarkKind } from '../library/marks'
 import { PhotoGrid } from '../timeline/PhotoGrid'
 import { saveZipWithProgress } from '../timeline/downloads'
@@ -55,6 +56,8 @@ export function AlbumPage() {
   const { id } = useParams()
   const { marks } = useLibraryContext()
   if (marks.loading) return <GridSkeleton label={t('albums.loading')} />
+  // Whether it, or a photo in it, is hidden can't be told.
+  if (!marks.known) return <MarksFailed />
   if (id && marks.hiddenAlbums.has(id)) {
     return (
       <HiddenGate>

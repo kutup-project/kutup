@@ -12,7 +12,7 @@ const none = new Set<string>()
 
 describe('a photo out of the timeline or out of sight', () => {
   const marks = { archived: new Set(['archived']), hidden: new Set(['hidden']) }
-  const albums = { inArchivedAlbums: new Set(['byArchivedAlbum']), inHiddenAlbums: new Set(['byHiddenAlbum']) }
+  const albums = { marksKnown: true, inArchivedAlbums: new Set(['byArchivedAlbum']), inHiddenAlbums: new Set(['byHiddenAlbum']) }
 
   it('is out of sight when hidden or in a hidden album', () => {
     expect(['plain', 'archived', 'hidden', 'byArchivedAlbum', 'byHiddenAlbum'].filter((id) => outOfSight(photo(id), marks, albums))).toEqual([
@@ -28,6 +28,13 @@ describe('a photo out of the timeline or out of sight', () => {
       'byArchivedAlbum',
       'byHiddenAlbum',
     ])
+  })
+
+  it('is out of sight, whatever it is, until the marks are known', () => {
+    const unread = { archived: none, hidden: none }
+    const unknown = { marksKnown: false, inArchivedAlbums: none, inHiddenAlbums: none }
+    expect(outOfSight(photo('hidden'), unread, unknown)).toBe(true)
+    expect(outOfTimeline(photo('hidden'), unread, unknown)).toBe(true)
   })
 })
 

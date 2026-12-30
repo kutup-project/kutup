@@ -16,6 +16,7 @@ import { GridSkeleton } from '@kutup/ui/components/skeleton'
 import { formatDay } from '../library/format'
 import type { Photo } from '../library/library'
 import { useLibraryContext } from '../library/libraryContext'
+import { MarksFailed } from '../library/MarksFailed'
 import { outOfTimeline } from '../library/visibility'
 import { daysOf } from '../library/timeline'
 import { useAlbumItems, useAlbums } from '../albums/albums'
@@ -219,7 +220,8 @@ export function AlbumPlacesPage() {
   const album = albums.data?.find((a) => a.id === id)
   const items = useAlbumItems(album, index, library)
   const shown = useMemo(() => (items.data ?? []).filter((p) => !marks.hidden.has(p.id)), [items.data, marks.hidden])
-  if (albums.isPending || (album && items.isPending)) return <GridSkeleton label={t('albums.loading')} />
+  if (marks.error && !marks.known) return <MarksFailed />
+  if (!marks.known || albums.isPending || (album && items.isPending)) return <GridSkeleton label={t('albums.loading')} />
   if (!album || items.isError) {
     return (
       <div className="px-4 py-6 md:px-8">

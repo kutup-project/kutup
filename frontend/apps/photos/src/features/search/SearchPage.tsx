@@ -35,7 +35,7 @@ export function SearchPage() {
     return newestFirst([...all.values()])
   }, [photos, marks, library, query, i18n.language, placesFound])
   const words = queryWords(query)
-  const albumsFound = words.length
+  const albumsFound = words.length && marks.known
     ? (albums.data ?? []).filter((album) => !marks.hiddenAlbums.has(album.id) && words.every((word) => fold(album.name).includes(word)))
     : []
   return (
