@@ -47,12 +47,8 @@ import { currentHeading, headingsOf } from './outline/headings'
 import { SnapshotTrigger } from '@kutup/collab/snapshot'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
-import { useRequiredSession } from '@kutup/session/store'
+import { useSessionSource } from '@kutup/drive-source/context'
 import { deterministicSeed, openCollabSession } from '@kutup/collab/session'
-import { SenderCheck } from '@kutup/collab/senders'
-import { accountAuthorityVerdict } from '@kutup/drive-core/identityPins'
-import { accountNameOfKey } from '@kutup/drive-core/accountName'
-import { TooManyDevicesError } from '@kutup/session/currentDevice'
 import { DeviceLimitNotice } from '../DeviceLimitNotice'
 import { buildAwarenessName, withAlpha } from '@kutup/collab/identity'
 import type { Awareness } from 'y-protocols/awareness'
@@ -79,13 +75,6 @@ interface Props {
    *  pictures and thumbnails go through the store for it. */
   doc: OpenDocument
   filename: string
-  /** The file's current key (32 bytes): collaboration frames and saved
-   *  states are sealed under it. MUST be referentially stable across
-   *  renders — otherwise the editor tears down and reconnects every parent
-   *  re-render. */
-  fileKey: Uint8Array
-  /** The generation of `fileKey`, bound into every frame and saved state. */
-  keyGeneration: number
   /** Plaintext content of the original encrypted file blob (kutup's existing per-file
    *  encryption flow). Used as the initial Y.Text content when no Yjs snapshot exists
    *  yet — i.e. on the very first time a freshly-uploaded file is opened in the editor.
@@ -94,11 +83,6 @@ interface Props {
   /** View-only access: follow edits live, change nothing (no typing, no
    *  saving, no restoring). */
   readOnly?: boolean
-  /** The file key of an older generation, for what was stored before the
-   *  file's last re-key (log frames, saved states; docs/plans/drive-move.md). */
-  fileKeyAt?: (generation: number) => Promise<Uint8Array>
-  /** A file on another server: its calls go through this server (see `localBase`). */
-  base?: string
 }
 
 /** The first content of a note no one has edited yet (see deterministicSeed). */
@@ -162,16 +146,14 @@ export default function TextCollabEditor(props: Props) {
 function NoteEditor({
   fileId,
   filename,
-  fileKey,
-  keyGeneration,
   initialContent,
   readOnly = false,
-  fileKeyAt,
-  base,
   doc,
 }: Props) {
   const { t, i18n } = useTranslation()
   const store = useDocumentStore()
+  // The note's frames: sealed, opened and trusted through the store, once per document.
+  const collab = useMemo(() => store.crypto(doc), [store, doc])
   const ref = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<'connecting' | 'ready' | 'error'>('connecting')
   const [trigger, setTrigger] = useState<SnapshotTrigger | null>(null)
@@ -213,13 +195,11 @@ function NoteEditor({
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [restoreHandler, setRestoreHandler] = useState<((vid: string, choice: 'save-and-restore' | 'restore-only') => Promise<void>) | null>(null)
   const [pendingRestoreVersionId, setPendingRestoreVersionId] = useState<string | null>(null)
-  // Cursor color: per-user via authSlice (persisted in DB via /user/me +
-  // synced cross-tab via BroadcastChannel). Falls back to localStorage on
-  // first load before authSlice has hydrated, or for users who haven't
-  // picked a color yet — getCursorColor populates a random palette pick
-  // and stashes it locally so the cursor is never invisible.
-  const session = useRequiredSession()
-  const username = session.username
+  // Cursor color: the person's (SessionSource; Kutup: saved on the account,
+  // synced cross-tab). Falls back to localStorage before one is picked —
+  // getCursorColor populates a random palette pick and stashes it locally
+  // so the cursor is never invisible.
+  const username = useSessionSource().usePresence().name
   /** The account has 20 devices in use: no live editing until one is removed. */
   const [deviceLimit, setDeviceLimit] = useState(false)
   const [cursorColor, changeCursorColor] = useCursorColor()
@@ -403,12 +383,10 @@ function NoteEditor({
     const controller = new AbortController()
     let view: EditorView | null = null
     let cleanup: (() => void) | null = null
-    // Edits apply only when their sender's devices signed them; a sender
-    // whose edits are dropped is named once.
-    const senders = new SenderCheck({
+    // Edits apply only when their sender is trusted (Kutup: its devices
+    // signed them); a sender whose edits are dropped is named once.
+    const senders = collab.senders({
       onMalformed: () => toast.error(t('editor.editUnverified')),
-      authority: accountAuthorityVerdict,
-      name: accountNameOfKey,
       onRefused: ({ name, reason, trust }) =>
         toast.error(t(reason === 'reset' ? 'editor.senderReset' : 'editor.senderUnverified', { name }), {
           // A reset the identity pins don't know: the person may trust it here.
@@ -427,11 +405,7 @@ function NoteEditor({
       const language = loadLanguage(ext).catch(() => null)
       // 1–6: the shared editing session (@kutup/collab/session).
       const session = await openCollabSession({
-        fileId,
-        base,
-        fileKey,
-        keyGeneration,
-        fileKeyAt,
+        crypto: collab,
         readOnly,
         // Saved states (and the seed claim) go through the store.
         states: store.states(doc),
@@ -472,7 +446,7 @@ function NoteEditor({
         senders,
         signal: controller.signal,
       }).catch((error: unknown) => {
-        if (!(error instanceof TooManyDevicesError)) throw error
+        if (!collab.isDeviceLimit(error)) throw error
         if (!controller.signal.aborted) {
           setDeviceLimit(true)
           setStatus('error')
@@ -732,7 +706,7 @@ function NoteEditor({
     // Not every value read here is a dep: re-running would tear down and
     // recreate the socket for no reason.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fileId, filename, fileKey, username])
+  }, [fileId, filename, collab, username])
 
   // Page-level Cmd/Ctrl+S — catches the case when CodeMirror doesn't
   // have focus (filename input, color picker, history sidebar, etc.).

@@ -8,7 +8,7 @@ import { accountKeyOf } from '@kutup/crypto/accountRef'
 import { kutupStates } from '@kutup/collab/kutupStates'
 import { deterministicSeed, openCollabSession } from '@kutup/collab/session'
 import { stateCommitterOf } from '@kutup/drive-core/metadataCommit'
-import { SenderCheck } from '@kutup/collab/senders'
+import { kutupCrypto } from '@kutup/collab/kutupCrypto'
 import { accountAuthorityVerdict } from '@kutup/drive-core/identityPins'
 import { TooManyDevicesError } from '@kutup/session/currentDevice'
 import { filesKey } from '@kutup/drive-core/files'
@@ -43,12 +43,16 @@ async function editOnce(
   // Awaited below; until then a rejection is not unhandled.
   ready.catch(() => undefined)
   const timer = setTimeout(() => settle?.reject(new ListBusy()), 20_000)
-  const session = await openCollabSession({
+  const crypto = kutupCrypto({
     fileId: file.id,
     base: location.kind === 'local' ? undefined : collabBase(location, file.id),
     fileKey: file.fileKey,
     keyGeneration: file.keyGeneration,
     fileKeyAt: (generation) => fileKeyAt(file, generation),
+    authority: accountAuthorityVerdict,
+  })
+  const session = await openCollabSession({
+    crypto,
     readOnly: false,
     // The list's saved states; each commits with its next metadata naming it.
     states: kutupStates({
@@ -73,7 +77,7 @@ async function editOnce(
     },
     // A change made without the list open: what isn't its sender's is left
     // out quietly (the list, when opened, names its senders).
-    senders: new SenderCheck({ authority: accountAuthorityVerdict }),
+    senders: crypto.senders({}),
     signal: controller.signal,
   })
   if (!session) {

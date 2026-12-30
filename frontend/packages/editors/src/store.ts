@@ -14,6 +14,7 @@
 
 import type { FileView, FolderView } from '@kutup/drive-source/source'
 import type { MadeThumbnails } from '@kutup/files/thumbnails'
+import type { CollabCrypto } from '@kutup/collab/crypto'
 import type { CollabStates, SaveStateOptions, StatePosition } from '@kutup/collab/states'
 
 /**
@@ -93,6 +94,11 @@ export interface DocumentStore {
   loadFile(doc: OpenDocument): Promise<Uint8Array>
   /** A note's saved states: what its collaboration session loads, saves and claims. */
   states(doc: OpenDocument): CollabStates
+  /**
+   * How live editing seals, opens and trusts the file's frames, and who this
+   * tab is in the room: what every editor's relay session uses.
+   */
+  crypto(doc: OpenDocument): CollabCrypto
 
   /** A whole file as a new version. `basedOn`: refused with the store's conflict error if the file moved on. */
   saveFile(doc: OpenDocument, bytes: Uint8Array, opts: FileVersionOptions): Promise<{ id: string; seqAtSnapshot: number }>
@@ -123,6 +129,11 @@ export interface DocumentStore {
   saved(doc: OpenDocument): void
   /** Over quota: autosave stops and says so. */
   isQuotaExceeded(error: unknown): boolean
+  /**
+   * Whether the server answers ordinary requests: asked when live editing's
+   * sockets keep failing, to tell a blocked socket from an outage.
+   */
+  reachable(): Promise<boolean>
   /** OnlyOffice's origin (Kutup: `editor.<domain>`); null: office files are not opened here. */
   readonly officeOrigin: string | null
 }

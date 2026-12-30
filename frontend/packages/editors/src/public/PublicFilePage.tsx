@@ -10,6 +10,7 @@ import { PublicLinkPassword } from '@kutup/drive-ui/PublicLinkPassword'
 import { PublicNotice } from '@kutup/drive-ui/PublicNotice'
 import { reportPublicLink } from '@kutup/drive-core/linkReports'
 import { getAppDirectory, loadAppDirectory } from '@kutup/session/apps'
+import { useSession } from '@kutup/session/store'
 import { Alert } from '@kutup/ui/components/alert'
 import { KutupLogo } from '@kutup/ui/components/brand'
 import { Button } from '@kutup/ui/components/button'
@@ -229,18 +230,22 @@ function Shown({ token, file, bytes }: { token: string; file: PublicFile; bytes:
   const kind = editorKindFor(name)
   const fileKeyAt = useCallback((generation: number) => publicFileKeyAt(file, generation), [file])
   const assetBase = publicFileBase(token, file.row.id)
+  // A visitor who is signed in is named in the viewer, as before.
+  const session = useSession()
+  const presence = useMemo(
+    () => (session ? { accountId: session.accountId, name: session.username, color: session.color } : null),
+    [session],
+  )
   if (kind === 'office' && file.currentKey) {
     return (
       <OfficeEditor
-        live={false}
+        collab={null}
+        presence={presence}
         readOnly
         fileId={file.row.id}
         filename={name}
         // Loaded with the share (above): Kutup's OnlyOffice origin.
         officeOrigin={getAppDirectory().editor}
-        fileKey={file.currentKey}
-        keyGeneration={file.row.keyGeneration}
-        fileKeyAt={fileKeyAt}
         initialBytes={bytes}
       />
     )

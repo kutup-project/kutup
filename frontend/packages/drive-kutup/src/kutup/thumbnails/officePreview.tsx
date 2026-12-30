@@ -10,7 +10,7 @@ import { getAppDirectory } from '@kutup/session/apps'
 // read-only editor sandbox opens the file from the plaintext this tab
 // already has, prints page one to a PDF (as Office does on Save) and
 // closes; PDF.js draws that page here. No session, socket or key goes to
-// the sandbox: `live={false}`.
+// the sandbox: `collab={null}`.
 
 const OfficeEditor = lazy(() => import('@kutup/editors/office/OfficeEditor'))
 
@@ -37,8 +37,6 @@ interface Request {
   fileId: string
   name: string
   bytes: Uint8Array
-  fileKey: Uint8Array
-  keyGeneration: number
   resolve: (pdf: Uint8Array) => void
   reject: (error: Error) => void
 }
@@ -60,7 +58,7 @@ function settle(request: Request, outcome: { pdf: Uint8Array } | { error: Error 
  * thumbnail queue runs one job at a time); rejects when no previewer is
  * mounted, or after {@link OFFICE_PREVIEW_TIMEOUT_MS}.
  */
-export function officePreviewPdf(input: { fileId: string; name: string; bytes: Uint8Array; fileKey: Uint8Array; keyGeneration: number }): Promise<Uint8Array> {
+export function officePreviewPdf(input: { fileId: string; name: string; bytes: Uint8Array }): Promise<Uint8Array> {
   if (!show) return Promise.reject(new Error('no office previewer in this tab'))
   if (current) return Promise.reject(new Error('an office preview is already being drawn'))
   return new Promise((resolve, reject) => {
@@ -72,7 +70,7 @@ export function officePreviewPdf(input: { fileId: string; name: string; bytes: U
 }
 
 /** An office file's thumbnails: page one printed by OnlyOffice, drawn with PDF.js. */
-export async function officeThumbnails(input: { fileId: string; name: string; bytes: Uint8Array; fileKey: Uint8Array; keyGeneration: number }): Promise<MadeThumbnails> {
+export async function officeThumbnails(input: { fileId: string; name: string; bytes: Uint8Array }): Promise<MadeThumbnails> {
   const pdf = await officePreviewPdf(input)
   // A spreadsheet prints with gridlines: its top-left corner, readable (as on Save).
   const trim = officeTypeOf(input.name) === 'xlsx' ? { trim: 'corner' as const } : {}
@@ -112,11 +110,10 @@ export function OfficePreviewer() {
           filename={request.name}
           // Kutup's OnlyOffice origin, as every office editor here.
           officeOrigin={getAppDirectory().editor}
-          fileKey={request.fileKey}
-          keyGeneration={request.keyGeneration}
           initialBytes={request.bytes}
           readOnly
-          live={false}
+          collab={null}
+          presence={null}
           onDocumentReady={() => {
             const handle = editor.current
             if (!handle) return settle(request, { error: new Error('editor closed') })

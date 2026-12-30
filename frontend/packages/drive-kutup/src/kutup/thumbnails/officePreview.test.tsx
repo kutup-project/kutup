@@ -27,7 +27,7 @@ vi.mock('@kutup/session/apps', () => ({ getAppDirectory: () => ({ editor: 'https
 
 const { OFFICE_PREVIEW_MAX_BYTES, OFFICE_PREVIEW_TIMEOUT_MS, OfficePreviewer, officePreviewPdf, officeTypeOf, wantsOfficePreview } = await import('./officePreview')
 
-const input = { fileId: 'f1', name: 'plan.docx', bytes: new Uint8Array([1, 2]), fileKey: new Uint8Array(32), keyGeneration: 1 }
+const input = { fileId: 'f1', name: 'plan.docx', bytes: new Uint8Array([1, 2]) }
 
 afterEach(() => {
   vi.useRealTimers()
@@ -59,7 +59,7 @@ describe('the hidden previewer', () => {
     await waitFor(() => expect(thumbnailPdf).toHaveBeenCalledTimes(1))
     expect(editorProps[0]?.officeOrigin).toBe('https://editor.example')
     await expect(result).resolves.toBe(pdf)
-    expect(editorProps[0]).toMatchObject({ readOnly: true, live: false, filename: 'plan.docx', initialBytes: input.bytes })
+    expect(editorProps[0]).toMatchObject({ readOnly: true, collab: null, presence: null, filename: 'plan.docx', initialBytes: input.bytes })
     // The frame is gone once the PDF is back.
     await waitFor(() => expect(view.queryByTestId('office-previewer')).toBeNull())
     view.unmount()
