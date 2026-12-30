@@ -13,6 +13,7 @@ import type { DriveSource, FileView, FolderView } from '@kutup/drive-source/sour
 import type { CollabCrypto } from '@kutup/collab/crypto'
 import type { OfficePresence } from './office/OfficeEditor'
 import type { DocumentStore, DocumentVersion, OpenDocument } from './store'
+import type { FileChrome } from './fileChrome'
 import { DocumentStoreProvider } from './storeContext'
 import { FileEditorPage } from './FileEditorPage'
 
@@ -127,6 +128,12 @@ const session = {
   setCursorColor: vi.fn(),
 } as unknown as SessionSource
 
+/** The app's parts of the page: a mark, and back to the file's folder (or the start). */
+const chrome: FileChrome = {
+  Logo: ({ className }) => <span className={className}>The app</span>,
+  useBack: (folder) => ({ to: folder ? `/folders/${folder.id}` : '/', label: `Back to ${folder?.name ?? 'the start'}`, shortLabel: 'Back' }),
+}
+
 function open(store: DocumentStore, folder: FolderView, file: FileView) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
@@ -135,7 +142,7 @@ function open(store: DocumentStore, folder: FolderView, file: FileView) {
           <DocumentStoreProvider store={store}>
             <MemoryRouter initialEntries={[`/file/${folder.id}/${file.id}`]}>
               <Routes>
-                <Route path="/file/:cid/:fid" element={<FileEditorPage />} />
+                <Route path="/file/:cid/:fid" element={<FileEditorPage chrome={chrome} />} />
               </Routes>
             </MemoryRouter>
           </DocumentStoreProvider>
@@ -168,9 +175,17 @@ describe('FileEditorPage against a DocumentStore', () => {
     expect(editor.dataset.doc).toBe('f1')
   })
 
-  it("says so when the store can't open the file", async () => {
+  it("says so when the store can't open the file, with the app's way back", async () => {
     open(fakeStore({ open: vi.fn<DocumentStore['open']>().mockResolvedValue('undecryptable') }), folderOf(), fileOf('notes.md'))
     expect(await screen.findByText('file.undecryptable')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/folders/c1')
+  })
+
+  it("shows the app's mark and its way back in the header", async () => {
+    open(fakeStore(), folderOf(), fileOf('notes.md'))
+    await screen.findByTestId('text-editor')
+    expect(screen.getByText('The app')).toHaveClass('hidden', 'sm:block')
+    expect(screen.getByRole('link', { name: 'Back to Work' })).toHaveAttribute('href', '/folders/c1')
   })
 
   it('opens a file again as the store re-keyed it', async () => {

@@ -7,6 +7,7 @@
   "exports": {
     "./kutupSource": "./src/kutupSource.ts",
     "./kutupSession": "./src/kutupSession.ts",
+    "./kutupFileChrome": "./src/kutupFileChrome.ts",
     "./kutupPublic": "./src/kutupPublic.ts",
     "./notifications/push": "./src/kutup/notifications/push.ts",
     "./uploads/useUploadActions": "./src/kutup/uploads/useUploadActions.ts",
@@ -28,6 +29,7 @@
     "@kutup/ui": "workspace:*",
     "lucide-react": "^1.8.0",
     "react-i18next": "^17.0.4",
+    "react-router-dom": "^7.18.5",
     "sonner": "^2.0.7"
   },
   "peerDependencies": {

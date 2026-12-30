@@ -136,5 +136,10 @@
     "loadFailed": "Your saved links could not be loaded.",
     "unreadable_one": "{{count}} saved link needs a newer version of Kutup.",
     "unreadable_other": "{{count}} saved links need a newer version of Kutup."
+  },
+  "file": {
+    "backToDrive": "Back to Drive",
+    "backToOffice": "Back to Office",
+    "backTo": "Back to {{folder}}"
   }
 }

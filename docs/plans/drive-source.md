@@ -428,6 +428,8 @@ agreed in the thread (2026-12-08); `DocumentStore` first:
   sharing and the session only through `DriveSource` and `SessionSource`.
 - **3e. `CollabCrypto`:** frames, the sender check, the device and the socket.
   `openCollabSession` takes it too, so Maps' place lists pass Kutup's.
+- **3f. The file page's chrome** (found while building 3e): the logo, the back
+  button and the account's theme come from the app, as the screens' frame does.
 
 `CollabTransport`, `logPosition`, `connectivity`, `snapshot`'s trigger, the
 viewers, the thumbnail drawing in `thumbnails/make`, and the editors' UI stay as
@@ -722,6 +724,43 @@ over a fake crypto (OnlyOffice's frame and Excalidraw need a browser); their
 browser specs run on Kutup's: Office specs 04 and 19, the Drive, Office and
 Office-docs suites. There is no browser spec for Maps' place lists; their
 unit tests run.
+
+### 3f: the file page's chrome
+
+After 3e the file page reads its data through `DriveSource`, `SessionSource`,
+`DocumentStore` and `CollabCrypto`, but three things in it are still Kutup's
+app around it: `useAccountUiPreferences()` (the account's theme and language,
+from Kutup's API), the back button (Drive or Office by `?from=`, the other
+app's page through `appUrl`) and `KutupLogo`. Like the Drive screens' frame,
+which is a prop of `DriveRoutes` and not part of a source (PR 2), they become
+the app's, given to the page:
+
+```ts
+// @kutup/editors/fileChrome
+export type FileBack = ({ to: string } | { href: string }) & {
+  label: string      // the header's back button, said aloud: "Back to Reports"
+  shortLabel: string // on a page that cannot open the file: "Back to Drive"
+}
+export interface FileChrome {
+  Logo: ComponentType<{ className?: string }>
+  useBack: (folder: FolderView | undefined) => FileBack // a hook
+}
+
+<FileEditorPage shared={shared} chrome={kutupFileChrome} />
+```
+
+- **Kutup's chrome** is `@kutup/drive-kutup/kutupFileChrome`: today's `useBack`
+  and `BackLink` choice (a route within this app, `appUrl` to the other) and
+  the logo, moved from the page unchanged. Its three strings (`file.backTo`,
+  `backToDrive`, `backToOffice`) move verbatim from the editors' locales to
+  `@kutup/drive-kutup`'s, which Drive and Office both load.
+- **`useAccountUiPreferences()`** moves to the two places that mount the page,
+  Drive's and Office's `FilePage`, before anything else as today.
+- Nothing else in the page changes: the same DOM, the same links.
+
+Tests: the page shows the chrome's mark and both back buttons
+(`FileEditorPage.test.tsx`); the locales check of `@kutup/drive-kutup` covers
+the moved strings.
 
 ### Before 3d: a restored whiteboard resets the other tabs
 

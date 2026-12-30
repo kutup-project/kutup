@@ -136,5 +136,10 @@
     "loadFailed": "Kaydedilen bağlantıların yüklenemedi.",
     "unreadable_one": "{{count}} kayıtlı bağlantı için Kutup’un daha yeni bir sürümü gerekiyor.",
     "unreadable_other": "{{count}} kayıtlı bağlantı için Kutup’un daha yeni bir sürümü gerekiyor."
+  },
+  "file": {
+    "backToDrive": "Depo'ya dön",
+    "backToOffice": "Ofis'e dön",
+    "backTo": "{{folder}} klasörüne dön"
   }
 }
