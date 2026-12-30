@@ -78,7 +78,7 @@ test('a link is saved after signing in, opened, renamed and removed', async ({ b
   await expect(rows).toContainText('Holiday', { timeout: 30_000 })
   await page.getByRole('button', { name: 'Actions for Holiday' }).click()
   await page.getByRole('menuitem', { name: 'Remove from my Drive' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Remove from my Drive' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove from my Drive' }).click()
   await expect(rows).toHaveCount(0, { timeout: 30_000 })
   await expect(page.getByText('Nothing shared with you yet')).toBeVisible()
 
