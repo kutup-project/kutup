@@ -96,7 +96,7 @@ interface PhotosSource {
   /** The folders the library reads (Kutup: the upload folder and those added in settings). */
   useLibraryFolders: () => UseQueryResult<FolderView[]>
   /** The original of a photo, with progress (Kutup: drive-core's `original`). */
-  readOriginal: (folder: FolderView, file: FileView, onProgress?: (read: number) => void, signal?: AbortSignal) => Promise<Blob>
+  readOriginal: (folder: FolderView, file: FileView, onProgress?: (read: number, total: number) => void, signal?: AbortSignal) => Promise<Blob>
   /** Where a photo's folder opens in Drive (Kutup: the Drive app's address). */
   folderUrl: (folder: FolderView) => string
 }
@@ -126,7 +126,27 @@ are not shown. Kutup's code for each stays where its reviews left it:
 
 - **Marks** (favourites, archive, hidden, the hidden gate): `useMarks` on
   `PhotosSource`, present with `marks`. The `photosLibrary` account records
-  stay in Kutup's implementation.
+  stay in Kutup's implementation. Hiding works inside the timeline, places
+  and search, so it is part of the interface, not a slot.
+- **Hidden photos fail closed.** While the marks are loading, or when they
+  could not be read, a screen shows no photo rather than all of them. So
+  "marks not known" is a state of its own on the interface, not empty sets:
+
+  ```ts
+  type MarksState =
+    | { known: false; error: boolean }           // loading, or could not be read
+    | { known: true; marks: Marks }
+
+  useMarks: () => MarksState
+  ```
+
+  The timeline, Places and search take the photos to show only from a
+  `known` state; with `known: false` they show the loading or error state
+  and no photos. The sets exist only once read, so no implementation can
+  hand empty sets in their place. Without `marks` the screens have no
+  hidden photos and need no gate. (Today's `useMarks` gives empty sets
+  until its data is there; that is being fixed separately, and this keeps
+  it from coming back.)
 - **Saved places:** `SavedPlacePage` and `SavePlaceDialog` behind
   `savedPlaces`. `AlbumPlacesPage` stays with the albums.
 - **Albums**, shared and public albums, join requests: Kutup's routes and
@@ -148,6 +168,11 @@ crypto and session. Kutup's app becomes its boot, the frame with Kutup's
 parts, and the routes, given Kutup's sources.
 
 ## Questions for review
+
+Answered on the PR: two sources; the library stays whole in this series
+(`useLibrary` is the only place that knows it arrives whole, so pages can
+come later in a plan of their own); `MapSource` explicit; albums and editing
+as slots; `useMarks` on the interface in 5d, failing closed as above.
 
 1. **Two sources or one?** Proposed: the screens take `DriveSource` for files
    and bytes plus a small `PhotosSource`, rather than a `PhotosSource` that
