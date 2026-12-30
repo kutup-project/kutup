@@ -22,6 +22,7 @@ import { editorKindFor } from '@kutup/drive-core/editorKind'
 import { openPublicPlayback, type Playback, type PlaybackFallback } from '@kutup/drive-core/playback'
 import { fetchDecryptedChunks } from '@kutup/files/download/fetchDecrypt'
 import { streamDownload } from '@kutup/files/download/streamDownload'
+import { entryName, saveZip, type ZipEntry } from '@kutup/files/zipDownload'
 import { driveStreamLimits } from '@kutup/files/stream/limits'
 import { isListName, stateToListJson } from '@kutup/map/list'
 import { resolveApiBase } from '@kutup/session/apiBase'
@@ -195,6 +196,20 @@ export function viewerToken(): string {
  * the files of a folder below the shared one, when the link opens those.
  */
 export async function loadShare(token: string, password?: string, folderId?: string | null): Promise<PublicShare> {
+  const { share, key } = await openShare(token, password)
+  // An album's link shows in Photos: opened on Drive or Office, it goes
+  // there (docs/plans/api-surface.md §7). Office's documents in a shared
+  // folder (`/s/<token>/<fileId>`) stay where they are.
+  if (share.collectionKind === 'album' && (await goToLinkHome('photos', token))) {
+    return new Promise<PublicShare>(() => undefined)
+  }
+  const { shareType, ownerAccount } = share
+  if (shareType === 'file') return { shareType, ownerAccount, files: [await loadFile(share, key)], folders: [], folderId: null }
+  return { shareType, ownerAccount, ...(await loadFolder(token, share, key, folderId ?? null)) }
+}
+
+/** The link as the server has it now, and the key it opens with. */
+async function openShare(token: string, password?: string): Promise<{ share: ShareInfo; key: Uint8Array }> {
   const secret = linkKey()
   if (!secret) throw new PublicLinkError('missingKey')
   let share: ShareInfo
@@ -213,20 +228,13 @@ export async function loadShare(token: string, password?: string, folderId?: str
     throw new PublicLinkError('badKey')
   }
   if (share.expiresAt && Date.parse(share.expiresAt) < Date.now()) throw new PublicLinkError('expired')
-  // An album's link shows in Photos: opened on Drive or Office, it goes
-  // there (docs/plans/api-surface.md §7). Office's documents in a shared
-  // folder (`/s/<token>/<fileId>`) stay where they are.
-  if (share.collectionKind === 'album' && (await goToLinkHome('photos', token))) {
-    return new Promise<PublicShare>(() => undefined)
-  }
-  const { shareType, ownerAccount } = share
-  if (shareType === 'file') return { shareType, ownerAccount, files: [await loadFile(share, key)], folders: [], folderId: null }
-  return { shareType, ownerAccount, ...(await loadFolder(token, share, key, folderId ?? null)) }
+  return { share, key }
 }
 
 type OpenedFolder = Pick<PublicShare, 'files' | 'folders' | 'folderId'>
 
-async function loadFolder(token: string, share: ShareInfo, key: Uint8Array, asked: string | null): Promise<OpenedFolder> {
+/** The shared folder itself, opened with the link's key. */
+async function openTop(share: ShareInfo, key: Uint8Array): Promise<OpenFolder> {
   let collectionKey: Uint8Array
   try {
     collectionKey = await openPublicLinkCollectionKeyV1(share.collectionKeyEnvelope, key, {
@@ -237,7 +245,11 @@ async function loadFolder(token: string, share: ShareInfo, key: Uint8Array, aske
   } catch {
     throw new PublicLinkError('badKey')
   }
-  const top: OpenFolder = { id: share.targetId, key: collectionKey, keyEpoch: share.collectionKeyEpoch }
+  return { id: share.targetId, key: collectionKey, keyEpoch: share.collectionKeyEpoch }
+}
+
+async function loadFolder(token: string, share: ShareInfo, key: Uint8Array, asked: string | null): Promise<OpenedFolder> {
+  const top = await openTop(share, key)
   const below = share.includeSubfolders ? await loadFoldersBelow(token, share, top) : []
   const folderId = asked === share.targetId ? null : asked
   const at = folderId ? below.find((f) => f.id === folderId) : top
@@ -502,6 +514,86 @@ export async function downloadPublicFile(token: string, file: PublicFile): Promi
     accessToken: viewerToken(),
     headers: linkHeaders(token),
   })
+}
+
+/** How many folders' lists a ZIP asks for at a time. */
+const LISTS_AT_ONCE = 4
+
+/**
+ * Files and folders the link shows as one ZIP, each folder with all below
+ * it, as they are now (notes and place lists with their edits). `skipped`:
+ * files this link's key did not open, which are not in it.
+ */
+export async function downloadPublicZip(
+  token: string,
+  items: { files: PublicFile[]; folders: Pick<PublicFolder, 'id'>[] },
+  archive: string,
+  onProgress: (done: number, total: number) => void,
+): Promise<{ result: 'empty' | 'done'; skipped: number }> {
+  let skipped = 0
+  const entries = async () => {
+    const list: ZipEntry[] = []
+    const base = await resolveApiBase()
+    const used = new Set<string>()
+    /** `name` in `dir` (`''` or ending in `/`), numbered when the archive already has it. */
+    const pathIn = (dir: string, name: string) => {
+      const safe = entryName(name)
+      const dot = safe.lastIndexOf('.')
+      let path = dir + safe
+      for (let n = 1; used.has(path.toLowerCase()); n++) path = dir + (dot > 0 ? `${safe.slice(0, dot)} (${n})${safe.slice(dot)}` : `${safe} (${n})`)
+      used.add(path.toLowerCase())
+      return path
+    }
+    const addFiles = (files: PublicFile[], dir: string) => {
+      for (const file of files) {
+        if (!file.fileKey || !file.name || !file.content) skipped++
+        else list.push({ path: pathIn(dir, file.name), content: () => publicContent(token, file, base) })
+      }
+    }
+    addFiles(items.files, '')
+    if (items.folders.length === 0) return list
+
+    const { share, key } = await openShare(token)
+    const below = await loadFoldersBelow(token, share, await openTop(share, key))
+    const folders: { folder: OpenFolder; path: string }[] = []
+    const addFolder = (folder: PublicFolder & OpenFolder, dir: string) => {
+      const path = pathIn(dir, folder.name)
+      folders.push({ folder, path })
+      for (const child of below) if (child.parentId === folder.id) addFolder(child, `${path}/`)
+    }
+    for (const { id } of items.folders) {
+      const folder = below.find((f) => f.id === id)
+      // Moved out or trashed since the page showed it.
+      if (!folder) throw new PublicLinkError('notFound')
+      addFolder(folder, '')
+    }
+    for (let at = 0; at < folders.length; at += LISTS_AT_ONCE) {
+      const some = folders.slice(at, at + LISTS_AT_ONCE)
+      const lists = await Promise.all(some.map(({ folder }) => loadFiles(token, share, folder)))
+      some.forEach(({ path }, n) => {
+        list.push({ path })
+        addFiles(lists[n], `${path}/`)
+      })
+    }
+    return list
+  }
+  const result = await saveZip(archive, entries, {
+    blobFallbackMaxBytes: async () => (await driveStreamLimits({ anonymous: true })).blobFallbackMaxBytes,
+    onProgress,
+  })
+  return { result, skipped }
+}
+
+/** The file as it is now, block by block. */
+async function* publicContent(token: string, file: PublicFile, base: string): AsyncGenerator<Uint8Array> {
+  if (!file.fileKey) throw new Error('file is not open')
+  const edited = await editedContent(token, file)
+  if (edited) {
+    yield edited
+    return
+  }
+  const url = `${base}${shareBase(token)}/files/${file.row.id}/download`
+  for await (const { plain } of fetchDecryptedChunks(url, file.fileKey, currentExpected(file), viewerToken(), undefined, linkHeaders(token))) yield plain
 }
 
 function saveBytes(bytes: Uint8Array, filename: string, mimeType: string) {

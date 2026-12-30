@@ -18,7 +18,7 @@ vi.mock('./download/streamDownload', () => ({
 }))
 vi.mock('./download/fetchDecrypt', () => ({ fetchDecryptedChunks: (url: string) => fetched(url) }))
 
-import { downloadAsZip, FsaRequiredError, type ZipFile } from './zipDownload'
+import { downloadAsZip, FsaRequiredError, saveZip, type ZipFile } from './zipDownload'
 
 const file = (id: string, name: string): ZipFile => ({ id, name, size: 4, fileKey: new Uint8Array(32), expected: {} as DriveObjectToOpen })
 async function* blocks(...parts: number[][]) {
@@ -41,6 +41,29 @@ describe('downloadAsZip', () => {
     expect(openDownloadSink).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ filename: 'Klasör.zip', expectedPlainSize: 9 }))
     expect(progress.mock.calls).toEqual([[1, 3], [2, 3], [3, 3]])
     expect(sink.finalize).toHaveBeenCalledOnce()
+  })
+
+  it("keeps a name from meaning a folder above, whatever its owner called it", async () => {
+    fetched.mockImplementation(() => blocks([1]))
+    await downloadAsZip([file('a', '../../evil.exe'), file('b', '..\\win.exe'), file('c', 'Trip/..'), file('d', '.env')], 'x', 'token', () => {})
+    const zip = unzipSync(Uint8Array.from(written.flatMap((part) => [...part])))
+    expect(Object.keys(zip)).toEqual(['_/_/evil.exe', '.._win.exe', 'Trip/_', '.env'])
+  })
+
+  it('asks where to save first, keeps empty folders, and saves nothing when there is nothing', async () => {
+    const opts = { blobFallbackMaxBytes: async () => 1, onProgress: vi.fn() }
+    const entries = vi.fn(async () => {
+      expect(openDownloadSink).toHaveBeenCalledOnce()
+      return [{ path: 'Empty' }, { path: 'Trip/a', content: () => (async function* () { yield Uint8Array.of(1) })() }]
+    })
+    await expect(saveZip('x', entries, opts)).resolves.toBe('done')
+    expect(Object.keys(unzipSync(Uint8Array.from(written.flatMap((part) => [...part]))))).toEqual(['Empty/', 'Trip/a'])
+    // Folders are not counted as files.
+    expect(opts.onProgress.mock.calls).toEqual([[1, 1]])
+    sink.finalize.mockClear()
+    await expect(saveZip('x', async () => [], opts)).resolves.toBe('empty')
+    expect(sink.finalize).not.toHaveBeenCalled()
+    expect(sink.abort).toHaveBeenCalled()
   })
 
   it('drops the ZIP when a file fails, never finishing a cut one', async () => {

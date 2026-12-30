@@ -18,7 +18,7 @@ import { ThemeToggle } from '@kutup/ui/components/theme-toggle'
 import { Explorer } from '../features/explorer/Explorer'
 import { fileKind } from '@kutup/drive-source/kinds'
 import { useExplorerPrefs } from '../features/explorer/prefs'
-import { filterItems, sortItems, type ExplorerItem } from '../features/explorer/sort'
+import { filterItems, itemKey, sortItems, type ExplorerItem } from '../features/explorer/sort'
 import { Toolbar } from '../features/explorer/Toolbar'
 import { playsInPublicPlayer } from './playable'
 import { PublicPlayer } from './PublicPlayer'
@@ -44,6 +44,7 @@ export function PublicSharePage() {
   const [prefs, updatePrefs] = useExplorerPrefs()
   const [selection, setSelection] = useState<Set<string>>(new Set())
   const [playing, setPlaying] = useState<PublicFileView | null>(null)
+  const [zipping, setZipping] = useState(false)
   // A protected link's password, once typed; each try is a new attempt.
   const [password, setPassword] = useState<{ value: string; attempt: number } | null>(null)
   const share = useQuery({
@@ -82,12 +83,46 @@ export function PublicSharePage() {
     void navigate({ search: id ? `?folder=${encodeURIComponent(id)}` : '', hash: window.location.hash })
   }
   const shown = sortItems(filterItems(items, prefs.kinds), prefs.sort, i18n.language)
+  const selected = shown.filter((i) => selection.has(itemKey(i)))
 
   async function download(file: PublicFileView) {
     try {
       await source.download(token, file)
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError')) toast.error(t('drive.downloadFailed'))
+      sayFailed(error)
+    }
+  }
+
+  function sayFailed(error: unknown) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    const why = source.downloadFailure(error)
+    toast.error(why === 'zipTooLarge' ? t('drive.zipTooLarge') : why === 'fileTooLarge' ? t('drive.fileTooLargeForBrowser') : t('drive.downloadFailed'))
+  }
+
+  /** One file as itself; a folder, or several items, as a ZIP. */
+  async function downloadItems(chosen: ExplorerItem[]) {
+    if (zipping) return
+    const chosenFiles = chosen.flatMap((i) => (i.type === 'file' ? (byId.get(i.id) ?? []) : []))
+    const chosenFolders = chosen.flatMap((i) => (i.type === 'folder' ? (inside.find((f) => f.id === i.id) ?? []) : []))
+    const [only] = chosenFiles
+    if (only && chosen.length === 1) return download(only)
+    const single = chosen.length === 1 ? chosenFolders[0] : trail.at(-1)
+    const id = toast.loading(t('drive.zipping'))
+    setZipping(true)
+    try {
+      const { result, skipped } = await source.downloadZip(
+        token,
+        { files: chosenFiles, folders: chosenFolders },
+        single?.name ?? t('public.title'),
+        (done, total) => toast.loading(t('drive.zipProgress', { done, total }), { id }),
+      )
+      if (skipped > 0) toast.warning(t('public.zipSkipped', { count: skipped }))
+      else if (result === 'empty') toast.info(t('drive.zipEmpty'))
+    } catch (error) {
+      sayFailed(error)
+    } finally {
+      toast.dismiss(id)
+      setZipping(false)
     }
   }
 
@@ -131,6 +166,12 @@ export function PublicSharePage() {
           <PublicNotice owner={share.data.ownerAccount} token={token} report={source.report} />
           <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border px-3 py-1.5 md:px-6">
             <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t(inside.length > 0 ? 'public.itemsDescription' : 'public.description', { count: items.length })}</p>
+            {shown.length > 0 ? (
+              <Button size="sm" variant="outline" disabled={zipping} onClick={() => void downloadItems(selected.length > 0 ? selected : shown)} data-testid="public-download">
+                <Download />
+                {selected.length > 0 ? t('public.downloadSelected', { count: selected.length }) : t(shown.length > 1 || inside.length > 0 ? 'public.downloadAll' : 'drive.actions.download')}
+              </Button>
+            ) : null}
             <Toolbar prefs={prefs} update={updatePrefs} />
           </div>
           {trail.length > 0 ? (
@@ -166,7 +207,11 @@ export function PublicSharePage() {
                 if (f) open(f)
               }}
               actionsFor={(item) => {
-                if (item.type === 'folder') return [{ id: 'open', label: t('drive.actions.open'), icon: <FolderOpen />, onSelect: () => openFolder(item.id) }]
+                if (item.type === 'folder')
+                  return [
+                    { id: 'open', label: t('drive.actions.open'), icon: <FolderOpen />, onSelect: () => openFolder(item.id) },
+                    { id: 'download', label: t('drive.actions.download'), icon: <Download />, onSelect: () => void downloadItems([item]) },
+                  ]
                 const f = byId.get(item.id)
                 if (!f || !source.readable(f)) return []
                 const url = documentUrl(source, token, f, share.data?.folderId ?? null)

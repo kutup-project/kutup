@@ -226,6 +226,10 @@
     "withFiles_other": "{{count}} files inside"
   },
   "public": {
+    "downloadAll": "Download all",
+    "downloadSelected": "Download ({{count}})",
+    "zipSkipped_one": "{{count}} file could not be read with this link and is not in the ZIP.",
+    "zipSkipped_other": "{{count}} files could not be read with this link and are not in the ZIP.",
     "path": "Folder path",
     "top": "Shared folder",
     "title": "Shared files",

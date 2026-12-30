@@ -1,6 +1,6 @@
 import { expect, test } from '../fixtures/test'
 import { appOrigin, appUrl, newAccount, openDrive, registerAccount } from '../fixtures/apps'
-import { createFolder, createNote, item, itemAction, noteLive, openItem } from '../fixtures/drive'
+import { createFolder, createNote, item, itemAction, noteLive, openItem, typeAtEnd } from '../fixtures/drive'
 
 // A folder's link opens the folders below it (docs/plans/drive-shared-subfolders.md):
 // each from its parent's key, three deep, a document in one on Office and
@@ -22,6 +22,10 @@ test("a folder's link opens the folders below until its owner turns that off", a
   await openItem(drive, 'Monday')
   const note = await createNote(drive)
   await noteLive(drive)
+  await typeAtEnd(drive, 'Ferry at nine')
+  const saved = drive.waitForResponse((r) => r.request().method() === 'POST' && /\/api\/v1\/drive\/files\/[^/]+\/versions$/.test(new URL(r.url()).pathname))
+  await drive.keyboard.press('Control+s')
+  expect((await saved).ok()).toBe(true)
   await drive.goto(appUrl('drive', '/'))
   await itemAction(drive, 'Trip', 'Get public link')
   const field = drive.getByRole('dialog').getByRole('textbox')
@@ -47,6 +51,20 @@ test("a folder's link opens the folders below until its owner turns that off", a
   await path.getByRole('button', { name: 'Shared folder' }).click()
   await expect(item(page, 'Days')).toBeVisible()
   await expect(path).toHaveCount(0)
+
+  // Everything the link shows as one ZIP: the folders below, and the note as
+  // it is now, not as it was made. Without a save picker the browser saves it.
+  await page.evaluate(() => {
+    delete (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker
+  })
+  const download = page.getByTestId('public-download')
+  await expect(download).toHaveText('Download all')
+  const [zip] = await Promise.all([page.waitForEvent('download'), download.click()])
+  expect(zip.suggestedFilename()).toBe('Shared files.zip')
+  // Stored, not compressed: names and text are in it as they are.
+  const body = Buffer.concat((await (await zip.createReadStream()).toArray()) as Buffer[])
+  expect(body.includes(Buffer.from(`Days/Monday/${note}`))).toBe(true)
+  expect(body.includes(Buffer.from('Ferry at nine'))).toBe(true)
   await page.goBack()
   await expect(item(page, note)).toBeVisible({ timeout: 60_000 })
 

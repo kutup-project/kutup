@@ -79,6 +79,18 @@ export interface PublicSource {
   playable: (file: PublicFileView) => boolean
   /** Saves a file to this device. */
   download: (token: string, file: PublicFileView) => Promise<void>
+  /**
+   * Saves files and folders (each with all below it) as `archive`.zip.
+   * `skipped`: files that could not be read, which are not in it.
+   */
+  downloadZip: (
+    token: string,
+    items: { files: PublicFileView[]; folders: PublicFolderView[] },
+    archive: string,
+    onProgress: (done: number, total: number) => void,
+  ) => Promise<{ result: 'empty' | 'done'; skipped: number }>
+  /** Why a download failed (as DriveSource's downloadFailure). */
+  downloadFailure: (error: unknown) => 'zipTooLarge' | 'fileTooLarge' | 'other'
   /** A video's or song's playback (as DriveSource's openPlayback). */
   openPlayback: (
     token: string,

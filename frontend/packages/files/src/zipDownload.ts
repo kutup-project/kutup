@@ -56,6 +56,83 @@ async function* contentOf(f: ZipFile, base: string, accessToken: string, signal?
   for await (const { plain } of fetchDecryptedChunks(url, f.fileKey, f.expected, accessToken, signal)) yield plain
 }
 
+/**
+ * One name as it goes in an archive: no separator, and nothing that means a
+ * folder above, so what somebody else named can't be unpacked elsewhere
+ * (Proton's sanitizeEntryName).
+ */
+export function entryName(name: string): string {
+  const safe = name.replace(/[/\\]/g, '_')
+  return /^\.*$/.test(safe) ? '_' : safe
+}
+
+/** An entry of an archive: a file with its content, or a folder (which may be empty) without. */
+export interface ZipEntry {
+  /** Its path in the archive, `/` between folders. */
+  path: string
+  content?: () => AsyncIterable<Uint8Array>
+}
+
+/**
+ * Writes `archive`.zip. The save picker comes first (it needs the click's
+ * activation); only then does `entries` say what goes in. With none, nothing
+ * is saved.
+ */
+export async function saveZip(
+  archive: string,
+  entries: () => Promise<ZipEntry[]>,
+  opts: { expectedPlainSize?: number; blobFallbackMaxBytes: () => Promise<number>; onProgress: ProgressCallback; signal?: AbortSignal },
+): Promise<'empty' | 'done'> {
+  const { signal, onProgress } = opts
+  let sink
+  try {
+    sink = await openDownloadSink({
+      filename: `${archive}.zip`,
+      mimeType: 'application/zip',
+      expectedPlainSize: opts.expectedPlainSize,
+      blobFallbackMaxBytes: opts.blobFallbackMaxBytes,
+    })
+  } catch (error) {
+    throw error instanceof BlobDownloadTooLarge ? new FsaRequiredError() : error
+  }
+
+  try {
+    const list = await entries()
+    if (list.length === 0) {
+      await sink.abort()
+      return 'empty'
+    }
+    const total = list.filter((e) => e.content).length
+    const members = async function* () {
+      let done = 0
+      for (const { path, content } of list) {
+        signal?.throwIfAborted()
+        const name = path.split('/').map(entryName).join('/')
+        if (!content) {
+          yield { name: `${name}/` }
+          continue
+        }
+        yield { name, input: content() }
+        // Asked for the next one: this one is written.
+        onProgress(++done, total)
+      }
+    }
+    // Not `for await` over the stream: Safari can't.
+    const reader = makeZip(members()).getReader()
+    try {
+      for (let next = await reader.read(); !next.done; next = await reader.read()) await sink.write(next.value)
+    } catch (error) {
+      await reader.cancel().catch(() => {})
+      throw error
+    }
+    await sink.finalize()
+    return 'done'
+  } catch (error) {
+    await sink.abort().catch(() => {})
+    throw error instanceof BlobDownloadTooLarge ? new FsaRequiredError() : error
+  }
+}
+
 export async function downloadAsZip(
   files: ZipFile[],
   folderName: string,
@@ -64,40 +141,17 @@ export async function downloadAsZip(
   signal?: AbortSignal,
 ): Promise<void> {
   if (files.length === 0) return
-  let sink
-  try {
-    // The save picker needs the click's activation: before anything else.
-    sink = await openDownloadSink({
-      filename: `${folderName}.zip`,
-      mimeType: 'application/zip',
+  await saveZip(
+    folderName,
+    async () => {
+      const base = await resolveApiBase()
+      return files.map((f) => ({ path: f.name, content: () => contentOf(f, base, accessToken, signal) }))
+    },
+    {
       expectedPlainSize: files.reduce((n, f) => n + f.size, 0),
       blobFallbackMaxBytes: async () => (await driveStreamLimits()).blobFallbackMaxBytes,
-    })
-  } catch (error) {
-    throw error instanceof BlobDownloadTooLarge ? new FsaRequiredError() : error
-  }
-
-  try {
-    const base = await resolveApiBase()
-    const entries = async function* () {
-      for (const [i, f] of files.entries()) {
-        signal?.throwIfAborted()
-        yield { name: f.name, input: contentOf(f, base, accessToken, signal) }
-        // Asked for the next one: this one is written.
-        onProgress(i + 1, files.length)
-      }
-    }
-    // Not `for await` over the stream: Safari can't.
-    const reader = makeZip(entries()).getReader()
-    try {
-      for (let next = await reader.read(); !next.done; next = await reader.read()) await sink.write(next.value)
-    } catch (error) {
-      await reader.cancel().catch(() => {})
-      throw error
-    }
-    await sink.finalize()
-  } catch (error) {
-    await sink.abort().catch(() => {})
-    throw error instanceof BlobDownloadTooLarge ? new FsaRequiredError() : error
-  }
+      onProgress,
+      signal,
+    },
+  )
 }
