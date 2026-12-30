@@ -156,8 +156,8 @@ export const kutupDriveSource: DriveSource = {
   useVersionRetention: useKutupVersionRetention,
   useSetVersionRetention: useKutupSetVersionRetention,
   downloadVersion: (file, version) => downloadRevision(file as DriveFile, version as HistoryEntry),
-  downloadFolderZip: (folder, onProgress) => downloadFolderZip(folder as Folder, onProgress),
-  downloadSelectionZip: (items, archive, onProgress) => downloadSelectionZip(items as MoveSource[], archive, onProgress),
+  downloadFolderZip: (tree, folder, onProgress) => downloadFolderZip(folder as Folder, (tree as FolderIndex).childrenOf, onProgress),
+  downloadSelectionZip: (tree, items, archive, onProgress) => downloadSelectionZip(items as MoveSource[], (tree as FolderIndex).childrenOf, archive, onProgress),
   downloadFailure: (error) => (error instanceof FsaRequiredError ? 'zipTooLarge' : error instanceof BlobDownloadTooLarge ? 'fileTooLarge' : 'other'),
 
   thumbnail: async (folder, file, size) => {

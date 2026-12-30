@@ -24,6 +24,7 @@ import { canonicalName } from '@kutup/drive-source/names'
 import { folderPath } from '@kutup/drive-source/routes'
 import { openAddress } from '../drive/openAddress'
 import { isListName } from '@kutup/map/list'
+import { useDownload } from '../drive/useDownload'
 import { useDriveSource, useSessionSource } from '@kutup/drive-source/context'
 import type { DriveSource, FileView, FolderTree, FolderView, ItemRef, MoveRefusal } from '@kutup/drive-source/source'
 import { draggedItems, endItemDrag } from '../explorer/dragItems'
@@ -259,31 +260,11 @@ export function FolderPage() {
     [trashFile, trashFolder, restore, t],
   )
 
-  /** One file as itself; a folder, or several items, as a ZIP. */
+  const save = useDownload()
+  const tree = folders.data
   const download = useCallback(
-    async (targets: ItemRef[]) => {
-      const [only] = targets
-      if (!only) return
-      try {
-        if (targets.length === 1 && only.file) {
-          await source.downloadFile(only.folder, only.file)
-        } else {
-          const id = toast.loading(t('drive.zipping'))
-          const progress = (done: number, total: number) => toast.loading(t('drive.zipProgress', { done, total }), { id })
-          const archive = folder?.isRoot ? t('nav.myFiles') : (folder?.name ?? 'Kutup')
-          const result = await (targets.length === 1
-            ? source.downloadFolderZip(only.folder, progress)
-            : source.downloadSelectionZip(targets, archive, progress)
-          ).finally(() => toast.dismiss(id))
-          if (result === 'empty') toast.info(t('drive.zipEmpty'))
-        }
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') return
-        const failure = source.downloadFailure(error)
-        toast.error(failure === 'zipTooLarge' ? t('drive.zipTooLarge') : failure === 'fileTooLarge' ? t('drive.fileTooLargeForBrowser') : t('drive.downloadFailed'))
-      }
-    },
-    [t, folder, source],
+    (targets: ItemRef[]) => save(tree, targets, folder?.isRoot ? t('nav.myFiles') : (folder?.name ?? 'Kutup')),
+    [save, tree, folder, t],
   )
 
   const actionsFor = useCallback(

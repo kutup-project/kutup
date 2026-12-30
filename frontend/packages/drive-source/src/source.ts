@@ -64,6 +64,12 @@ export interface FolderTree<F extends FolderView = FolderView> {
   pending?: boolean
 }
 
+/** How a ZIP went: 'empty' when there was no file to put in; `skipped`, what could not be opened and is not in it. */
+export interface ZipOutcome {
+  result: 'empty' | 'done'
+  skipped: number
+}
+
 /** A photo's or video's details (Kutup's MediaMetadataV1 names). */
 export interface MediaView {
   /** UTC milliseconds. */
@@ -478,10 +484,10 @@ export interface DriveSourceBase {
 
   /** Saves a version from a file's history under the file's name. */
   downloadVersion: (file: FileView, version: VersionView) => Promise<void>
-  /** A folder (its own files) as a ZIP; 'empty' when there was nothing to put in. */
-  downloadFolderZip: (folder: FolderView, onProgress: (done: number, total: number) => void) => Promise<'empty' | 'done'>
-  /** Several items as one ZIP named `archive`. */
-  downloadSelectionZip: (items: ItemRef[], archive: string, onProgress: (done: number, total: number) => void) => Promise<'empty' | 'done'>
+  /** A folder with all below it (as `tree` has it) as a ZIP. */
+  downloadFolderZip: (tree: FolderTree, folder: FolderView, onProgress: (done: number, total: number) => void) => Promise<ZipOutcome>
+  /** Several items as one ZIP named `archive`, each folder with all below it. */
+  downloadSelectionZip: (tree: FolderTree, items: ItemRef[], archive: string, onProgress: (done: number, total: number) => void) => Promise<ZipOutcome>
   /** What a failed download means for the person: too large to zip here, too large for this browser, or other. */
   downloadFailure: (error: unknown) => 'zipTooLarge' | 'fileTooLarge' | 'other'
 

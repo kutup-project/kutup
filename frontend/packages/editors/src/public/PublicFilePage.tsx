@@ -4,7 +4,6 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { useTranslation } from 'react-i18next'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { fetchAsset } from '@kutup/collab/whiteboardAssets'
 import { editorKindFor, extensionOf, opensInOffice } from '@kutup/drive-core/editorKind'
 import { PublicLinkPassword } from '@kutup/drive-ui/PublicLinkPassword'
 import { PublicNotice } from '@kutup/drive-ui/PublicNotice'
@@ -28,6 +27,7 @@ import {
   publicRetryAfter,
   publicFileBase,
   publicFileKeyAt,
+  publicPicture,
   readPublicFile,
   type PublicFile,
   type PublicShare,
@@ -265,13 +265,13 @@ function Shown({ token, file, bytes }: { token: string; file: PublicFile; bytes:
   if (kind === 'text') {
     const text = new TextDecoder().decode(bytes)
     const ext = extensionOf(name)
-    return ext === 'md' || ext === 'markdown' ? <Note file={file} assetBase={assetBase} text={text} /> : <CodeView filename={name} text={text} />
+    return ext === 'md' || ext === 'markdown' ? <Note token={token} file={file} text={text} /> : <CodeView filename={name} text={text} />
   }
   return <PdfView name={name} bytes={bytes} />
 }
 
 /** A note, rendered; its own pictures open through the link. */
-function Note({ file, assetBase, text }: { file: PublicFile; assetBase: string; text: string }) {
+function Note({ token, file, text }: { token: string; file: PublicFile; text: string }) {
   const urls = useRef<string[]>([])
   useEffect(
     () => () => {
@@ -281,14 +281,8 @@ function Note({ file, assetBase, text }: { file: PublicFile; assetBase: string; 
   )
   const resolveAsset = useCallback(
     async (assetId: string) => {
-      if (!file.currentKey) return null
       try {
-        const plain = await fetchAsset(
-          { fileId: file.row.id, assetId, generation: file.row.keyGeneration },
-          file.currentKey,
-          (generation) => publicFileKeyAt(file, generation),
-          assetBase,
-        )
+        const plain = await publicPicture(token, file, assetId)
         const url = URL.createObjectURL(new Blob([plain as BlobPart]))
         urls.current.push(url)
         return url
@@ -296,7 +290,7 @@ function Note({ file, assetBase, text }: { file: PublicFile; assetBase: string; 
         return null
       }
     },
-    [file, assetBase],
+    [file, token],
   )
   return <MarkdownPreview source={text} resolveAsset={resolveAsset} className="h-full" />
 }

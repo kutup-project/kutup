@@ -2,9 +2,9 @@ import { Download, ExternalLink, FolderOpen, Info } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { toast } from 'sonner'
 import { EmptyState, LoadingPanel } from '@kutup/ui/components/states'
 import { folderHex } from '../drive/colors'
+import { useDownload } from '../drive/useDownload'
 import { useDriveSource, useSessionSource } from '@kutup/drive-source/context'
 import type { SearchHitView } from '@kutup/drive-source/search'
 import type { FileView, FolderTree, FolderView } from '@kutup/drive-source/source'
@@ -237,6 +237,7 @@ function SearchResults({ query, filters, setFilters, prefs, updatePrefs, items: 
   const { t } = useTranslation()
   const navigate = useNavigate()
   const source = useDriveSource()
+  const download = useDownload()
   const filtering = activeFilters(filters) > 0
   const [selection, setSelection] = useState<Set<string>>(new Set())
   const [details, setDetails] = useState<Hit | null>(null)
@@ -253,16 +254,7 @@ function SearchResults({ query, filters, setFilters, prefs, updatePrefs, items: 
     }
   }
 
-  async function save(hit: Hit) {
-    try {
-      if (hit.file) await source.downloadFile(hit.folder, hit.file)
-      else if ((await source.downloadFolderZip(hit.folder, () => {})) === 'empty') toast.info(t('drive.zipEmpty'))
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return
-      const failure = source.downloadFailure(error)
-      toast.error(failure === 'zipTooLarge' ? t('drive.zipTooLarge') : failure === 'fileTooLarge' ? t('drive.fileTooLargeForBrowser') : t('drive.downloadFailed'))
-    }
-  }
+  const save = (hit: Hit) => download(tree, [hit], '')
 
   const actionsFor = (item: ExplorerItem): ExplorerAction[] => {
     const hit = hits.get(itemKey(item))

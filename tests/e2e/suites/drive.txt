@@ -21,4 +21,5 @@ specs/251-shared-subfolders.spec.ts
 specs/254-drive-live-updates.spec.ts
 specs/255-drive-sidebar-folders.spec.ts
 specs/256-saved-links.spec.ts
+specs/257-zip-with-everything.spec.ts
 specs/253-share-invitations.spec.ts

@@ -127,6 +127,8 @@
     "zipping": "ZIP hazırlanıyor…",
     "zipProgress": "Dosyalar ekleniyor: {{total}} dosyadan {{done}}",
     "zipEmpty": "Bu klasörde indirilecek dosya yok.",
+    "zipSkipped_one": "{{count}} öğe açılamadı ve ZIP’te yok.",
+    "zipSkipped_other": "{{count}} öğe açılamadı ve ZIP’te yok.",
     "zipTooLarge": "Bu ZIP, gizli pencere ya da arka plan indirmelerini engelleyen bir tarayıcı için fazla büyük. Normal bir pencere kullanın ya da bir seferde daha az dosya indirin.",
     "downloadFailed": "İndirme başarısız oldu.",
     "fileTooLargeForBrowser": "Bu dosya, gizli pencere ya da arka plan indirmelerini engelleyen bir tarayıcı için fazla büyük. Normal bir pencere ya da Kutup CLI kullanın.",
