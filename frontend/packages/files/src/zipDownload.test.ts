@@ -18,7 +18,7 @@ vi.mock('./download/streamDownload', () => ({
 }))
 vi.mock('./download/fetchDecrypt', () => ({ fetchDecryptedChunks: (url: string) => fetched(url) }))
 
-import { downloadAsZip, FsaRequiredError, saveZip, type ZipFile } from './zipDownload'
+import { downloadAsZip, FsaRequiredError, saveZip, treeEntries, type ZipFile } from './zipDownload'
 
 const file = (id: string, name: string): ZipFile => ({ id, name, size: 4, fileKey: new Uint8Array(32), expected: {} as DriveObjectToOpen })
 async function* blocks(...parts: number[][]) {
@@ -32,14 +32,14 @@ beforeEach(() => {
 })
 
 describe('downloadAsZip', () => {
-  it('writes every file whole, folders, Turkish names, empty and in-memory ones too', async () => {
+  it('writes every file whole, folders, Turkish names and empty ones too', async () => {
     fetched.mockImplementation((url: string) => (url.includes('/empty/') ? blocks() : blocks([1, 2], [3, 4])))
     const progress = vi.fn()
-    await downloadAsZip([file('a', 'Tatil/ığdır.bin'), file('empty', 'boş.txt'), { id: 'n', name: 'not.md', size: 1, plain: Uint8Array.of(9) }], 'Klasör', 'token', progress)
+    await downloadAsZip([file('a', 'Tatil/ığdır.bin'), file('empty', 'boş.txt')], 'Klasör', 'token', progress)
     const zip = unzipSync(Uint8Array.from(written.flatMap((part) => [...part])))
-    expect(Object.fromEntries(Object.entries(zip).map(([name, bytes]) => [name, [...bytes]]))).toEqual({ 'Tatil/ığdır.bin': [1, 2, 3, 4], 'boş.txt': [], 'not.md': [9] })
-    expect(openDownloadSink).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ filename: 'Klasör.zip', expectedPlainSize: 9 }))
-    expect(progress.mock.calls).toEqual([[1, 3], [2, 3], [3, 3]])
+    expect(Object.fromEntries(Object.entries(zip).map(([name, bytes]) => [name, [...bytes]]))).toEqual({ 'Tatil/ığdır.bin': [1, 2, 3, 4], 'boş.txt': [] })
+    expect(openDownloadSink).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ filename: 'Klasör.zip', expectedPlainSize: 8 }))
+    expect(progress.mock.calls).toEqual([[1, 2], [2, 2]])
     expect(sink.finalize).toHaveBeenCalledOnce()
   })
 
@@ -64,6 +64,34 @@ describe('downloadAsZip', () => {
     await expect(saveZip('x', async () => [], opts)).resolves.toBe('empty')
     expect(sink.finalize).not.toHaveBeenCalled()
     expect(sink.abort).toHaveBeenCalled()
+  })
+
+  it('puts what a file leaves with beside it, a picture two notes share once, each file counted once', async () => {
+    const onProgress = vi.fn()
+    const note = (path: string, ...pictures: string[]) => ({
+      path,
+      members: async () => [{ path: 'as-exported.md', bytes: Uint8Array.of(1) }, ...pictures.map((p) => ({ path: `assets/${p}`, bytes: Uint8Array.of(2) }))],
+    })
+    await saveZip('x', async () => [note('Trip/a.md', 'p.png', 'q.png'), note('Trip/b.md', 'p.png'), note('c.md', 'p.png')], { blobFallbackMaxBytes: async () => 1, onProgress })
+    const zip = unzipSync(Uint8Array.from(written.flatMap((part) => [...part])))
+    expect(Object.keys(zip)).toEqual(['Trip/a.md', 'Trip/assets/p.png', 'Trip/assets/q.png', 'Trip/b.md', 'c.md', 'assets/p.png'])
+    expect(onProgress.mock.calls).toEqual([[1, 3], [2, 3], [3, 3]])
+  })
+
+  it('lays out folders with all below them, a taken name numbered, what does not open left out and counted', async () => {
+    const files: Record<string, (string | null)[]> = { Trip: ['a.md', null], Days: ['b.md'], Locked: ['never.md'] }
+    const below: Record<string, string[]> = { Trip: ['Days', 'Locked'] }
+    const made = await treeEntries(
+      { files: ['trip'], folders: ['Trip'] },
+      {
+        nameOf: (folder: string) => (folder === 'Locked' ? null : folder),
+        below: (folder) => below[folder] ?? [],
+        filesIn: async (folder) => files[folder],
+        entry: (name: string | null) => (name ? { name, content: () => (async function* () {})() } : null),
+      },
+    )
+    expect(made.entries.map((e) => e.path)).toEqual(['trip', 'Trip (1)', 'Trip (1)/a.md', 'Trip (1)/Days', 'Trip (1)/Days/b.md'])
+    expect(made.skipped).toBe(2)
   })
 
   it('drops the ZIP when a file fails, never finishing a cut one', async () => {

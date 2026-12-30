@@ -20,9 +20,10 @@ import { unlockCollectionKeyring, type EpochLinkV1 } from '@kutup/crypto/collect
 import { fileKeyAtV1 } from '@kutup/crypto/fileKeyring'
 import { editorKindFor } from '@kutup/drive-core/editorKind'
 import { openPublicPlayback, type Playback, type PlaybackFallback } from '@kutup/drive-core/playback'
+import { fetchAsset } from '@kutup/collab/whiteboardAssets'
 import { fetchDecryptedChunks } from '@kutup/files/download/fetchDecrypt'
 import { streamDownload } from '@kutup/files/download/streamDownload'
-import { entryName, saveZip, type ZipEntry } from '@kutup/files/zipDownload'
+import { saveZip, treeEntries } from '@kutup/files/zipDownload'
 import { driveStreamLimits } from '@kutup/files/stream/limits'
 import { isListName, stateToListJson } from '@kutup/map/list'
 import { resolveApiBase } from '@kutup/session/apiBase'
@@ -33,6 +34,7 @@ import { apiErrorCode } from '@kutup/ui/lib/apiError'
 import { parseLinkFragment } from '@kutup/crypto/linkFragment'
 import { goToLinkHome } from '@kutup/session/apps'
 import { forgetLink, linkHeaders, linkKeyOf, linkPasswordFailure, linkRetryAfter, unlockLink } from '@kutup/drive-core/publicLinkPassword'
+import { embeddingKind, exportWithPictures, type ExportedFile } from '../files/exported'
 
 interface ShareInfo {
   id: string
@@ -494,10 +496,48 @@ export async function openPublicFilePlayback(
   )
 }
 
+/** One picture kept inside a file (a note's, a whiteboard's), through the link. */
+export async function publicPicture(token: string, file: PublicFile, assetId: string): Promise<Uint8Array> {
+  if (!file.currentKey) throw new Error('file is not open')
+  return fetchAsset(
+    { fileId: file.row.id, assetId, generation: file.row.keyGeneration },
+    file.currentKey,
+    (generation) => publicFileKeyAt(file, generation),
+    publicFileBase(token, file.row.id),
+  )
+}
+
+/** The file with its pictures, as it leaves Kutup; null when it has none. One that does not open stays out. */
+function withPictures(token: string, file: PublicFile, bytes: Uint8Array): Promise<ExportedFile[] | null> {
+  return exportWithPictures(file.name ?? '', new TextDecoder().decode(bytes), async (ids) => {
+    const pictures = new Map<string, Uint8Array>()
+    for (const id of ids) {
+      try {
+        pictures.set(id, await publicPicture(token, file, id))
+      } catch {
+        // Gone, or unreadable: the download goes on without it.
+      }
+    }
+    return pictures
+  })
+}
+
 /** Save the file as it is now (a note or list with its edits) to this device. */
 export async function downloadPublicFile(token: string, file: PublicFile): Promise<void> {
   if (!file.fileKey || !file.name) return
-  // A note or place list: its saved edits, turned back into the file.
+  // A note or whiteboard: as it is now, with the pictures kept in it.
+  if (embeddingKind(file.name)) {
+    const bytes = await readPublicFile(token, file)
+    const exported = await withPictures(token, file, bytes)
+    if (!exported || exported.length === 1) return saveBytes(exported?.[0].bytes ?? bytes, file.name, file.mimeType)
+    await saveZip(file.name.replace(/\.[^.]+$/, ''), () => Promise.resolve([{ path: exported[0].path, members: () => Promise.resolve(exported) }]), {
+      expectedPlainSize: exported.reduce((n, e) => n + e.bytes.length, 0),
+      blobFallbackMaxBytes: async () => (await driveStreamLimits({ anonymous: true })).blobFallbackMaxBytes,
+      onProgress: () => {},
+    })
+    return
+  }
+  // A place list: its saved edits, turned back into the file.
   const edited = await editedContent(token, file)
   if (edited) {
     saveBytes(edited, file.name, file.mimeType)
@@ -516,9 +556,6 @@ export async function downloadPublicFile(token: string, file: PublicFile): Promi
   })
 }
 
-/** How many folders' lists a ZIP asks for at a time. */
-const LISTS_AT_ONCE = 4
-
 /**
  * Files and folders the link shows as one ZIP, each folder with all below
  * it, as they are now (notes and place lists with their edits). `skipped`:
@@ -532,50 +569,43 @@ export async function downloadPublicZip(
 ): Promise<{ result: 'empty' | 'done'; skipped: number }> {
   let skipped = 0
   const entries = async () => {
-    const list: ZipEntry[] = []
     const base = await resolveApiBase()
-    const used = new Set<string>()
-    /** `name` in `dir` (`''` or ending in `/`), numbered when the archive already has it. */
-    const pathIn = (dir: string, name: string) => {
-      const safe = entryName(name)
-      const dot = safe.lastIndexOf('.')
-      let path = dir + safe
-      for (let n = 1; used.has(path.toLowerCase()); n++) path = dir + (dot > 0 ? `${safe.slice(0, dot)} (${n})${safe.slice(dot)}` : `${safe} (${n})`)
-      used.add(path.toLowerCase())
-      return path
-    }
-    const addFiles = (files: PublicFile[], dir: string) => {
-      for (const file of files) {
-        if (!file.fileKey || !file.name || !file.content) skipped++
-        else list.push({ path: pathIn(dir, file.name), content: () => publicContent(token, file, base) })
-      }
-    }
-    addFiles(items.files, '')
-    if (items.folders.length === 0) return list
-
-    const { share, key } = await openShare(token)
-    const below = await loadFoldersBelow(token, share, await openTop(share, key))
-    const folders: { folder: OpenFolder; path: string }[] = []
-    const addFolder = (folder: PublicFolder & OpenFolder, dir: string) => {
-      const path = pathIn(dir, folder.name)
-      folders.push({ folder, path })
-      for (const child of below) if (child.parentId === folder.id) addFolder(child, `${path}/`)
-    }
-    for (const { id } of items.folders) {
-      const folder = below.find((f) => f.id === id)
-      // Moved out or trashed since the page showed it.
-      if (!folder) throw new PublicLinkError('notFound')
-      addFolder(folder, '')
-    }
-    for (let at = 0; at < folders.length; at += LISTS_AT_ONCE) {
-      const some = folders.slice(at, at + LISTS_AT_ONCE)
-      const lists = await Promise.all(some.map(({ folder }) => loadFiles(token, share, folder)))
-      some.forEach(({ path }, n) => {
-        list.push({ path })
-        addFiles(lists[n], `${path}/`)
+    let folders: (PublicFolder & OpenFolder)[] = []
+    let below: typeof folders = []
+    let filesIn = (_folder: PublicFolder & OpenFolder): Promise<PublicFile[]> => Promise.resolve([])
+    if (items.folders.length > 0) {
+      const { share, key } = await openShare(token)
+      below = await loadFoldersBelow(token, share, await openTop(share, key))
+      folders = items.folders.map(({ id }) => {
+        const folder = below.find((f) => f.id === id)
+        // Moved out or trashed since the page showed it.
+        if (!folder) throw new PublicLinkError('notFound')
+        return folder
       })
+      filesIn = (folder) => loadFiles(token, share, folder)
     }
-    return list
+    const made = await treeEntries(
+      { files: items.files, folders },
+      {
+        nameOf: (folder) => folder.name,
+        below: (folder) => below.filter((f) => f.parentId === folder.id),
+        filesIn,
+        entry: (file: PublicFile) => {
+          const { name } = file
+          if (!file.fileKey || !name || !file.content) return null
+          if (!embeddingKind(name)) return { name, content: () => publicContent(token, file, base) }
+          return {
+            name,
+            members: async () => {
+              const bytes = await readPublicFile(token, file)
+              return (await withPictures(token, file, bytes)) ?? [{ path: name, bytes }]
+            },
+          }
+        },
+      },
+    )
+    skipped = made.skipped
+    return made.entries
   }
   const result = await saveZip(archive, entries, {
     blobFallbackMaxBytes: async () => (await driveStreamLimits({ anonymous: true })).blobFallbackMaxBytes,

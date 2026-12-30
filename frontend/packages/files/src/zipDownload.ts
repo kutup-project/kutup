@@ -21,33 +21,24 @@ export interface ZipFile {
   id: string
   /**
    * What the object must be: the current content its metadata commits to, or
-   * a version by its id (and the key generation it is sealed under). Absent
-   * only for `plain` content, which is never fetched or opened.
+   * a version by its id (and the key generation it is sealed under).
    */
-  expected?: DriveObjectToOpen
+  expected: DriveObjectToOpen
   name: string
   size: number
-  /** The key `expected` opens under; absent only for `plain` content. */
-  fileKey?: Uint8Array
+  /** The key `expected` opens under. */
+  fileKey: Uint8Array
   isRemote?: boolean
   remoteShareId?: string
   /** Where the encrypted blob is, under the API base, when it is not the
    *  file's own upload (an editor's latest saved version). */
   contentPath?: string
-  /** Content already decrypted by the caller; nothing is fetched. */
-  plain?: Uint8Array
 }
 
 export type ProgressCallback = (done: number, total: number) => void
 
 /** One member file's content, decrypted block by block. */
 async function* contentOf(f: ZipFile, base: string, accessToken: string, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
-  if (f.plain) {
-    yield f.plain
-    return
-  }
-  // Fetched content opens only against what it must be: never without it.
-  if (!f.expected || !f.fileKey) throw new Error('a fetched ZIP entry needs its committed content')
   const url = f.contentPath
     ? `${base}${f.contentPath}`
     : f.isRemote
@@ -71,6 +62,72 @@ export interface ZipEntry {
   /** Its path in the archive, `/` between folders. */
   path: string
   content?: () => AsyncIterable<Uint8Array>
+  /**
+   * Instead of `content`, for a file that leaves with others (a note and its
+   * pictures), known once it is read: itself first, at `path`, then the
+   * others, each at its own path beside it.
+   */
+  members?: () => Promise<{ path: string; bytes: Uint8Array }[]>
+}
+
+/** How many folders' lists a ZIP asks for at a time. */
+const LISTS_AT_ONCE = 4
+
+/**
+ * Files and folders as an archive's entries, each folder with all below it;
+ * a taken name gets a number. `skipped`: what could not be opened (`null`
+ * for a file's entry or a folder's name) and is not in it.
+ */
+export async function treeEntries<Folder, File>(
+  top: { files: File[]; folders: Folder[] },
+  tree: {
+    nameOf: (folder: Folder) => string | null
+    below: (folder: Folder) => Folder[]
+    filesIn: (folder: Folder) => Promise<File[]>
+    entry: (file: File) => ({ name: string } & Pick<ZipEntry, 'content' | 'members'>) | null
+  },
+): Promise<{ entries: ZipEntry[]; skipped: number }> {
+  let skipped = 0
+  const entries: ZipEntry[] = []
+  const used = new Set<string>()
+  /** `name` in `dir` (`''` or ending in `/`), numbered when the archive already has it. */
+  const pathIn = (dir: string, name: string) => {
+    const safe = entryName(name)
+    const dot = safe.lastIndexOf('.')
+    let path = dir + safe
+    for (let n = 1; used.has(path.toLowerCase()); n++) path = dir + (dot > 0 ? `${safe.slice(0, dot)} (${n})${safe.slice(dot)}` : `${safe} (${n})`)
+    used.add(path.toLowerCase())
+    return path
+  }
+  const addFiles = (files: File[], dir: string) => {
+    for (const file of files) {
+      const made = tree.entry(file)
+      if (!made) skipped++
+      else entries.push({ path: pathIn(dir, made.name), content: made.content, members: made.members })
+    }
+  }
+  addFiles(top.files, '')
+  const folders: { folder: Folder; path: string }[] = []
+  const addFolder = (folder: Folder, dir: string) => {
+    const name = tree.nameOf(folder)
+    if (name === null) {
+      skipped++
+      return
+    }
+    const path = pathIn(dir, name)
+    folders.push({ folder, path })
+    for (const child of tree.below(folder)) addFolder(child, `${path}/`)
+  }
+  for (const folder of top.folders) addFolder(folder, '')
+  for (let at = 0; at < folders.length; at += LISTS_AT_ONCE) {
+    const some = folders.slice(at, at + LISTS_AT_ONCE)
+    const lists = await Promise.all(some.map(({ folder }) => tree.filesIn(folder)))
+    some.forEach(({ path }, n) => {
+      entries.push({ path })
+      addFiles(lists[n], `${path}/`)
+    })
+  }
+  return { entries, skipped }
 }
 
 /**
@@ -102,12 +159,27 @@ export async function saveZip(
       await sink.abort()
       return 'empty'
     }
-    const total = list.filter((e) => e.content).length
+    const total = list.filter((e) => e.content || e.members).length
+    const clean = (path: string) => path.split('/').map(entryName).join('/')
+    const written = new Set(list.map((e) => clean(e.path).toLowerCase()))
     const members = async function* () {
       let done = 0
-      for (const { path, content } of list) {
+      for (const { path, content, members: several } of list) {
         signal?.throwIfAborted()
-        const name = path.split('/').map(entryName).join('/')
+        const name = clean(path)
+        if (several) {
+          const [itself, ...beside] = await several()
+          yield { name, input: itself.bytes }
+          for (const other of beside) {
+            const at = clean(path.slice(0, path.lastIndexOf('/') + 1) + other.path)
+            // Two notes with the same picture: it is there already.
+            if (written.has(at.toLowerCase())) continue
+            written.add(at.toLowerCase())
+            yield { name: at, input: other.bytes }
+          }
+          onProgress(++done, total)
+          continue
+        }
         if (!content) {
           yield { name: `${name}/` }
           continue

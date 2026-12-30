@@ -16,6 +16,7 @@ import { Explorer } from '../explorer/Explorer'
 import { useExplorerPrefs } from '../explorer/prefs'
 import { filterItems, sortItems, type ExplorerItem } from '../explorer/sort'
 import { Toolbar } from '../explorer/Toolbar'
+import { useDownload } from '../drive/useDownload'
 import { useDriveSource } from '@kutup/drive-source/context'
 import type { FolderView, SharedWithMeFileView } from '@kutup/drive-source/source'
 
@@ -31,6 +32,7 @@ export function SharedPage() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const folders = source.useFolders()
+  const download = useDownload()
   const sharedFiles = source.useSharedFiles()
   const SharedFrom = source.SharedFrom
   const [prefs, updatePrefs] = useExplorerPrefs()
@@ -71,11 +73,7 @@ export function SharedPage() {
   )
   const shown = sortItems(filterItems(items, prefs.kinds), prefs.sort, i18n.language)
 
-  function downloadShared(s: SharedWithMeFileView) {
-    return source.downloadFile(s.container, s.file).catch(
-      (e: unknown) => !(e instanceof DOMException && e.name === 'AbortError') && toast.error(t('drive.downloadFailed')),
-    )
-  }
+  const downloadShared = (s: SharedWithMeFileView) => download(folders.data, [{ folder: s.container, file: s.file }], '')
 
   const empty = <EmptyState title={t('shared.emptyTitle')} description={t('shared.emptyDescription')} />
 
@@ -167,11 +165,7 @@ export function SharedPage() {
                 id: 'download',
                 label: t('drive.actions.downloadZip'),
                 icon: <Download />,
-                onSelect: () =>
-                  void source.downloadFolderZip(f, () => {}).then(
-                    (r) => r === 'empty' && toast.info(t('drive.zipEmpty')),
-                    (e: unknown) => !(e instanceof DOMException && e.name === 'AbortError') && toast.error(t('drive.downloadFailed')),
-                  ),
+                onSelect: () => void download(folders.data, [{ folder: f }], ''),
               },
               ...(source.mayLeaveFolder(f)
                 ? [{ id: 'leave', label: t('shared.leave'), icon: <LogOut />, onSelect: () => setLeaving(f), destructive: true, separated: true }]

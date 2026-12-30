@@ -60,7 +60,7 @@ Both are cheapest before the wipe.
 | Pause and resume by hand | (server-driven pause only) | ❌ neither |
 | Empty-file confirmation | `sections/transferManager/connectedComponents/EmptyFileConfirmModal.tsx` | ❌ |
 | Download progress in the transfer manager | `modules/download/DownloadManager.ts` | 🟡 ZIP progress in a toast; single files stream without a list |
-| Folders and selections as ZIP | `modules/download/ArchiveStreamGenerator.ts` | ✅ one ZIP of any size in every browser, ZIP64 past 4 GB (`files/src/zipDownload.ts`, `client-zip` as Proton's) |
+| Folders and selections as ZIP | `modules/download/ArchiveStreamGenerator.ts` | ✅ one ZIP of any size in every browser, each folder with all below it, notes and whiteboards with their pictures, and a count of what could not be opened; ZIP64 past 4 GB (`files/src/zipDownload.ts`, `client-zip` as Proton's) |
 | Large files in every browser | `modules/fileSaver/fileSaver.ts` (memory, OPFS or a service worker stream) | ✅ File System Access in Chrome and Edge; elsewhere the service worker streams to disk past 64 MiB (`files/src/download/workerDownload.ts`). A private window without service workers holds the file in memory, up to the site's limit |
 | Signature or integrity problem on download: cancel or continue | `modals/SignatureIssueModal/SignatureIssueModal.tsx` | ✅ blocks are verified against the signed manifest; a bad block stops the download |
 | Malware scan on download | `modules/download/malwareDetection/malwareDetection.ts` | ❌ (it would send file hashes to a service: decide first) |
@@ -83,7 +83,7 @@ Both are cheapest before the wipe.
 | Link password | `PublicLinkSettingsModal.tsx`, `publicPage/PublicPagePassword.tsx` | ✅ link settings dialog and password page ([`drive-link-password.md`](drive-link-password.md)); CLI flags on the roadmap |
 | Link expiry | `PublicLinkSettingsModal.tsx` | ✅ the link settings dialog (end of a chosen day, at most the site's `drive.public_link_max_expiry_days` ahead) |
 | Link with edit rights, uploads through a link | `PublicRoleDropdownMenu.tsx`, `publicPage/PublicFolderView.tsx` (anonymous signatures) | ❌ (**schema**: a role on the link, owner-charged anonymous uploads) |
-| Download everything a link shows, or what is selected | `sections/publicPage/DownloadDropdown.tsx` | ✅ Download all / Download (n) on the link's page: one ZIP, each folder with all below it (`editors/src/public/share.ts`, `downloadPublicZip`). Still open: a note's or whiteboard's pictures, which its own download from a link leaves out too |
+| Download everything a link shows, or what is selected | `sections/publicPage/DownloadDropdown.tsx` | ✅ Download all / Download (n) on the link's page: one ZIP, each folder with all below it (`editors/src/public/share.ts`, `downloadPublicZip`), notes and whiteboards with their pictures, as a single download has them too |
 | Save a public link to your own Drive (bookmark) | `sections/publicPage/BookmarkButton.tsx`, `sharedWith/buttons/OpenBookmarkButton.tsx` | ✅ a sealed account record, under Shared with me ([`drive-saved-links.md`](drive-saved-links.md)); not in search yet |
 | Pick a file to share from a dialog | `modals/SelectLinkToShareModal/` | ❌ |
 | Download count for links | details modal | ❌ (**schema**: a counter) |

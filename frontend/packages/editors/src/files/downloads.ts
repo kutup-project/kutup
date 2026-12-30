@@ -1,15 +1,16 @@
 import { fetchDecryptedChunks } from '@kutup/files/download/fetchDecrypt'
 import { driveStreamLimits } from '@kutup/files/stream/limits'
 import { openDownloadSink } from '@kutup/files/download/streamDownload'
-import { downloadAsZip, FsaRequiredError, type ZipFile } from '@kutup/files/zipDownload'
+import { FsaRequiredError, saveZip, treeEntries } from '@kutup/files/zipDownload'
 import { resolveApiBase } from '@kutup/session/apiBase'
 import { freshAccessToken } from '@kutup/session/client'
 import { currentContent, readFile, readRevision, versionToOpen, type RevisionToRead } from '../content'
-import { embeddingKind, exportEmbedded, type ExportedFile } from './embedded'
+import { embeddingKind, exportEmbedded } from './embedded'
+import type { ExportedFile } from './exported'
 import { loadFolderFiles } from '@kutup/drive-core/files'
 import { currentContentOf } from '@kutup/drive-core/keyring'
 import type { FileContent } from '../content'
-import { contentPath, fileLocation, folderLocation, type DriveFile, type Folder } from '@kutup/drive-core/model'
+import { contentPath, fileLocation, type DriveFile, type Folder } from '@kutup/drive-core/model'
 
 /**
  * Save one file: decrypted as it streams, straight to disk where the browser
@@ -58,11 +59,6 @@ export async function downloadFile(folder: Folder, file: DriveFile): Promise<voi
 
 export { FsaRequiredError }
 
-/** A ZIP entry already decrypted here: nothing is fetched or opened for it, so it names no key or revision. */
-function plainEntry(id: string, name: string, bytes: Uint8Array): ZipFile {
-  return { id, name, size: bytes.length, plain: bytes }
-}
-
 function openedContent(file: DriveFile, content: FileContent) {
   return content.kind === 'version' ? versionToOpen(file, content) : currentContentOf(file)
 }
@@ -84,95 +80,94 @@ async function saveExported(file: DriveFile, exported: ExportedFile[]): Promise<
     }
     return
   }
-  const archive = (file.name ?? 'note').replace(/\.[^.]+$/, '')
-  await downloadAsZip(
-    exported.map((e, i) => plainEntry(`${file.id}-${i}`, e.path, e.bytes)),
-    archive,
-    await freshAccessToken(),
-    () => {},
-  )
+  await saveZip((file.name ?? 'note').replace(/\.[^.]+$/, ''), () => Promise.resolve([{ path: exported[0].path, members: () => Promise.resolve(exported) }]), {
+    expectedPlainSize: exported.reduce((n, e) => n + e.bytes.length, 0),
+    blobFallbackMaxBytes: async () => (await driveStreamLimits()).blobFallbackMaxBytes,
+    onProgress: () => {},
+  })
 }
 
-/**
- * A file's ZIP entries at `path`: its content, and for a note or whiteboard
- * with pictures, the pictures too (beside it, as a single download has them).
- */
-async function zipEntries(folder: Folder, file: DriveFile, path: string): Promise<ZipFile[]> {
-  if (embeddingKind(file.name)) {
-    const exported = await exportEmbedded(folder, file, await (await readFile(folder, file)).text())
-    if (exported) {
-      const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : ''
-      return exported.map((e, i) => plainEntry(`${file.id}-${i}`, i === 0 ? path : dir + e.path, e.bytes))
-    }
-  }
-  return [await zipEntry(folder, file, path)]
-}
-
-/** One ZIP entry: the file's current content (latest edit), at `path` inside the archive. */
-async function zipEntry(folder: Folder, file: DriveFile, path: string): Promise<ZipFile> {
-  const location = folderLocation(folder)
+/** The file as it is now (its latest edit), block by block. */
+async function* fileContent(folder: Folder, file: DriveFile): AsyncGenerator<Uint8Array> {
   const content = await currentContent(folder, file)
   if (content.kind === 'plain') {
-    return plainEntry(file.id, path, content.bytes)
+    yield content.bytes
+    return
   }
+  const url = `${await resolveApiBase()}${content.kind === 'version' ? content.path : contentPath(fileLocation(folder), file.id)}`
   const opened = await openedContent(file, content)
-  const entry: ZipFile = {
-    id: file.id,
-    name: path,
-    size: file.size,
-    fileKey: opened.fileKey,
-    expected: opened.expected,
-  }
-  if (location.kind === 'remote') return { ...entry, isRemote: true, remoteShareId: location.shareId }
-  if (content.kind === 'version') return { ...entry, contentPath: content.path }
-  return entry
+  for await (const { plain } of fetchDecryptedChunks(url, opened.fileKey, opened.expected, await freshAccessToken())) yield plain
 }
 
-/** A folder's files (not its subfolders) as one ZIP. */
-export async function downloadFolderZip(folder: Folder, onProgress: (done: number, total: number) => void): Promise<'empty' | 'done'> {
-  const files = (await loadFolderFiles(folder)).filter((f) => f.fileKey && f.name)
-  if (files.length === 0) return 'empty'
-  const zipFiles = (await Promise.all(files.map((f) => zipEntries(folder, f, f.name!)))).flat()
-  await downloadAsZip(zipFiles, folder.name ?? 'folder', await freshAccessToken(), (done, total) => onProgress(done, total))
-  return 'done'
+/** A file and the folder it is in. */
+interface Placed {
+  folder: Folder
+  file: DriveFile
 }
+
+/** A file's place in a ZIP: a note or whiteboard with its pictures, as a single download has them. */
+function zipEntry({ folder, file }: Placed) {
+  const { name } = file
+  if (!file.fileKey || !name) return null
+  if (!embeddingKind(name)) return { name, content: () => fileContent(folder, file) }
+  return {
+    name,
+    members: async () => {
+      const bytes = new Uint8Array(await (await readFile(folder, file)).arrayBuffer())
+      return (await exportEmbedded(folder, file, new TextDecoder().decode(bytes))) ?? [{ path: name, bytes }]
+    },
+  }
+}
+
+/** The folders below a folder, as the folder index has them (`FolderIndex`). */
+export type FoldersBelow = (folderId: string) => Folder[]
+
+const filesIn = async (folder: Folder): Promise<Placed[]> => (await loadFolderFiles(folder)).map((file) => ({ folder, file }))
 
 /**
- * Several selected items as one ZIP named `archive`: files at the top, each
- * selected folder's files under the folder's name (its own files, not its
- * subfolders — the same depth a single folder's ZIP has).
+ * Files and folders as `archive`.zip, each folder with all below it, read and
+ * opened as they are written. With no file in any of them, 'empty': nothing
+ * is saved. `skipped`: files and folders this account could not open.
  */
-export async function downloadSelectionZip(
-  items: ({ folder: Folder; file?: undefined } | { folder: Folder; file: DriveFile })[],
+async function saveTreeZip(
+  archive: string,
+  top: () => Promise<{ files: Placed[]; folders: Folder[] }>,
+  below: FoldersBelow,
+  onProgress: (done: number, total: number) => void,
+): Promise<{ result: 'empty' | 'done'; skipped: number }> {
+  let skipped = 0
+  const result = await saveZip(
+    archive,
+    async () => {
+      const made = await treeEntries(await top(), {
+        nameOf: (folder: Folder) => (folder.key ? (folder.name ?? 'folder') : null),
+        below: (folder) => below(folder.id),
+        filesIn,
+        entry: zipEntry,
+      })
+      skipped = made.skipped
+      return made.entries.some((e) => e.content || e.members) ? made.entries : []
+    },
+    { blobFallbackMaxBytes: async () => (await driveStreamLimits()).blobFallbackMaxBytes, onProgress },
+  )
+  return { result, skipped }
+}
+
+/** A folder as one ZIP: its files at the top, and each folder below it with all of its own. */
+export function downloadFolderZip(folder: Folder, below: FoldersBelow, onProgress: (done: number, total: number) => void) {
+  return saveTreeZip(folder.name ?? 'folder', async () => ({ files: await filesIn(folder), folders: below(folder.id) }), below, onProgress)
+}
+
+/** Several selected items as one ZIP named `archive`: files at the top, each folder with all below it under its name. */
+export function downloadSelectionZip(
+  items: ({ folder: Folder; file?: undefined } | Placed)[],
+  below: FoldersBelow,
   archive: string,
   onProgress: (done: number, total: number) => void,
-): Promise<'empty' | 'done'> {
-  const entries: ZipFile[] = []
-  const used = new Set<string>()
-  const unique = (path: string) => {
-    let candidate = path
-    for (let n = 1; used.has(candidate.toLocaleLowerCase()); n++) {
-      // The number goes before an extension in the last path segment.
-      const dot = path.lastIndexOf('.')
-      candidate = dot > path.lastIndexOf('/') + 1 ? `${path.slice(0, dot)} (${n})${path.slice(dot)}` : `${path} (${n})`
-    }
-    used.add(candidate.toLocaleLowerCase())
-    return candidate
-  }
-  for (const item of items) {
-    if (item.file) {
-      if (item.file.fileKey && item.file.name) entries.push(...(await zipEntries(item.folder, item.file, unique(item.file.name))))
-      continue
-    }
-    if (!item.folder.key) continue
-    const dir = unique(item.folder.name ?? 'folder')
-    for (const f of await loadFolderFiles(item.folder)) {
-      if (f.fileKey && f.name) entries.push(...(await zipEntries(item.folder, f, `${dir}/${f.name}`)))
-    }
-  }
-  if (entries.length === 0) return 'empty'
-  await downloadAsZip(entries, archive, await freshAccessToken(), (done, total) => onProgress(done, total))
-  return 'done'
+) {
+  const files = items.filter((item): item is Placed => item.file !== undefined)
+  const folders = items.filter((item) => !item.file).map((item) => item.folder)
+  return saveTreeZip(archive, () => Promise.resolve({ files, folders }), below, onProgress)
 }
 
 /**
