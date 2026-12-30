@@ -354,3 +354,10 @@ calendar, ids hashed from the calendar id as `calendarSettings`' are (purpose
 38 `CalendarEventColours`, padded to 256-byte buckets, up to 64 KiB). The
 count is `accountRecordsCalendarEventColours` (500). Design:
 [`calendar-event-colours.md`](calendar-event-colours.md).
+
+## Scope 12: `savedLinks` (2026-12-30)
+
+A public link the account saved to its Drive, one record per link, ids
+hashed from the link's token (purpose 12 `SavedLink`, padded to 256-byte
+buckets, up to 4 KiB). The count is `accountRecordsSavedLinks` (1000).
+Design: [`drive-saved-links.md`](drive-saved-links.md).

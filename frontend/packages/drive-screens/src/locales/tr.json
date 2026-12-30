@@ -226,6 +226,8 @@
     "withFiles_other": "İçinde {{count}} dosya"
   },
   "public": {
+    "save": "Drive’ıma kaydet",
+    "saveFailed": "Bağlantı bu tarayıcıda kaydedilemedi.",
     "downloadAll": "Hepsini indir",
     "downloadSelected": "İndir ({{count}})",
     "zipSkipped_one": "{{count}} dosya bu bağlantıyla okunamadı ve ZIP’te yok.",

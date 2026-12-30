@@ -1837,6 +1837,18 @@ pub const PASS_SETTINGS: [NumericSetting; 3] = [
     PASS_AES_KDF_MIN_ROUNDS,
 ];
 
+/// One record per public link the account saved
+/// (docs/plans/drive-saved-links.md).
+pub const ACCOUNT_RECORDS_SAVED_LINKS: NumericSetting = NumericSetting {
+    key: "drive.records.saved_links",
+    field: "accountRecordsSavedLinks",
+    default: 1000,
+    min: 1,
+    max: 10_000,
+    unit: SettingUnit::Count,
+    per_account: true,
+};
+
 /// The account-records store (docs/plans/account-records.md): the most
 /// records one account keeps in a scope, per scope (a single-record scope
 /// has none), and how the store pages and forgets.
@@ -1972,7 +1984,7 @@ pub const ACCOUNT_RECORDS_TOMBSTONE_DAYS: NumericSetting = NumericSetting {
     unit: SettingUnit::Days,
     per_account: false,
 };
-pub const ACCOUNT_RECORDS_SETTINGS: [NumericSetting; 13] = [
+pub const ACCOUNT_RECORDS_SETTINGS: [NumericSetting; 14] = [
     ACCOUNT_RECORDS_PASS_SECRETS,
     ACCOUNT_RECORDS_CHAT_GROUPS,
     ACCOUNT_RECORDS_CHAT_CONTACTS,
@@ -1982,6 +1994,7 @@ pub const ACCOUNT_RECORDS_SETTINGS: [NumericSetting; 13] = [
     ACCOUNT_RECORDS_CALENDAR_SETTINGS,
     ACCOUNT_RECORDS_CALENDAR_EVENT_COLOURS,
     ACCOUNT_RECORDS_MAIL_ALIASES,
+    ACCOUNT_RECORDS_SAVED_LINKS,
     ACCOUNT_RECORDS_JOINED_MEETINGS,
     ACCOUNT_RECORDS_BATCH_ITEMS,
     ACCOUNT_RECORDS_PAGE,

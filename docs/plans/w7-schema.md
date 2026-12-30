@@ -810,7 +810,7 @@ Bucket versioning becomes unnecessary, so a local-directory backend works.
   - account: 1 PasswordMasterKey, 2 RecoveryMasterKey, 3 MasterKeyKeyring,
     4 IdentityRoot, 5 ObjectIdKey, 6 AccountHead, 7 AccountLocalAnchor,
     8 RevisionSeen, 9 LocalChainPin;
-  - Drive: 10 DriveRoot, 11 IdentityPins, 12 spare;
+  - Drive: 10 DriveRoot, 11 IdentityPins, 12 SavedLink;
   - Chat: 13 ChatBackupRoot, 14 ChatProfileKeyWrap, 15 ChatGroupListEntry,
     16 ChatContactListEntry, 17 ChatAttachmentLedger, 18 JoinedMeeting,
     19 GroupPseudonymRoot, 20 CallLinkRoot, 21 ChatStoreKey, 22 spare;

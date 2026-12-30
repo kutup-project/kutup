@@ -1270,6 +1270,8 @@
         "accountRecordsCalendarEventColoursHint": "Bir hesabın kaç takvim için kendi etkinlik renklerini tutabileceği.",
         "accountRecordsMailAliases": "Posta takma adı ayrıntıları",
         "accountRecordsMailAliasesHint": "Bir hesabın, silinenler dahil kaç takma ad için ad, site ve not tuttuğu. Şifrelidir: yalnızca sahibi okuyabilir.",
+        "accountRecordsSavedLinks": "Kaydedilen herkese açık bağlantılar",
+        "accountRecordsSavedLinksHint": "Bir hesabın Drive’ına kaç herkese açık bağlantı kaydedebileceği. Şifrelidir: yalnızca hesabın kendisi okuyabilir.",
         "accountRecordsJoinedMeetings": "Hesap başına katılınan toplantı",
         "accountRecordsJoinedMeetingsHint": "Bir hesabın katıldığı toplantılar listesinde tutulan en fazla toplantı sayısı; fazlası eklenince en eskisi silinir.",
         "accountRecordsBatchItems": "Kayıt başına değişiklik",

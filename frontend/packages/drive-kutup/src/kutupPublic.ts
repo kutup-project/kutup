@@ -7,6 +7,7 @@ import { publicDocumentUrl } from '@kutup/editors/paths'
 import {
   downloadPublicFile,
   downloadPublicZip,
+  linkKey,
   loadShare,
   openPublicFilePlayback,
   publicFailure,
@@ -16,6 +17,7 @@ import {
 import { BlobDownloadTooLarge } from '@kutup/files/download/streamDownload'
 import { FsaRequiredError } from '@kutup/files/zipDownload'
 import { loadAppDirectory } from '@kutup/session/apps'
+import { leavePendingLink } from '@kutup/drive-core/pendingLink'
 import { reportPublicLink } from '@kutup/drive-core/linkReports'
 
 // The page only ever holds files this source gave it: Kutup's own objects.
@@ -34,5 +36,11 @@ export const kutupPublicSource: PublicSource = {
   openPlayback: (token, file, signal, onProgress, onFallback) => openPublicFilePlayback(token, kutup(file), signal, onProgress, onFallback),
   // Office reads the document with the link's key, from the fragment.
   documentUrl: (token, file, folderId) => publicDocumentUrl(token, file.row.id, window.location.hash, folderId),
+  // Drive's Shared with me takes it from this tab and asks (docs/plans/drive-saved-links.md).
+  save: (token, share) => {
+    const key = linkKey()
+    const name = share.shareType === 'file' ? (share.files[0]?.name ?? null) : null
+    return key && leavePendingLink({ token, key, kind: share.shareType, owner: share.ownerAccount, name }) ? '/shared' : null
+  },
   report: reportPublicLink,
 }

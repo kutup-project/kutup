@@ -162,14 +162,14 @@ pub async fn start(
 /// `GET /api/v1/account/index/{scope}` — a scope's `(id, revision)` pairs and
 /// the head read with them (one snapshot). Scopes: `contacts`, `mailNames`,
 /// `pins`, `passSecrets`, `chatGroups`, `chatContacts`, `photosLibrary`,
-/// `chatAttachments`, `contactGroups`, `calendarSettings`, `joinedMeetings`;
-/// any other is `404` (a client treats it as a scope with no index yet).
+/// `chatAttachments`, `contactGroups`, `calendarSettings`, `joinedMeetings`,
+/// `calendarEventColours`, `mailAliases`, `savedLinks`; any other is `404` (a client treats it as a scope with no index yet).
 #[utoipa::path(
     get,
     path = "/api/v1/account/index/{scope}",
     tag = "account",
     security(("BearerAuth" = [])),
-    params(("scope" = String, Path, description = "contacts, mailNames, pins, passSecrets, chatGroups, chatContacts, photosLibrary, chatAttachments, contactGroups, calendarSettings or joinedMeetings")),
+    params(("scope" = String, Path, description = "contacts, mailNames, pins, passSecrets, chatGroups, chatContacts, photosLibrary, chatAttachments, contactGroups, calendarSettings, joinedMeetings, calendarEventColours, mailAliases or savedLinks")),
     responses(
         (status = 200, body = IndexView),
         (status = 404, description = "No such scope")

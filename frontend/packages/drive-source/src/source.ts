@@ -418,6 +418,12 @@ export interface DriveSourceBase {
    */
   Invitations?: ComponentType
   InvitationCount?: ComponentType
+  /**
+   * Capability: public links the person saved, under "Shared with me"
+   * (`none`: what to show when there are none; `open`: goes to a link's
+   * page, a path in this app); absent without.
+   */
+  SavedLinks?: ComponentType<{ none: ReactNode; open: (path: string) => void }>
   /** A section of Drive's settings: the notices this browser shows. */
   NotificationSettings?: ComponentType
   /** Whether the person can leave a folder or a file shared with them. */

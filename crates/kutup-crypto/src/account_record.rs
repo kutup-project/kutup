@@ -208,13 +208,16 @@ pub enum AccountRecordPurpose {
     /// [`hashed_object`] of the chain's scope and id, which is also the name
     /// the device stores it under.
     LocalChainPin = 9,
-    // Drive: 10–12 (12 spare).
+    // Drive: 10–12.
     /// One generation of the account's Drive root: its own collection keys
     /// and link owner copies are sealed under it. Its object is the Drive
     /// root generation (u32 big-endian); every generation is kept.
     DriveRoot = 10,
     /// The account's one identity-pin list (`identity_pins`).
     IdentityPins = 11,
+    /// A public link the account saved (`saved_link`, the `savedLinks`
+    /// records scope); its object is [`hashed_object`] of the link's token.
+    SavedLink = 12,
     // Chat: 13–22 (22 spare).
     ChatBackupRoot = 13,
     /// The account's own copy of its Chat profile key: the object is the
@@ -519,6 +522,13 @@ impl AccountRecordPurpose {
                 max_len: crate::calendar_settings::MAX_PLAIN_LEN + 1,
                 chained: false,
             },
+            Self::SavedLink => PurposePolicy {
+                object: ObjectPolicy::Required(32),
+                length: Length::Bucket(256),
+                mutable: true,
+                max_len: bucketed(crate::saved_link::MAX_PLAIN_LEN),
+                chained: false,
+            },
             Self::MailAlias => PurposePolicy {
                 object: ObjectPolicy::Required(32),
                 length: Length::Bucket(256),
@@ -545,7 +555,7 @@ impl AccountRecordPurpose {
     }
 
     /// Every purpose, for tests and vectors.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::PasswordMasterKey,
         Self::RecoveryMasterKey,
         Self::MasterKeyKeyring,
@@ -577,6 +587,7 @@ impl AccountRecordPurpose {
         Self::OrganizationPrivateKey,
         Self::CalendarEventColours,
         Self::MailAlias,
+        Self::SavedLink,
     ];
 }
 
@@ -616,6 +627,7 @@ impl TryFrom<u16> for AccountRecordPurpose {
             36 => Ok(Self::OrganizationPrivateKey),
             38 => Ok(Self::CalendarEventColours),
             26 => Ok(Self::MailAlias),
+            12 => Ok(Self::SavedLink),
             // Code point 0 is reserved (crypto-agility.md): corrupt, not newer.
             0 => Err(CryptoError::InvalidInput("reserved code point 0".into())),
             _ => Err(CryptoError::NewerThanMe(format!(
@@ -1561,11 +1573,11 @@ mod tests {
             assert!(inspect(&other).is_err(), "suite {suite}");
         }
 
-        // A spare purpose (12, Drive's) and one the third session holds (40
+        // A spare purpose (22, Chat's) and one the third session holds (40
         // and up) are refused, and so is a purpose with a high byte.
-        assert!(AccountRecordPurpose::try_from(12).is_err());
+        assert!(AccountRecordPurpose::try_from(22).is_err());
         assert!(AccountRecordPurpose::try_from(40).is_err());
-        for purpose in [12u16, 40, 0x0101] {
+        for purpose in [22u16, 40, 0x0101] {
             let mut other = envelope.clone();
             other[10..12].copy_from_slice(&purpose.to_be_bytes());
             assert!(inspect(&other).is_err(), "purpose {purpose}");

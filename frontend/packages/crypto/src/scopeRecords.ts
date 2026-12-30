@@ -10,7 +10,7 @@ import { getCryptoWasm } from './rustWasm'
 // hashes plain ids into record ids under the account's object-id key.
 
 /** The scopes whose records are JSON plaintexts. */
-export type JsonRecordScope = 'contactGroups' | 'calendarSettings' | 'calendarEventColours' | 'mailAliases'
+export type JsonRecordScope = 'contactGroups' | 'calendarSettings' | 'calendarEventColours' | 'mailAliases' | 'savedLinks'
 
 /** A contact group (`ContactGroupV1`). Spread an opened one to keep a newer client's fields. */
 export interface ContactGroupRecord {
@@ -50,6 +50,21 @@ export interface MailAliasRecord {
   note?: string
   /** Base64 of 32 bytes. */
   signer: string
+  [field: string]: unknown
+}
+
+/** A public link the account saved (`SavedLinkV1`; docs/plans/drive-saved-links.md). */
+export interface SavedLinkRecord {
+  v?: number
+  token: string
+  /** Base64 of the 32-byte link key. */
+  key: string
+  kind: 'collection' | 'file'
+  name: string
+  /** Who shared it (`alice@example.org`). */
+  owner: string
+  /** UTC milliseconds. */
+  savedAt: number
   [field: string]: unknown
 }
 

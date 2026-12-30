@@ -148,6 +148,7 @@ pub mod revision_guard;
 pub mod safety_number;
 // Server-held: account data keys and the personal fields they seal
 // (docs/plans/server-personal-data.md, A2).
+pub mod saved_link;
 pub mod server_data;
 pub mod thumbnail;
 #[cfg(feature = "webauthn")]

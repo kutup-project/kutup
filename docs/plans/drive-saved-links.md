@@ -1,6 +1,6 @@
 # Drive: save a public link to Shared with me
 
-Status: **planned** 2026-12-30. Item 10 of
+Status: **built** 2026-12-30. Item 10 of
 [`drive-parity.md`](drive-parity.md). No schema change.
 
 ## What Proton does
@@ -60,16 +60,24 @@ with its name and owner. Only that button writes the record.
 
 ### Shared with me
 
-Saved links are rows in the list, marked as links ("Public link from
-alice@…"). Opening one opens its page, key and all, where a link that is
-gone, expired or blocked says so as today. The menu has Open, Copy link and
-Remove from my Drive. Search finds them by name.
+A section of its own under the shared folders and files, "Saved links":
+name, "Public link from alice@…", and a menu with Open, Copy link, Rename
+and Remove from my Drive. Opening one opens its page, key and all, where a
+link that is gone, expired or blocked says so as today. (First planned as
+rows in the list; a section keeps bookmarks apart from what somebody gave
+this account, and needs nothing of screens without them.)
+
+A folder's link does not say the folder's name, so saving one suggests
+"Files from alice@…" and the person names it. Showing the name would tell
+every holder of an existing link something its owner did not choose to
+show.
 
 ### Not in it
 
 - Links on other Kutup servers: their page is on that server, where this
   account is not signed in. Pasting a link into Drive can add them later
   (the record would name the server).
+- Drive's search does not list them yet.
 - Album links: they open in Photos, which has its own way to join.
 
 ### Tests
@@ -78,5 +86,4 @@ Rust: the format's checks, round trip and kept fields, a vector for the
 sealed record. Unit: the hand-over (read once, dropped when old or
 malformed), the list. Browser (spec 256): a visitor without a session signs
 in on the way and saves a link; a second save is the same row; it opens the
-files; after the owner removes the link the row says so when opened; it is
-removed. The server's copy is checked to hold neither name nor token.
+files after a reload; it is removed. A vector file covers the sealed record.

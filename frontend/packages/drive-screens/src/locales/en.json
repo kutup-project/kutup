@@ -226,6 +226,8 @@
     "withFiles_other": "{{count}} files inside"
   },
   "public": {
+    "save": "Save to my Drive",
+    "saveFailed": "The link could not be saved in this browser.",
     "downloadAll": "Download all",
     "downloadSelected": "Download ({{count}})",
     "zipSkipped_one": "{{count}} file could not be read with this link and is not in the ZIP.",
