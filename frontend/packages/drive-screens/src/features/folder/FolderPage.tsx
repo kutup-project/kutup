@@ -18,6 +18,7 @@ import { FolderPickerDialog } from '../dialogs/FolderPickerDialog'
 import { NameDialog } from '@kutup/drive-ui/NameDialog'
 import { folderHex } from '../drive/colors'
 import { useDeclareCurrentFolder } from '../drive/currentFolderContext'
+import { useProvideFolderDrop } from '../drive/folderDrop'
 import { isFixed, isWithin, mayRemove } from '@kutup/drive-source/tree'
 import { canonicalName } from '@kutup/drive-source/names'
 import { folderPath } from '@kutup/drive-source/routes'
@@ -443,6 +444,32 @@ export function FolderPage() {
     }
   }
 
+  /** The items behind dragged keys, or null unless every one of them can move. */
+  const draggedTargets = (keys: string[]): Target[] | null => {
+    const targets = keys.flatMap((k) => {
+      const target = lookup.get(k)
+      return target ? [target] : []
+    })
+    return targets.length === keys.length && targets.every(movable) ? targets : null
+  }
+  const dropOn = (dest: FolderView): NonNullable<Crumb['drop']> => ({
+    accepts: () => {
+      const keys = draggedItems()
+      const targets = keys && draggedTargets(keys)
+      return Boolean(targets && folders.data && refusalFor(source, folders.data, targets, dest) === null)
+    },
+    onDrop: () => {
+      const keys = draggedItems()
+      const targets = keys && draggedTargets(keys)
+      endItemDrag()
+      if (!targets || !folders.data) return
+      setSelection(new Set())
+      moveInto(folders.data, targets, dest)
+    },
+  })
+  // Items dragged from here may be dropped on the sidebar's folders too.
+  useProvideFolderDrop({ accepts: (dest) => dropOn(dest).accepts(), onDrop: (dest) => dropOn(dest).onDrop() })
+
   if (folders.isPending || (!folder && folders.data?.pending) || (folder && source.isOpen(folder) && files.isPending)) return <ListSkeleton label={t('common.loading')} />
   // A refresh that failed leaves what is shown; the next one tries again.
   if (folders.isError && !folders.data) {
@@ -470,29 +497,6 @@ export function FolderPage() {
     (a) => a.id === 'download' || a.id === 'copy' || a.id === 'move' || a.id === 'trash',
   )
   const index = folders.data
-  /** The items behind dragged keys, or null unless every one of them can move. */
-  const draggedTargets = (keys: string[]): Target[] | null => {
-    const targets = keys.flatMap((k) => {
-      const target = lookup.get(k)
-      return target ? [target] : []
-    })
-    return targets.length === keys.length && targets.every(movable) ? targets : null
-  }
-  const dropOn = (dest: FolderView): Crumb['drop'] => ({
-    accepts: () => {
-      const keys = draggedItems()
-      const targets = keys && draggedTargets(keys)
-      return Boolean(targets && refusalFor(source, index, targets, dest) === null)
-    },
-    onDrop: () => {
-      const keys = draggedItems()
-      const targets = keys && draggedTargets(keys)
-      endItemDrag()
-      if (!targets) return
-      setSelection(new Set())
-      moveInto(index, targets, dest)
-    },
-  })
   const refusalText: Record<MoveRefusal, string> = {
     locked: t('dialogs.move.locked'),
     readOnly: t('dialogs.move.readOnly'),

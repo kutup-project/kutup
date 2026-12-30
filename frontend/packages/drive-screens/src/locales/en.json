@@ -8,7 +8,9 @@
     "shared": "Shared with me",
     "sharedByMe": "Shared by me",
     "trash": "Trash",
-    "settings": "Settings"
+    "settings": "Settings",
+    "showFolders": "Show the folders in {{name}}",
+    "hideFolders": "Hide the folders in {{name}}"
   },
   "explorer": {
     "sortBy": "Sort by",

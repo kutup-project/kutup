@@ -34,7 +34,7 @@ Both are cheapest before the wipe.
 | Type filter | (none) | ✅ Kutup's: show only folders, documents, images… |
 | Columns: name, modified, size, location, sharing | `sections/commonDriveExplorerCells/` | 🟡 name, modified, size, shared mark; location only in search results |
 | Breadcrumbs, drop on a crumb to move | `sections/folders/FolderViewBreadcrumbs/` | ✅ |
-| Folder tree in the sidebar | `sections/sidebar/DriveSidebarFolders/` | ❌ My files, Shared with me, Shared by me, Trash, Settings |
+| Folder tree in the sidebar | `sections/sidebar/DriveSidebarFolders/` | ✅ under My files, a level at a time, by name; items can be dropped on them, which Proton's can't (`drive-screens/src/features/drive/SidebarFolders.tsx`) |
 | Multi-select: Ctrl, Shift, arrows, marquee | `useArrowKeyNavigation.ts`, `modules/selection/` | ✅ plus marquee (`explorer/useMarquee.ts`), Home/End, Escape |
 | Drag to move between folders | `modules/selection/useDriveDragMove.ts` | ✅ (`explorer/dragItems.ts`, `drive/useMove.ts`) |
 | Context menu and toolbar | `sections/folders/menus/FolderItemContextMenu.tsx`, `FolderToolbar.tsx` | ✅ `explorer/ExplorerContextMenu.tsx`, `explorer/Toolbar.tsx` |
@@ -181,7 +181,7 @@ What people hit first, with whether the fix needs the server or the schema:
 8. ~~**Search filters**~~ (type, date, location, creator, shared): built
    (`features/search/FilterBar.tsx`). Still open: a stored encrypted index
    for large Drives (client only).
-9. **Folder tree in the sidebar:** client only.
+9. ~~**Folder tree in the sidebar**~~: built (`features/drive/SidebarFolders.tsx`).
 10. **Bookmarks** (save a public link to Shared with me): an account record
     (**format**), or a table if the server must list them (**schema**).
 11. **Editable links and uploads through a link:** **schema** (link role,

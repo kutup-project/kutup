@@ -8,7 +8,9 @@
     "shared": "Benimle paylaşılanlar",
     "sharedByMe": "Paylaştıklarım",
     "trash": "Çöp kutusu",
-    "settings": "Ayarlar"
+    "settings": "Ayarlar",
+    "showFolders": "{{name}} içindeki klasörleri göster",
+    "hideFolders": "{{name}} içindeki klasörleri gizle"
   },
   "explorer": {
     "sortBy": "Sırala",
