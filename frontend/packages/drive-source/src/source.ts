@@ -357,7 +357,8 @@ export interface DriveSourceBase {
   namesIn: (folder: FolderView) => Promise<string[]>
 
   useFolders: () => UseQueryResult<FolderTree>
-  useFolderFiles: (folder: FolderView | undefined) => UseQueryResult<FileView[]>
+  /** `live`: kept current while the page is in view. */
+  useFolderFiles: (folder: FolderView | undefined, options?: { live?: boolean }) => UseQueryResult<FileView[]>
   useTrash: () => UseQueryResult<TrashedView[]>
 
   useCreateFolder: () => UseMutationResult<string, Error, { parent: FolderView; name: string }>

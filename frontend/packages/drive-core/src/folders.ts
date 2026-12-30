@@ -6,6 +6,7 @@ import type { CollectionRow } from '@kutup/session/api-types'
 import { openFoldersBelow } from './foldersBelow'
 import { askRemoteBelow, followRemoteBelow, withRemoteBelow } from './remoteBelow'
 import { useDriveIdentity, type DriveIdentity } from './identity'
+import { getList, LIVE_MS } from './listings'
 import { ROOT_NAME, type Folder } from './model'
 import { atTopLevel, nameFieldsIn } from './names'
 
@@ -196,13 +197,18 @@ function index(folders: Folder[]): FolderIndex {
   }
 }
 
+const listFolders = () => getList<CollectionRowWithTimes>('/drive/collections', { below: true })
+/** The rows the folder index in use was made from. */
+let indexed: CollectionRowWithTimes[] | null = null
+
 /** The folders, and `follow`: to call once they are in use, for what other servers answer after. */
 async function loadFolders(me: DriveIdentity): Promise<{ folders: FolderIndex; follow: (onChange: () => void) => void }> {
   const fetchAll = async () => {
-    const [{ data: rows }, { data: shares }] = await Promise.all([
-      api.get<CollectionRowWithTimes[]>('/drive/collections', { params: { below: true } }),
+    const [rows, { data: shares }] = await Promise.all([
+      listFolders(),
       api.get<IncomingShare[]>('/drive/federation/folder-shares'),
     ])
+    indexed = rows
     // Owned and shared by themselves; then what is below those shared ones.
     const direct = rows.filter((row) => row.ownerAccountId === me.accountId || row.namedShareEnvelope)
     const local = await Promise.all(direct.map((row) => openRow(row, me)))
@@ -257,6 +263,30 @@ export function useFolders() {
       // After this result is the query's: invalidating a first load does nothing.
       setTimeout(() => follow(() => void queryClient.invalidateQueries({ queryKey: foldersKey })))
       return folders
+    },
+  })
+}
+
+/**
+ * Keeps the folder tree current while the app is in view: folders others
+ * made, renamed, moved, shared or took away. Asks the server for the list
+ * again and, only when it changed, loads the tree anew
+ * (docs/plans/drive-live-updates.md).
+ */
+export function useLiveFolders() {
+  const identity = useDriveIdentity()
+  const queryClient = useQueryClient()
+  useQuery({
+    queryKey: ['drive', 'folders-live', identity.data?.accountId],
+    enabled: identity.isSuccess,
+    refetchInterval: LIVE_MS,
+    refetchOnWindowFocus: true,
+    queryFn: async () => {
+      // The first load is under way, or failed: nothing to keep current yet.
+      if (!indexed) return 0
+      const rows = await listFolders()
+      if (rows !== indexed) await queryClient.invalidateQueries({ queryKey: foldersKey })
+      return rows.length
     },
   })
 }

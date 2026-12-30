@@ -3899,6 +3899,11 @@ List files in a collection.
 
 **Auth:** Bearer JWT
 
+The answer carries an `ETag`, the hash of its body. Asked again with that tag
+in `If-None-Match`, an unchanged list is answered `304` without a body;
+`GET /api/v1/drive/collections` does the same. An open folder polls this way
+(docs/plans/drive-live-updates.md).
+
 **Response:** Array of file objects:
 ```json
 [

@@ -5,7 +5,8 @@ current without re-reading everything: one design for every app, in
 `crates/kutup-server/src/change_feed.rs`. Mail's body search is the first
 user (`GET /api/v1/mail/search-index/changes`, docs/plans/mail-body-search.md);
 Drive, Contacts and the other apps' caches move onto it as they gain local
-copies (docs/roadmap.md).
+copies (docs/roadmap.md). A list only on screen doesn't need it: Drive's open
+folder asks by `ETag` (docs/plans/drive-live-updates.md).
 
 ## The contract
 

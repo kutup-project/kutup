@@ -4,7 +4,7 @@
 //! sharing lives in the unified `drive_federation` feature adapter.
 
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use base64::engine::general_purpose::STANDARD;
@@ -197,16 +197,21 @@ pub struct BelowQuery {
     tag = "drive",
     security(("BearerAuth" = [])),
     params(BelowQuery),
-    responses((status = 200, description = "Owned + shared collections", body = Vec<CollectionRow>))
+    responses(
+        (status = 200, description = "Owned + shared collections, with an ETag", body = Vec<CollectionRow>),
+        (status = 304, description = "Unchanged since the ETag in If-None-Match"),
+    )
 )]
 pub async fn list_collections(
     State(state): State<AppState>,
     user: AuthAccount,
     Query(query): Query<BelowQuery>,
+    headers: HeaderMap,
 ) -> AppResult<Response> {
     let user_id = trusted_uuid(&user.account_id)?;
     // Albums are the Photos app's (GET /api/v1/photos/albums), never Drive folders.
-    Ok(Json(collection_rows(&state, user_id, "folder", query.below).await?).into_response())
+    let rows = collection_rows(&state, user_id, "folder", query.below).await?;
+    crate::conditional::json(&headers, &rows)
 }
 
 /// The collections of `kind` this account owns or has been given, as the
@@ -250,7 +255,7 @@ pub(crate) async fn collection_rows(
                   c.parent_key_epoch, c.rekey_due
            FROM drive_collections c WHERE c.owner_account_id = $1 AND c.deleted_at IS NULL
              AND c.kind = $2
-           ORDER BY c.created_at ASC"#,
+           ORDER BY c.created_at ASC, c.id"#,
     )
     .bind(user_id)
     .bind(kind)
@@ -312,7 +317,7 @@ pub(crate) async fn collection_rows(
         .collect();
 
     let shared: Vec<SharedCollectionDbRow> = sqlx::query_as(&format!(
-        "{} ORDER BY c.created_at ASC",
+        "{} ORDER BY c.created_at ASC, c.id",
         shared_rows_sql(
             "c.id IN (SELECT kutup_shared_folders($1)) AND c.kind = $2 AND ($3 OR cs.id IS NOT NULL)",
             false
@@ -353,7 +358,7 @@ pub(crate) async fn waiting_collections(
     kind: &str,
 ) -> AppResult<Vec<CollectionRow>> {
     let rows: Vec<SharedCollectionDbRow> = sqlx::query_as(&format!(
-        "{} ORDER BY cs.created_at ASC",
+        "{} ORDER BY cs.created_at ASC, cs.id",
         shared_rows_sql("c.kind = $2", true)
     ))
     .bind(user_id)

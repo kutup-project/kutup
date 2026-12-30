@@ -81,3 +81,68 @@ fn one_listing_of_every_readable_folder() {
     let r = c.get(format!("{base}/api/v1/drive/files")).send().unwrap();
     assert_eq!(r.status(), reqwest::StatusCode::UNAUTHORIZED);
 }
+
+/// One list, asked again with the tag it came with: its status and tag.
+fn ask_again(c: &Client, url: &str, token: &str, tag: Option<&str>) -> (u16, String) {
+    let mut request = bearer(c.get(url), token);
+    if let Some(tag) = tag {
+        request = request.header("If-None-Match", tag);
+    }
+    let answer = request.send().unwrap();
+    let status = answer.status().as_u16();
+    let tag = answer.headers()["etag"].to_str().unwrap().to_string();
+    let body = answer.bytes().unwrap();
+    assert_eq!(status == 304, body.is_empty(), "only a 304 has no body");
+    (status, tag)
+}
+
+/// What an open folder polls (docs/plans/drive-live-updates.md): unchanged
+/// lists cost no body, and what somebody else does shows in both lists.
+#[test]
+fn an_unchanged_list_is_answered_304_and_a_changed_one_whole() {
+    let Ok(base) = std::env::var("KUTUP_LIVE_SERVER") else {
+        eprintln!("KUTUP_LIVE_SERVER unset; skipping");
+        return;
+    };
+    let c = crate::common::client();
+    let owner = register(&c, &base);
+    let friend = register(&c, &base);
+    let folder = create_folder(&c, &base, &owner);
+    share(&c, &base, &owner, &folder, &friend, true);
+    let files = format!("{base}/api/v1/drive/collections/{}/files", folder.id);
+    let folders = format!("{base}/api/v1/drive/collections?below=true");
+
+    let (status, files_tag) = ask_again(&c, &files, &friend.token, None);
+    assert_eq!(status, 200);
+    let (_, folders_tag) = ask_again(&c, &folders, &friend.token, None);
+    assert_eq!(
+        ask_again(&c, &files, &friend.token, Some(&files_tag)),
+        (304, files_tag.clone())
+    );
+    assert_eq!(
+        ask_again(&c, &folders, &friend.token, Some(&folders_tag)),
+        (304, folders_tag.clone())
+    );
+
+    // The owner puts a file in: the friend's lists changed.
+    let file = seal_file(&folder, &uuid(), b"new");
+    assert!(upload(&c, &base, &owner.token, &folder, &file)
+        .status()
+        .is_success());
+    let (status, with_file) = ask_again(&c, &files, &friend.token, Some(&files_tag));
+    assert_eq!(status, 200);
+    let (status, _) = ask_again(&c, &folders, &friend.token, Some(&folders_tag));
+    assert_eq!(status, 200, "the folder's own date moved");
+
+    // And takes it out again.
+    assert!(bearer(
+        c.delete(format!("{base}/api/v1/drive/files/{}", file.id)),
+        &owner.token
+    )
+    .send()
+    .unwrap()
+    .status()
+    .is_success());
+    let (status, emptied) = ask_again(&c, &files, &friend.token, Some(&with_file));
+    assert_eq!((status, emptied), (200, files_tag));
+}

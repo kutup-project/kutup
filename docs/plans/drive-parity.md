@@ -129,7 +129,7 @@ Both are cheapest before the wipe.
 
 | Feature | Proton | Kutup |
 |---|---|---|
-| Live updates when others change a folder | `packages/drive/modules/busDriver/internal/BusDriver.ts`, `sections/folders/subscribeToFolderEvents.ts` | ❌ lists refresh on navigation (30 s stale time, no refetch on focus). The server's change feed (`change_feed.rs`) serves Mail only so far; Drive tables would need its trigger and tombstones (**schema**) |
+| Live updates when others change a folder | `packages/drive/modules/busDriver/internal/BusDriver.ts`, `sections/folders/subscribeToFolderEvents.ts` | ✅ the open folder and the folder tree are asked again every 30 s and on return to the page; an unchanged list is a `304` ([`drive-live-updates.md`](drive-live-updates.md)) |
 | Offline files | (none) | ❌ neither; the browser-storage plan ([`../research/16-browser-storage-architecture.md`](../research/16-browser-storage-architecture.md)) |
 | Diagnostics, system log export | `legacy/components/drawer/DriveQuickSettings.tsx`, `modals/DiagnosticsModal/` | ❌ |
 
@@ -173,8 +173,8 @@ What people hit first, with whether the fix needs the server or the schema:
    [`drive-block-format.md`](drive-block-format.md) §4, "Downloads to disk").
 5. ~~**Details dialog**~~ (size, type, dates, uploader, signer, location,
    shares): built (`features/details/DetailsDialog.tsx`).
-6. **Live updates** while a folder is open: **schema** (Drive tables into
-   the change feed: triggers, tombstones) and a client subscription.
+6. ~~**Live updates**~~ while a folder is open: built
+   ([`drive-live-updates.md`](drive-live-updates.md)), without a schema change.
 7. ~~**Invitations: accept or decline**~~: built
    ([`drive-invitations.md`](drive-invitations.md)). So is the browser
    notification. Still open: a mail.
