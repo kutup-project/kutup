@@ -72,7 +72,7 @@ function IndexSearchPage({ query, filters, setFilters, prefs, updatePrefs }: Pag
   const session = useSessionSource()
   const me = session.accountId
   const source = useDriveSource()
-  const { index, files, loading } = source.useSearchIndex!(true)
+  const { index, files, loading, failed } = source.useSearchIndex!(true)
   // What this account shares, for the "Shared by me" filter.
   const sharedByMe = source.useSharedLookup()
 
@@ -146,6 +146,7 @@ function IndexSearchPage({ query, filters, setFilters, prefs, updatePrefs }: Pag
       hits={hits}
       tree={index}
       loading={loading || (filters.sharedByMe && sharedByMe === undefined)}
+      failed={Boolean(failed) && shown.length === 0}
       containerOf={containerOf}
       locationOf={(hit) => {
         const where = index ? containerOf(hit) : undefined

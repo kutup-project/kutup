@@ -128,7 +128,9 @@ export async function loadAllFiles(
   const rows = new Map<string, FileRowLike[]>()
   for (const row of data) {
     if (!byId.has(row.collectionId)) continue
-    rows.set(row.collectionId, [...(rows.get(row.collectionId) ?? []), row])
+    const inside = rows.get(row.collectionId)
+    if (inside) inside.push(row)
+    else rows.set(row.collectionId, [row])
   }
   const out = new Map<string, DriveFile[]>()
   await Promise.all(
