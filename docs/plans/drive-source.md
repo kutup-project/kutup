@@ -31,6 +31,8 @@ contains anything that only the home drive needs.
 3e. **`CollabCrypto`**: frames, the sender check, devices, the socket.
 4. **A PMTiles provider type** in `@kutup/map` and its config
    ([`maps.md`](maps.md#a-pmtiles-provider)).
+5. **The Photos screens** over the same sources, with a `MapSource`
+   ([`photos-source.md`](photos-source.md)).
 
 ## This PR: the interface
 
