@@ -12,6 +12,7 @@ import {
   openPublicFilePlayback,
   publicFailure,
   publicRetryAfter,
+  readPublicFile,
   type PublicFile,
 } from '@kutup/editors/public/share'
 import { BlobDownloadTooLarge } from '@kutup/files/download/streamDownload'
@@ -30,6 +31,7 @@ export const kutupPublicSource: PublicSource = {
   retryAfter: publicRetryAfter,
   readable: (file) => Boolean(kutup(file).fileKey),
   playable: (file) => Boolean(kutup(file).fileKey && kutup(file).content),
+  read: (token, file, signal) => readPublicFile(token, kutup(file), signal),
   download: (token, file) => downloadPublicFile(token, kutup(file)),
   downloadZip: (token, { files, folders }, archive, onProgress) => downloadPublicZip(token, { files: files.map(kutup), folders }, archive, onProgress),
   downloadFailure: (error) => (error instanceof FsaRequiredError ? 'zipTooLarge' : error instanceof BlobDownloadTooLarge ? 'fileTooLarge' : 'other'),

@@ -6,6 +6,7 @@ const share = vi.hoisted(() => ({
   loadShare: vi.fn(),
   downloadPublicFile: vi.fn(),
   openPublicFilePlayback: vi.fn(),
+  readPublicFile: vi.fn(),
   publicFailure: vi.fn(),
   publicRetryAfter: vi.fn(),
 }))
@@ -48,6 +49,8 @@ describe('kutupPublicSource', () => {
     await source.download('tok', f)
     expect(share.downloadPublicFile).toHaveBeenCalledWith('tok', f)
     const signal = new AbortController().signal
+    await source.read('tok', f, signal)
+    expect(share.readPublicFile).toHaveBeenCalledWith('tok', f, signal)
     await source.openPlayback('tok', f, signal)
     expect(share.openPublicFilePlayback).toHaveBeenCalledWith('tok', f, signal, undefined, undefined)
     window.location.hash = '#key'

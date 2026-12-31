@@ -77,6 +77,8 @@ export interface PublicSource {
   readable: (file: PublicFileView) => boolean
   /** Whether it can be streamed to a player (its content is known). */
   playable: (file: PublicFileView) => boolean
+  /** A file's whole content, to show it here. */
+  read: (token: string, file: PublicFileView, signal?: AbortSignal) => Promise<Uint8Array>
   /** Saves a file to this device. */
   download: (token: string, file: PublicFileView) => Promise<void>
   /**

@@ -252,6 +252,8 @@
     "emptyDescription": "This folder has no files in it right now.",
     "footer": "Kutup · end-to-end encrypted. The server never saw these files' contents.",
     "player": {
+      "view": "View",
+      "pictureDescription": "Shown in your browser, decrypted with the key in this link.",
       "play": "Play",
       "description": "Plays in your browser, decrypted with the key in this link.",
       "loading": "Opening…"

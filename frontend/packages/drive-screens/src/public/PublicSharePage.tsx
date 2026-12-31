@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookmarkPlus, ChevronRight, Download, ExternalLink, FolderOpen, Play } from 'lucide-react'
+import { BookmarkPlus, ChevronRight, Download, ExternalLink, Eye, FolderOpen, Play } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -20,7 +20,7 @@ import { fileKind } from '@kutup/drive-source/kinds'
 import { useExplorerPrefs } from '../features/explorer/prefs'
 import { filterItems, itemKey, sortItems, type ExplorerItem } from '../features/explorer/sort'
 import { Toolbar } from '../features/explorer/Toolbar'
-import { playsInPublicPlayer } from './playable'
+import { publicViewOf } from './playable'
 import { PublicPlayer } from './PublicPlayer'
 
 /** A document opens in the source's document app (Kutup: Office, the link's key going along). */
@@ -43,7 +43,8 @@ export function PublicSharePage() {
   const folderId = new URLSearchParams(location.search).get('folder')
   const [prefs, updatePrefs] = useExplorerPrefs()
   const [selection, setSelection] = useState<Set<string>>(new Set())
-  const [playing, setPlaying] = useState<PublicFileView | null>(null)
+  // What the visitor opened; undefined until they open or close something.
+  const [opened, setOpened] = useState<PublicFileView | null>()
   const [zipping, setZipping] = useState(false)
   // A protected link's password, once typed; each try is a new attempt.
   const [password, setPassword] = useState<{ value: string; attempt: number } | null>(null)
@@ -84,6 +85,17 @@ export function PublicSharePage() {
   }
   const shown = sortItems(filterItems(items, prefs.kinds), prefs.sort, i18n.language)
   const selected = shown.filter((i) => selection.has(itemKey(i)))
+  const viewOf = (file: PublicFileView) => publicViewOf(source, file)
+  // A link to one picture opens on it.
+  const linked = share.data?.shareType === 'file' ? files[0] : undefined
+  const playing = opened === undefined ? (linked && viewOf(linked) === 'picture' ? linked : null) : opened
+  // The pictures, videos and songs here, in the list's order, to step through.
+  const viewable = playing ? shown.flatMap((i) => (i.type === 'file' ? (byId.get(i.id) ?? []) : [])).filter((f) => viewOf(f)) : []
+  const stepTo = (by: -1 | 1) => {
+    const at = viewable.findIndex((f) => f.row.id === playing?.row.id)
+    const next = at < 0 ? undefined : viewable[at + by]
+    return next ? () => setOpened(next) : null
+  }
 
   async function download(file: PublicFileView) {
     try {
@@ -133,11 +145,11 @@ export function PublicSharePage() {
     else toast.error(t('public.saveFailed'))
   }
 
-  /** A document opens on Office, a video or song plays here; anything else downloads. */
+  /** A document opens on Office, a picture, video or song here; anything else downloads. */
   function open(file: PublicFileView) {
     const url = documentUrl(source, token, file, share.data?.folderId ?? null)
     if (url) window.location.assign(url)
-    else if (playsInPublicPlayer(source, file)) setPlaying(file)
+    else if (viewOf(file)) setOpened(file)
     else void download(file)
   }
 
@@ -230,7 +242,8 @@ export function PublicSharePage() {
                 const url = documentUrl(source, token, f, share.data?.folderId ?? null)
                 return [
                   ...(url ? [{ id: 'open', label: t('drive.actions.open'), icon: <ExternalLink />, onSelect: () => window.location.assign(url) }] : []),
-                  ...(playsInPublicPlayer(source, f) ? [{ id: 'play', label: t('public.player.play'), icon: <Play />, onSelect: () => setPlaying(f) }] : []),
+                  ...(viewOf(f) === 'plays' ? [{ id: 'play', label: t('public.player.play'), icon: <Play />, onSelect: () => setOpened(f) }] : []),
+                  ...(viewOf(f) === 'picture' ? [{ id: 'view', label: t('public.player.view'), icon: <Eye />, onSelect: () => setOpened(f) }] : []),
                   { id: 'download', label: t('drive.actions.download'), icon: <Download />, onSelect: () => void download(f) },
                 ]
               }}
@@ -238,7 +251,15 @@ export function PublicSharePage() {
           )}
         </>
       ) : null}
-      {playing ? <PublicPlayer token={token} file={playing} onClose={() => setPlaying(null)} /> : null}
+      {playing ? (
+        <PublicPlayer
+          token={token}
+          file={playing}
+          onClose={() => setOpened(null)}
+          onDownload={() => void download(playing)}
+          onStep={{ previous: stepTo(-1), next: stepTo(1) }}
+        />
+      ) : null}
       <p className="mt-auto px-6 py-4 text-center text-xs text-muted-foreground">{t('public.footer')}</p>
     </div>
   )

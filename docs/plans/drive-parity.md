@@ -117,7 +117,7 @@ Both are cheapest before the wipe.
 | Feature | Proton | Kutup |
 |---|---|---|
 | Preview with previous and next | `modals/preview/Preview.tsx` | ✅ Quick look on Space (`quicklook/QuickLook.tsx`), ← and → |
-| Images, HEIC, RAW, SVG | `filePreview/ImagePreview.tsx`, `packages/raw-images` | 🟡 all four, in Quick Look, on the file's page and in Version history: HEIC (outside Safari, by libheif) and RAW (the JPEG it embeds) are converted on the device up to 4096 px, as in Photos (`editors/src/viewers/ImageViewer.tsx`); no zoom, and a public link offers pictures for download only |
+| Images, HEIC, RAW, SVG | `filePreview/ImagePreview.tsx`, `packages/raw-images` | 🟡 all four, in Quick Look, on the file's page and in Version history: HEIC (outside Safari, by libheif) and RAW (the JPEG it embeds) are converted on the device up to 4096 px, as in Photos (`editors/src/viewers/ImageViewer.tsx`); no zoom |
 | Video and audio, streamed | `VideoStreamingPreview.tsx`, `modals/preview/mseStreaming.ts` | ✅ ranged playback (`drive-core/playback.ts`), a cap on streams per tab |
 | PDF | `filePreview` | ✅ |
 | Text and code, edit and save from the preview | `TextPreview.tsx` | ✅ preview; editing in the note and code editor |
@@ -197,7 +197,7 @@ What people hit first, with whether the fix needs the server or the schema:
     [`../settings-model.md`](../settings-model.md) puts sort order with the
     device's settings.
 15. **Download count for links:** **schema** (a counter column).
-16. **Pictures behind a public link** shown on the page, not only downloaded.
+16. ~~**Pictures behind a public link**~~ shown on the page, one after another: built (`drive-screens/src/public/PublicPlayer.tsx`).
 17. Invite people without an account, Google import, malware scan, a
     desktop sync app, native apps: later, each with its own plan.
 
