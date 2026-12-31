@@ -1626,6 +1626,14 @@ and iOS apps, built against the per-app origins.
 
 The mobile share sheet doesn't yet expose federated share flows (cross-server) — only public link sharing.
 
+### Blocking one calendar link or booking page
+
+An administrator blocks one Drive, Photos or Office link by its address
+(Account → Reports → Block a link). A calendar's link and a booking page
+can't be blocked one by one: only the owner's switch or the site's closes
+them. Needs block columns on `calendar_links` and `calendar_booking_pages`,
+and the lookup to know their addresses.
+
 ### CLI follow-ups (from the CLI improvements batch)
 
 The `.excalidraw` whiteboard asset extraction/hydration deferral is **done**

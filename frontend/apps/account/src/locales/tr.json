@@ -839,6 +839,19 @@
       "signedUpWithBy": "Kodu {{name}} oluşturdu; {{when}} kullanıldı",
       "noReferralCode": "Davet kodu yok"
     },
+    "links": {
+      "tab": "Bağlantı engelle",
+      "address": "Bağlantının adresi",
+      "addressHint": "Kimsenin bildirmediği, örneğin bir mahkeme kararında geçen bağlantı için. Drive, Photos ve Office bağlantıları. Sunucuya yalnızca bağlantıyı belirten kısım gönderilir; anahtarı bu tarayıcıda kalır.",
+      "invalid": "Bu, herkese açık bir bağlantının adresi değil.",
+      "find": "Bul",
+      "notFound": "Burada böyle bir bağlantı yok. Sahibi kaldırmış olabilir.",
+      "blockedTitle": "Engellenen bağlantılar",
+      "noneBlocked": "Engellenen bağlantı yok.",
+      "blockedAt": "Engellenme",
+      "reference": "Referans",
+      "blockedByOther": "Zaten açılmıyor: aynı dosyaya veya klasöre giden başka bir bağlantı engellenmiş."
+    },
     "reports": {
       "block": "Bağlantıyı engelle",
       "blockTitle": "Bu bağlantı engellensin mi?",

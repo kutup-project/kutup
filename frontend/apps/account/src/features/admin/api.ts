@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { conflictCode, opaqueRegister } from '@kutup/session/opaque'
 import { accountGrant, type OneUseSecret } from '@kutup/session/reauth'
@@ -445,6 +446,50 @@ export function useDismissReport() {
 
 /** Why an operator blocks a link (docs/plans/server-personal-data.md, A11). */
 export type BlockReason = 'legalOrder' | 'abuse' | 'other'
+
+/** A public link as an administrator sees it; the server can't read what it shows. */
+export interface AdminPublicLink {
+  shareId: string
+  shareType: 'collection' | 'file'
+  createdAt: string
+  expiresAt: string | null
+  removedAt: string | null
+  blockedAt: string | null
+  /** This link's own block. */
+  blockedReason: BlockReason | null
+  blockedReference: string | null
+  /** Its own block, or another link's to the same file or folder. */
+  targetBlockedReason: BlockReason | null
+  ownerAccountId: string
+  ownerUsername: string
+  ownerIsActive: boolean
+}
+
+const blockedLinksKey = [...adminKey, 'blocked-links'] as const
+
+export function useBlockedLinks() {
+  return useQuery({
+    queryKey: blockedLinksKey,
+    queryFn: async () => (await api.get<AdminPublicLink[]>('/admin/public-links/blocked')).data,
+  })
+}
+
+/** The link with this token (`linkToken`); null for none. Never the address: it holds the link's key. */
+export function useFoundLink(token: string | null) {
+  return useQuery({
+    queryKey: [...adminKey, 'public-link', token],
+    enabled: token !== null,
+    retry: false,
+    queryFn: async () => {
+      try {
+        return (await api.post<AdminPublicLink>('/admin/public-links/lookup', { token })).data
+      } catch (error) {
+        if (isAxiosError(error) && error.response?.status === 404) return null
+        throw error
+      }
+    },
+  })
+}
 
 /** Blocks a public link: 451 for a legal order, 410 otherwise; its open reports close. */
 export function useBlockLink() {

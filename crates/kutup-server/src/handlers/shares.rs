@@ -618,7 +618,9 @@ pub async fn list_public_share_files(
     Ok(Json(files).into_response())
 }
 
-/// The files matching `filter` (on `f`, `$1` = `id`), as a public link shows them.
+/// The files matching `filter` (on `f`, `$1` = `id`), as a public link shows
+/// them: without what an operator blocked links to, by a link to the file or
+/// to its folder (an album holds photos of any folder).
 async fn public_files(state: &AppState, filter: &str, id: Uuid) -> AppResult<Vec<PublicFileRow>> {
     type PubFileTuple = (
         Uuid,
@@ -639,11 +641,17 @@ async fn public_files(state: &AppState, filter: &str, id: Uuid) -> AppResult<Vec
                   kutup_b64(f.file_key_envelope),
                   f.key_epoch, f.key_generation, f.metadata_revision, f.encrypted_size_bytes,
                   f.created_at, f.original_key_generation, {}, {}
-           FROM drive_files f WHERE {} AND f.deleted_at IS NULL
+           FROM drive_files f WHERE {filter} AND f.deleted_at IS NULL
+             AND NOT EXISTS (SELECT 1 FROM drive_public_shares b
+                              WHERE b.share_type = 'file' AND b.target_id = f.id
+                                AND b.blocked_at IS NOT NULL)
+             AND f.collection_id NOT IN (
+                   SELECT d.id FROM (SELECT DISTINCT f.collection_id AS id
+                                       FROM drive_files f WHERE {filter}) d
+                    WHERE kutup_target_blocked('collection', d.id) IS NOT NULL)
            ORDER BY f.created_at DESC"#,
         crate::models::CONTENT_KEY_GENERATION_SQL,
         crate::models::FILE_KEY_HISTORY_SQL,
-        filter
     ))
     .bind(id)
     .fetch_all(&state.pool)
@@ -747,6 +755,15 @@ async fn link_reaches(
     }
     if !target_live(state, &share_type, target_id).await? {
         return Err(AppError::not_found("not found"));
+    }
+    // Blocked by a link to the file itself or to its folder: no wider link
+    // (a folder's, an album's) goes around it.
+    let blocked: Option<String> = sqlx::query_scalar("SELECT kutup_target_blocked('file', $1)")
+        .bind(fid)
+        .fetch_one(&state.pool)
+        .await?;
+    if let Some(reason) = blocked {
+        return Err(crate::public_sharing::link_blocked(&reason));
     }
 
     Ok(fid)

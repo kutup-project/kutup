@@ -410,6 +410,101 @@ pub async fn remove_reported_link(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
+/// A public link as an administrator sees it: never what it shows, which the
+/// server cannot read.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct AdminPublicLink {
+    share_id: Uuid,
+    /// `collection` (a folder or an album) or `file`.
+    share_type: String,
+    #[serde(with = "time::serde::rfc3339")]
+    #[schema(value_type = String, format = DateTime)]
+    created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
+    expires_at: Option<OffsetDateTime>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
+    removed_at: Option<OffsetDateTime>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
+    blocked_at: Option<OffsetDateTime>,
+    /// This link's own block.
+    blocked_reason: Option<String>,
+    blocked_reference: Option<String>,
+    /// Why it doesn't open, by its own block or another link's to the same
+    /// file or folder.
+    target_blocked_reason: Option<String>,
+    owner_account_id: Uuid,
+    owner_username: String,
+    owner_is_active: bool,
+}
+
+const ADMIN_LINK_SQL: &str =
+    "SELECT p.id AS share_id, p.share_type, p.created_at, p.expires_at, p.removed_at,
+            p.blocked_at, p.blocked_reason, p.blocked_reference,
+            COALESCE(p.blocked_reason, kutup_target_blocked(p.share_type, p.target_id))
+              AS target_blocked_reason,
+            u.id AS owner_account_id, COALESCE(u.username, '') AS owner_username,
+            u.state = 'active' AS owner_is_active
+       FROM drive_public_shares p JOIN accounts u ON u.id = p.owner_account_id";
+
+/// `POST /api/v1/admin/public-links/lookup` body.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LookupLinkRequest {
+    /// The address's token (`/s/{token}`). The part after `#` is the link's
+    /// key: a client never sends it.
+    token: String,
+}
+
+/// `POST /api/v1/admin/public-links/lookup` — the public link an address
+/// names, so one nobody reported (a court order gives its address) can be
+/// blocked. In the body, so the token reaches no access log.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/public-links/lookup",
+    tag = "admin",
+    security(("BearerAuth" = [])),
+    request_body = LookupLinkRequest,
+    responses((status = 200, description = "The link", body = AdminPublicLink), (status = 404, description = "No such link"))
+)]
+pub async fn lookup_link(
+    State(state): State<AppState>,
+    _admin: AdminAccount,
+    Json(req): Json<LookupLinkRequest>,
+) -> AppResult<Response> {
+    let link: Option<AdminPublicLink> =
+        sqlx::query_as(&format!("{ADMIN_LINK_SQL} WHERE p.token = $1"))
+            .bind(&req.token)
+            .fetch_optional(&state.pool)
+            .await?;
+    let link = link.ok_or_else(|| AppError::not_found("not found"))?;
+    Ok(Json(link).into_response())
+}
+
+/// `GET /api/v1/admin/public-links/blocked` — the links an operator blocked,
+/// the latest 500 first.
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/public-links/blocked",
+    tag = "admin",
+    security(("BearerAuth" = [])),
+    responses((status = 200, description = "Blocked links", body = [AdminPublicLink]))
+)]
+pub async fn list_blocked_links(
+    State(state): State<AppState>,
+    _admin: AdminAccount,
+) -> AppResult<Response> {
+    let links: Vec<AdminPublicLink> = sqlx::query_as(&format!(
+        "{ADMIN_LINK_SQL} WHERE p.blocked_at IS NOT NULL ORDER BY p.blocked_at DESC LIMIT 500"
+    ))
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(links).into_response())
+}
+
 /// Why an operator blocks a link (docs/plans/server-personal-data.md, A11).
 const BLOCK_REASONS: [&str; 3] = ["legalOrder", "abuse", "other"];
 

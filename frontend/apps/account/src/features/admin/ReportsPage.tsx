@@ -14,21 +14,16 @@ import { EmptyState } from '@kutup/ui/components/states'
 import { Tabs, TabsList, TabsTrigger } from '@kutup/ui/components/tabs'
 import { apiErrorMessage } from '@kutup/ui/lib/apiError'
 import { formatInstant } from '@kutup/ui/lib/format'
-import { Field } from '@kutup/ui/components/field'
-import { Input } from '@kutup/ui/components/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@kutup/ui/components/select'
 import {
-  useBlockLink,
   useDismissReport,
   useLinkReports,
   useRemoveReportedLink,
   useUnblockLink,
   useUpdateUser,
-  type BlockReason,
   type LinkReport,
 } from './api'
-
-const BLOCK_REASONS: BlockReason[] = ['legalOrder', 'abuse', 'other']
+import { BlockedLinks } from './BlockedLinks'
+import { BlockLinkDialog } from './BlockLinkDialog'
 
 type Pending = { kind: 'remove' | 'disable' | 'block'; report: LinkReport }
 
@@ -37,39 +32,44 @@ type Pending = { kind: 'remove' | 'disable' | 'block'; report: LinkReport }
  * "File editor route"). The server cannot see what a link shows; a reporter
  * may have handed over the whole link so an administrator can look. Each
  * report is dismissed, or its link taken down, or its owner's account
- * disabled (which takes every link of theirs down).
+ * disabled (which takes every link of theirs down). A link nobody reported
+ * is blocked by its address, on the last tab.
  */
 export function ReportsPage() {
   const { t } = useTranslation()
-  const [status, setStatus] = useState<'open' | 'resolved'>('open')
+  const [tab, setTab] = useState<'open' | 'resolved' | 'blocked'>('open')
+  return (
+    <PageBody>
+      <PageHeader title={t('admin.reports.title')} description={t('admin.reports.description')} />
+      <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+        <TabsList>
+          <TabsTrigger value="open">{t('admin.reports.open')}</TabsTrigger>
+          <TabsTrigger value="resolved">{t('admin.reports.resolved')}</TabsTrigger>
+          <TabsTrigger value="blocked">{t('admin.links.tab')}</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {tab === 'blocked' ? <BlockedLinks /> : <Reports status={tab} />}
+    </PageBody>
+  )
+}
+
+function Reports({ status }: { status: 'open' | 'resolved' }) {
+  const { t } = useTranslation()
   const reports = useLinkReports(status)
   const dismiss = useDismissReport()
   const remove = useRemoveReportedLink()
   const update = useUpdateUser()
-  const block = useBlockLink()
   const unblock = useUnblockLink()
   const [pending, setPending] = useState<Pending | null>(null)
-  const [blockReason, setBlockReason] = useState<BlockReason>('legalOrder')
-  const [blockReference, setBlockReference] = useState('')
 
   const close = () => {
     setPending(null)
     remove.reset()
     update.reset()
-    block.reset()
-    setBlockReason('legalOrder')
-    setBlockReference('')
   }
 
   return (
-    <PageBody>
-      <PageHeader title={t('admin.reports.title')} description={t('admin.reports.description')} />
-      <Tabs value={status} onValueChange={(v) => setStatus(v as 'open' | 'resolved')}>
-        <TabsList>
-          <TabsTrigger value="open">{t('admin.reports.open')}</TabsTrigger>
-          <TabsTrigger value="resolved">{t('admin.reports.resolved')}</TabsTrigger>
-        </TabsList>
-      </Tabs>
+    <>
       {reports.isPending ? <ListSkeleton label={t('common.loading')} /> : null}
       {reports.isError ? <Alert variant="error">{apiErrorMessage(reports.error, t('common.tryAgain'))}</Alert> : null}
       {reports.data && reports.data.length === 0 ? (
@@ -125,46 +125,7 @@ export function ReportsPage() {
         />
       ) : null}
       {pending?.kind === 'block' ? (
-        <ConfirmDestructive
-          open
-          onOpenChange={(o) => !o && close()}
-          title={t('admin.reports.blockTitle')}
-          description={
-            <div className="space-y-3">
-              <p>{t('admin.reports.blockDescription', { name: pending.report.ownerUsername })}</p>
-              <Select value={blockReason} onValueChange={(value) => setBlockReason(value as BlockReason)}>
-                <SelectTrigger aria-label={t('admin.reports.blockReason')}>
-                  <SelectValue placeholder={t('admin.reports.blockReason')} />
-                </SelectTrigger>
-                <SelectContent>
-                  {BLOCK_REASONS.map((reason) => (
-                    <SelectItem key={reason} value={reason}>
-                      {t(`admin.reports.blockReasons.${reason}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Field label={t('admin.reports.blockReference')} description={t('admin.reports.blockReferenceHint')}>
-                {(field) => <Input {...field} value={blockReference} maxLength={200} onChange={(e) => setBlockReference(e.target.value)} />}
-              </Field>
-            </div>
-          }
-          submit={t('admin.reports.block')}
-          pending={block.isPending}
-          error={block.error}
-          errorFallback={t('admin.reports.actionFailed')}
-          onConfirm={() =>
-            block.mutate(
-              { shareId: pending.report.shareId, reason: blockReason, reference: blockReference },
-              {
-                onSuccess: () => {
-                  toast.success(t('admin.reports.blocked'))
-                  close()
-                },
-              },
-            )
-          }
-        />
+        <BlockLinkDialog shareId={pending.report.shareId} ownerUsername={pending.report.ownerUsername} onClose={close} />
       ) : null}
       {pending?.kind === 'disable' ? (
         <ConfirmDestructive
@@ -189,7 +150,7 @@ export function ReportsPage() {
           }
         />
       ) : null}
-    </PageBody>
+    </>
   )
 }
 
