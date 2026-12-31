@@ -15,7 +15,7 @@ async function drawn(picture: Locator) {
   await expect.poll(() => picture.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { timeout: 30_000 }).toBe(true)
 }
 
-test('HEIC and RAW pictures open in Quick Look and on the file's page', async ({ browser }) => {
+test('HEIC and RAW pictures open in Quick Look and on their own page', async ({ browser }) => {
   test.slow()
   const context = await browser.newContext()
   await registerAccount(context, newAccount('heicraw', PASSWORD))
