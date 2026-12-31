@@ -709,6 +709,13 @@ because a public link's page renders it without a session source.
 - **`sequencePrefix` stays a plain function** (`randomSenderSeqPrefix` in
   `identity`): it is the relay protocol's sequence scheme, the same for any
   implementation.
+- **`seedClientId(content)` is on `CollabCrypto`** (found mounting the page on
+  another store): the Yjs client id of a file's first content
+  (`deterministicSeed`) is a hash in kutup-crypto's suite, loaded from its
+  WASM, which another server's page does not have. Every peer of a file goes
+  through the same store's crypto, so it stays the same on each; Kutup's is
+  `yjsSeedClientId(fileId, content)` as before, and the seed vectors that
+  kutup-collab checks against are unchanged.
 - **The relay socket of an office document or whiteboard on another server**
   now goes through that file's route, as a note's socket, its saved states,
   versions and pictures already did (Office and the whiteboard used

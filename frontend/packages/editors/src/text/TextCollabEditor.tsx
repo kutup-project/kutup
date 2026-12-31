@@ -49,6 +49,7 @@ import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { useSessionSource } from '@kutup/drive-source/context'
 import { deterministicSeed, openCollabSession } from '@kutup/collab/session'
+import type { CollabCrypto } from '@kutup/collab/crypto'
 import { DeviceLimitNotice } from '../DeviceLimitNotice'
 import { buildAwarenessName, withAlpha } from '@kutup/collab/identity'
 import type { Awareness } from 'y-protocols/awareness'
@@ -86,8 +87,8 @@ interface Props {
 }
 
 /** The first content of a note no one has edited yet (see deterministicSeed). */
-function seedUpdate(fileId: string, text: string): Promise<Uint8Array> {
-  return deterministicSeed(fileId, (doc) => doc.getText('content').insert(0, text))
+function seedUpdate(crypto: CollabCrypto, text: string): Promise<Uint8Array> {
+  return deterministicSeed(crypto, (doc) => doc.getText('content').insert(0, text))
 }
 
 /** The find / replace panel in Kutup's look (CodeMirror's is bare browser controls). */
@@ -413,7 +414,7 @@ function NoteEditor({
         cursorColor,
         seed: initialContent
           ? {
-              update: () => seedUpdate(fileId, initialContent),
+              update: () => seedUpdate(collab, initialContent),
               isEmpty: (doc) => doc.getText('content').length === 0,
             }
           : undefined,
