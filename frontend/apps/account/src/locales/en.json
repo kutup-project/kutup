@@ -839,6 +839,19 @@
       "signedUpWithBy": "Code made by {{name}}; used {{when}}",
       "noReferralCode": "No referral code"
     },
+    "links": {
+      "tab": "Block a link",
+      "address": "The link's address",
+      "addressHint": "For a link nobody reported, such as one a court order names. Drive, Photos and Office links. Only the part that names the link is sent to the server; its key stays in this browser.",
+      "invalid": "This isn't a public link's address.",
+      "find": "Find",
+      "notFound": "No such link here. Its owner may have removed it already.",
+      "blockedTitle": "Blocked links",
+      "noneBlocked": "No link is blocked.",
+      "blockedAt": "Blocked",
+      "reference": "Reference",
+      "blockedByOther": "It already doesn't open: another link to the same file or folder is blocked."
+    },
     "reports": {
       "block": "Block link",
       "blockTitle": "Block this link?",

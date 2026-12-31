@@ -171,6 +171,132 @@ impl Drop for SiteOn<'_> {
     }
 }
 
+/// A file blocked by its own link, found by its address, is out of its
+/// folder's link too; the folder's other file stays.
+#[test]
+fn a_blocked_file_is_gone_from_its_folders_link() {
+    let Ok(base) = std::env::var("KUTUP_LIVE_SERVER") else {
+        eprintln!("KUTUP_LIVE_SERVER not set; skipping");
+        return;
+    };
+    let c = client();
+    let Some(admin) = admin(&c, &base) else {
+        return;
+    };
+    let owner = register(&c, &base);
+    let folder = create_folder(&c, &base, &owner);
+    let file = seal_file(&folder, &uuid(), b"named in the order");
+    let other = seal_file(&folder, &uuid(), b"not named");
+    for f in [&file, &other] {
+        assert!(upload(&c, &base, &owner.token, &folder, f)
+            .status()
+            .is_success());
+    }
+    let (_, folder_token) = make_link(&c, &base, &owner, &folder).expect("a folder link");
+    let mut link_key = [0u8; 32];
+    kutup_crypto::primitives::random(&mut link_key);
+    let link_id = uuid();
+    let context = DriveEnvelopeContextV1::public_link_file_key(&file.id, &owner.id, 1).unwrap();
+    let r = bearer(
+        c.post(format!("{base}/api/v1/drive/public-links")),
+        &owner.token,
+    )
+    .json(&json!({
+        "id": link_id,
+        "shareType": "file",
+        "targetId": file.id,
+        "collectionKeyEnvelope": drive_envelope::seal_b64(&file.key, &link_key, context).unwrap(),
+        "ownerLinkKeyEnvelope": owner_link_key(&link_key, &owner, &link_id),
+    }))
+    .send()
+    .unwrap();
+    assert_eq!(r.status(), StatusCode::CREATED);
+    let token = r.json::<Value>().unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let listed = || -> Vec<String> {
+        let files: Value = c
+            .get(format!(
+                "{base}/api/v1/drive/public-links/{folder_token}/files"
+            ))
+            .send()
+            .unwrap()
+            .json()
+            .unwrap();
+        files
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let fetch = |id: &str| {
+        c.get(format!(
+            "{base}/api/v1/drive/public-links/{folder_token}/files/{id}/download"
+        ))
+        .send()
+        .unwrap()
+        .status()
+    };
+    assert_eq!(listed().len(), 2);
+    assert_eq!(fetch(&file.id), StatusCode::OK);
+
+    // Found by its token, by an administrator only.
+    let lookup = |token: &str, by: &str| {
+        bearer(
+            c.post(format!("{base}/api/v1/admin/public-links/lookup")),
+            by,
+        )
+        .json(&json!({ "token": token }))
+        .send()
+        .unwrap()
+    };
+    assert_eq!(lookup(&token, &owner.token).status(), StatusCode::FORBIDDEN);
+    assert_eq!(lookup("nothing", &admin).status(), StatusCode::NOT_FOUND);
+    let found: Value = lookup(&token, &admin).json().unwrap();
+    assert_eq!(
+        (found["shareId"].as_str(), found["ownerAccountId"].as_str()),
+        (Some(link_id.as_str()), Some(owner.id.as_str()))
+    );
+    assert_eq!(found["targetBlockedReason"], Value::Null);
+
+    let url = format!("{base}/api/v1/admin/public-links/{link_id}/block");
+    let r = bearer(c.post(&url), &admin)
+        .json(&json!({ "reason": "legalOrder", "reference": "order 18" }))
+        .send()
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::NO_CONTENT);
+    assert_eq!(listed(), std::slice::from_ref(&other.id));
+    assert_eq!(fetch(&file.id), StatusCode::UNAVAILABLE_FOR_LEGAL_REASONS);
+    assert_eq!(fetch(&other.id), StatusCode::OK);
+    let blocked = || -> Option<Value> {
+        let all: Value = bearer(
+            c.get(format!("{base}/api/v1/admin/public-links/blocked")),
+            &admin,
+        )
+        .send()
+        .unwrap()
+        .json()
+        .unwrap();
+        all.as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["shareId"] == link_id.as_str())
+            .cloned()
+    };
+    assert_eq!(blocked().unwrap()["blockedReference"], "order 18");
+
+    let r = bearer(c.delete(&url), &admin).send().unwrap();
+    assert_eq!(r.status(), StatusCode::NO_CONTENT);
+    assert_eq!(blocked(), None);
+    assert_eq!(listed().len(), 2);
+    assert_eq!(fetch(&file.id), StatusCode::OK);
+
+    purge_accounts(&c, &base, &[&owner]);
+}
+
 #[test]
 fn links_follow_blocks_and_both_switches() {
     let Ok(base) = std::env::var("KUTUP_LIVE_SERVER") else {

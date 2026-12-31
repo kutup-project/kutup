@@ -369,6 +369,12 @@ keeps them; reports on them are operator tooling.
 - Blocks: `POST`/`DELETE /api/v1/admin/public-links/:id/block` (reason `legalOrder`,
   `abuse`, `other`; an admin-only reference), from the Reports page; open
   reports close as `blocked`. Audited as `share.block`/`share.unblock`.
+- A link nobody reported is found by its address on the Reports page's "Block
+  a link" tab, which also lists the blocked ones (2026-12-31). Before, only a
+  reported link could be blocked, and a blocked file still opened through its
+  folder's or an album's link; both fixed. Calendar links and booking pages
+  can still only be closed with their owner's switch or the site's
+  (docs/roadmap.md).
 - The public pages (Drive folder, Office file, Photos album) say why a link
   doesn't open, and send the viewer's sign-in when they have one, downloads
   included; the share dialogs say why links are off instead of offering one.

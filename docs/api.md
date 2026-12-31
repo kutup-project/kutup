@@ -6204,13 +6204,28 @@ close every open report on it. `204`; `404` for no such open report. Logged as
 `share.remove`. Disabling the owner (`PUT /api/v1/admin/accounts/:id` with
 `state: "suspended"`) takes every link of theirs down and closes their reports.
 
+### POST /api/v1/admin/public-links/lookup
+
+The public link an address names (`{ "token": "…" }`, from `/s/{token}`), so
+one nobody reported, such as a link a court order names, can be blocked. A
+client never sends the address's `#` part: it is the link's key. Answers
+`shareId`, `shareType`, `createdAt`, `expiresAt`, `removedAt`, `blockedAt`,
+`blockedReason`, `blockedReference`, `targetBlockedReason` (its own block's or
+that of another link to the same file or folder), `ownerAccountId`,
+`ownerUsername` and `ownerIsActive`; `404` for no such link.
+
+### GET /api/v1/admin/public-links/blocked
+
+The blocked links, the latest 500 first, each as the lookup answers.
+
 ### POST /api/v1/admin/public-links/:id/block · DELETE /api/v1/admin/public-links/:id/block
 
 An operator's block on one public link (by its id, `shareId` in a report):
 `{ "reason": "legalOrder" | "abuse" | "other", "reference"?: "…" }`
 (the reference, at most 200 characters, is for the administrators). The link
 answers `451 linkBlocked` for a legal order and `410 linkBlocked` otherwise,
-as does every other link to what it reaches, and its open reports close as
+as does every other link to what it reaches (a folder's or an album's link
+leaves a blocked file out and refuses its content), and its open reports close as
 `blocked` (keeping the reported link, which may be evidence). The block and
 its record are one transaction. `DELETE` lifts the block. `204`;
 `400` for another reason; `404` for no such link. Logged as `share.block` and

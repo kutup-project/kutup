@@ -2759,6 +2759,14 @@ fn build_router(state: AppState) -> Router {
                     get(legal::admin_documents).post(legal::publish),
                 )
                 .route(
+                    "/api/v1/admin/public-links/lookup",
+                    post(link_reports::lookup_link),
+                )
+                .route(
+                    "/api/v1/admin/public-links/blocked",
+                    get(link_reports::list_blocked_links),
+                )
+                .route(
                     "/api/v1/admin/public-links/:id/block",
                     post(link_reports::block_link).delete(link_reports::unblock_link),
                 )
