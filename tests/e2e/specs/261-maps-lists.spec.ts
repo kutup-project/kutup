@@ -89,7 +89,14 @@ test("relayed map tiles carry the session's token, and are asked for again with 
   })
   const page = await context.newPage()
   await page.goto(appUrl('maps'))
-  await expect.poll(() => answered.size, { timeout: 60_000 }).toBeGreaterThan(0)
+  // The first view is in: no tile asked for in the last second.
+  let before = -1
+  await expect(async () => {
+    const now = answered.size
+    const settled = now > 0 && now === before
+    before = now
+    expect(settled).toBe(true)
+  }).toPass({ timeout: 60_000, intervals: [1_000] })
   expect([...tokens].every((token) => /^Bearer .+/.test(token))).toBe(true)
 
   // The token runs out, by the page's clock too (a token with time left is
@@ -102,7 +109,12 @@ test("relayed map tiles carry the session's token, and are asked for again with 
   for (const token of tokens) expired.add(token)
   answered.clear()
   await page.getByRole('button', { name: 'Zoom in' }).click()
-  const refused = () => [...answered.values()].filter((status) => status === 401).length
+  // Only the zoom level now shown: tiles of the one left behind are not needed.
+  const level = (url: string) => Number(/openstreetmap\/(\d+)\//.exec(url)?.[1])
+  const refused = () => {
+    const shown = Math.max(...[...answered.keys()].map(level))
+    return [...answered].filter(([url, status]) => status === 401 && level(url) === shown).length
+  }
   await expect.poll(() => tokens.size, { timeout: 30_000 }).toBeGreaterThan(expired.size)
   await expect.poll(refused, { timeout: 30_000 }).toBe(0)
   expect([...tokens].every((token) => /^Bearer .+/.test(token))).toBe(true)
