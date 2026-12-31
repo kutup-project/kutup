@@ -108,7 +108,7 @@ Both are cheapest before the wipe.
 
 | Feature | Proton | Kutup |
 |---|---|---|
-| Name search on the device | `modules/search/internal/` (SharedWorker, WASM, encrypted IndexedDB index, 50,000 entries, opt in) | 🟡 names decrypted in the browser and matched there (`search/SearchPage.tsx`, `editors/src/search.ts`), accents and Turkish i folded; rebuilt per visit, no stored index |
+| Name search on the device | `modules/search/internal/` (SharedWorker, WASM, encrypted IndexedDB index, 50,000 entries, opt in) | 🟡 names decrypted in the browser and matched there (`search/SearchPage.tsx`, `editors/src/search.ts`), accents and Turkish i folded; every file in one request, read once per visit (about 2 s for 10,000 files, so no stored index: [`../research/18-web-performance.md`](../research/18-web-performance.md)) |
 | Filters: type, date, shared, author | index entry fields (no filter UI) | 🟡 the toolbar's type, and on the results: modified (today, 7 days, 30 days, 12 months), location (My files, Shared with me), created by (me, others), shared by me; kept in the URL (`search/FilterBar.tsx`, `search/filters.ts`). No filter by a chosen person or a custom date range |
 | Content search | (none) | ❌ neither |
 
@@ -180,8 +180,9 @@ What people hit first, with whether the fix needs the server or the schema:
    ([`drive-invitations.md`](drive-invitations.md)). So is the browser
    notification. Still open: a mail.
 8. ~~**Search filters**~~ (type, date, location, creator, shared): built
-   (`features/search/FilterBar.tsx`). Still open: a stored encrypted index
-   for large Drives (client only).
+   (`features/search/FilterBar.tsx`). A stored encrypted index was measured
+   and is not needed for now
+   ([`../research/18-web-performance.md`](../research/18-web-performance.md)).
 9. ~~**Folder tree in the sidebar**~~: built (`features/drive/SidebarFolders.tsx`).
 10. ~~**Bookmarks**~~ (save a public link to Shared with me): built
     ([`drive-saved-links.md`](drive-saved-links.md)), no schema.

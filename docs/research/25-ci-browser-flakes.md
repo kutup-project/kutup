@@ -232,3 +232,15 @@ test waited exactly one); and a pass that failed waited the same minute.
 Also, a request that could not be deleted after its event was made lost the
 notice. The spec now waits for any word about the booking first, so a next
 failure's line tells a late one from a wrong one.
+
+## Not a browser: the group avatar's live test across the weekly key change, fixed 2026-12-31
+
+Master run 52861146513 failed in `chat_groups_live`
+(`a_groups_avatar_is_uploaded_named_and_served`) at 23:58:41 UTC on a
+Wednesday. A home's gateway config changes on Thursdays at 00:00 UTC and the
+new one is served from 23:58
+([research 23](23-group-gateway-weekly-hour.md)). The test fetched the config
+once, waited 62 seconds for an upload to lapse, and by then the home's notary
+named the new one. A client fetches the config again when a notary names
+another; the test's client now does too, and checks that what it gets is newer
+and named. The server and the clients were right.

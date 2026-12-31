@@ -304,6 +304,8 @@ export interface SearchIndex {
   index: FolderTree | undefined
   files: { folder: FolderView; file: FileView }[]
   loading: boolean
+  /** The files could not be listed: `files` is not everything. */
+  failed?: boolean
 }
 
 /**

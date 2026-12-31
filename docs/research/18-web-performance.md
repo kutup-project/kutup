@@ -371,3 +371,33 @@ Still open:
 - **OnlyOffice release build** in the fork (minified `sdk-all.js`, built web-apps): low value, see above.
 - **Cross-folder listing and change feed**, the encrypted local catalog, a crypto worker, and a shared static origin or CDN (Tier 3).
 - **HTTP/3:** needs UDP 443 open in the host firewall.
+
+## Drive search and long listings (2026-12-31)
+
+Drive's search asked for every folder's list by itself. It now takes all
+files in one request (`GET /drive/files`), as Office's home does; only a
+folder on another server, or one shared since, is asked for by itself.
+
+Would a stored, encrypted index (Proton's, opt in) make it faster still?
+Measured on 10,000 made-up files in one folder, headless Chromium on the
+development VM, the guard with test keys (no WASM in it):
+
+| Step | Before | After |
+|---|---|---|
+| Decrypting the names and details | 1.3 s | 1.3 s |
+| Remembering each file's metadata revision, first visit | 32.6 s | 2.6 s |
+| The same, later visits | 4.2 s | 0.8 s |
+| Matching a query | 0.02 s | 0.02 s |
+
+The time went to `RevisionGuard`, which took a browser lock and one or two
+IndexedDB transactions per file. It now answers everything asked at once in
+shared transactions of up to 1,000 entries. The check is the same: an older
+revision is refused, the higher of two at once stays (the comparison is made
+again inside the writing transaction, which other tabs wait for), and a
+revision counts as remembered only once its transaction commits. Every
+listing gains by it: a large folder, a photo library, contacts.
+
+**So no stored index for now.** About two seconds after the list arrives, for
+10,000 files, once per visit; a stored index would save the decryption at the
+price of a second encrypted copy of every name to keep right. To look at
+again if real Drives pass some 50,000 files.

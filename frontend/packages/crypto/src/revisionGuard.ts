@@ -54,6 +54,12 @@ export class OlderThanSeenError extends Error {
 export interface RevisionStore {
   get(entry: string): Promise<string | undefined>
   put(entry: string, sealed: string): Promise<void>
+  /**
+   * Reads an entry and stores what `next` makes of it (undefined: forgets
+   * it), with no other write of the entry in between, from other tabs too.
+   * When `next` throws, the entry stays and the call rejects with its error.
+   */
+  change(entry: string, next: (current: string | undefined) => string | undefined): Promise<void>
   /** Forgets an entry (a value the user chose to start over). */
   remove(entry: string): Promise<void>
 }
@@ -65,6 +71,11 @@ export function memoryRevisionStore(): RevisionStore {
     put: (key, revision) => {
       seen.set(key, revision)
       return Promise.resolve()
+    },
+    change: async (key, next) => {
+      const value = next(seen.get(key))
+      if (value === undefined) seen.delete(key)
+      else seen.set(key, value)
     },
     remove: (key) => {
       seen.delete(key)
@@ -102,37 +113,101 @@ export function indexedDbRevisionStore(): RevisionStore {
         resolve(null)
       }
     })))
+  const gets = batched<Get>(async (batch) => {
+    const database = await db()
+    if (!database) return void (await Promise.all(batch.map((one) => fallback.get(one.key).then(one.done, one.fail))))
+    const store = database.transaction(STORE, 'readonly').objectStore(STORE)
+    await Promise.all(
+      batch.map((one) => request<unknown>(store.get(one.key)).then((value) => one.done(typeof value === 'string' ? value : undefined), one.fail)),
+    )
+  })
+  const changes = batched<Change>(async (batch) => {
+    const database = await db()
+    if (!database) return void (await Promise.all(batch.map((one) => fallback.change(one.key, one.next).then(one.done, one.fail))))
+    // Done only once the transaction commits: a request's success comes
+    // first, and a page closed (or reloaded) in between loses the write.
+    const transaction = database.transaction(STORE, 'readwrite')
+    const store = transaction.objectStore(STORE)
+    const refused = new Map<Change, unknown>()
+    for (const one of batch) {
+      const read = store.get(one.key)
+      read.onsuccess = () => {
+        const current: unknown = read.result
+        let next: string | undefined
+        try {
+          next = one.next(typeof current === 'string' ? current : undefined)
+        } catch (error) {
+          // Refused by itself; the others go on.
+          refused.set(one, error)
+          return
+        }
+        if (next === undefined) store.delete(one.key)
+        else if (next !== current) store.put(next, one.key)
+      }
+    }
+    await new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve()
+      transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB write failed'))
+      transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB write aborted'))
+    })
+    for (const one of batch) {
+      if (refused.has(one)) one.fail(refused.get(one))
+      else one.done()
+    }
+  })
+  const change = (key: string, next: Change['next']) => new Promise<void>((done, fail) => changes({ key, next, done, fail }))
   return {
-    async get(key) {
-      const database = await db()
-      if (!database) return fallback.get(key)
-      const value = await request(database.transaction(STORE, 'readonly').objectStore(STORE).get(key))
-      return typeof value === 'string' ? value : undefined
-    },
-    async put(key, revision) {
-      const database = await db()
-      if (!database) return fallback.put(key, revision)
-      // Done only once the transaction commits: a request's success comes
-      // first, and a page closed (or reloaded) in between loses the write.
-      const transaction = database.transaction(STORE, 'readwrite')
-      transaction.objectStore(STORE).put(revision, key)
-      await new Promise<void>((resolve, reject) => {
-        transaction.oncomplete = () => resolve()
-        transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB write failed'))
-        transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB write aborted'))
-      })
-    },
-    async remove(key) {
-      const database = await db()
-      if (!database) return fallback.remove(key)
-      const transaction = database.transaction(STORE, 'readwrite')
-      transaction.objectStore(STORE).delete(key)
-      await new Promise<void>((resolve, reject) => {
-        transaction.oncomplete = () => resolve()
-        transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB write failed'))
-        transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB write aborted'))
-      })
-    },
+    get: (key) => new Promise((done, fail) => gets({ key, done, fail })),
+    change,
+    put: (key, revision) => change(key, () => revision),
+    remove: (key) => change(key, () => undefined),
+  }
+}
+
+interface Get {
+  key: string
+  done: (value: string | undefined) => void
+  fail: (error: unknown) => void
+}
+
+interface Change {
+  key: string
+  next: (current: string | undefined) => string | undefined
+  done: () => void
+  fail: (error: unknown) => void
+}
+
+/** How many entries one transaction takes: other tabs wait no longer than for these. */
+const MAX_BATCH = 1000
+
+/**
+ * Collects what is asked while the last batch runs into the next one: a
+ * listing of thousands of files checks them in a few transactions instead of
+ * one or two each. `run` settles every entry it is given; when it throws,
+ * all of them fail with its error.
+ */
+function batched<T extends { fail: (error: unknown) => void }>(run: (batch: T[]) => Promise<void>): (one: T) => void {
+  let waiting: T[] = []
+  let running = false
+  const drain = async () => {
+    // What is asked in the same turn goes together.
+    await Promise.resolve()
+    while (waiting.length > 0) {
+      const batch = waiting.slice(0, MAX_BATCH)
+      waiting = waiting.slice(MAX_BATCH)
+      try {
+        await run(batch)
+      } catch (error) {
+        for (const one of batch) one.fail(error)
+      }
+    }
+    running = false
+  }
+  return (one) => {
+    waiting.push(one)
+    if (running) return
+    running = true
+    void drain()
   }
 }
 
@@ -140,6 +215,16 @@ export function indexedDbRevisionStore(): RevisionStore {
 function checkRevision(revision: number): number {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error(`invalid revision ${revision}`)
   return revision
+}
+
+/** The revision an entry holds (0: none, or altered or moved: no better than deleted, which the disk allows anyway). */
+function revisionIn(keys: GuardKeys, entry: string, sealed: string | undefined): number {
+  if (!sealed) return 0
+  try {
+    return keys.openSeen(entry, sealed)
+  } catch {
+    return 0
+  }
 }
 
 export class RevisionGuard {
@@ -157,14 +242,7 @@ export class RevisionGuard {
   /** The highest revision seen of `scope`/`id` (0: none, or an entry that was altered). */
   async seen(scope: string, id: string): Promise<number> {
     const { keys, entry } = await this.entry(scope, id)
-    const sealed = await this.store.get(entry)
-    if (!sealed) return 0
-    try {
-      return keys.openSeen(entry, sealed)
-    } catch {
-      // Altered or moved: no better than deleted, which the disk allows anyway.
-      return 0
-    }
+    return revisionIn(keys, entry, await this.store.get(entry))
   }
 
   /**
@@ -174,13 +252,16 @@ export class RevisionGuard {
   async accept(scope: string, id: string, revision: number): Promise<void> {
     checkRevision(revision)
     const { keys, entry } = await this.entry(scope, id)
-    // One read-then-write at a time per entry, so two accepts at once
-    // cannot leave the lower of them stored.
-    await serialized(entry, async () => {
-      const seen = await this.seen(scope, id)
+    const newer = (sealed: string | undefined) => {
+      const seen = revisionIn(keys, entry, sealed)
       if (revision < seen) throw new OlderThanSeenError(scope, revision, seen)
-      if (revision > seen) await this.store.put(entry, keys.sealSeen(entry, revision))
-    })
+      return revision > seen
+    }
+    // Seen already, as nearly every value of a listing is: nothing to write.
+    if (!newer(await this.store.get(entry))) return
+    // Checked again where it is written, so two accepts at once cannot leave
+    // the lower of them stored.
+    await this.store.change(entry, (sealed) => (newer(sealed) ? keys.sealSeen(entry, revision) : sealed))
   }
 
   /**
@@ -190,7 +271,7 @@ export class RevisionGuard {
    */
   async reset(scope: string, id: string): Promise<void> {
     const { entry } = await this.entry(scope, id)
-    await serialized(entry, () => this.store.remove(entry))
+    await this.store.remove(entry)
   }
 
   /** The revision to seal a new value of `scope`/`id` at, written on top of `base`. */
@@ -204,8 +285,9 @@ const chains = new Map<string, Promise<unknown>>()
 /**
  * Runs `task` after every earlier task on `entry` in this page, and under the
  * browser's lock of the same name where there is one (other tabs too). Entry
- * names are keyed hashes of their purpose too, so the local chain pins
- * (`localChainPins`) share this.
+ * names are keyed hashes of their purpose too. The local chain pins
+ * (`localChainPins`) use it; the guard's own writes are one transaction each
+ * (`RevisionStore.change`).
  */
 export function serialized<T>(entry: string, task: () => Promise<T>): Promise<T> {
   const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
