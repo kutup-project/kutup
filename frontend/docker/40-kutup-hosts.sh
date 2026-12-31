@@ -133,7 +133,9 @@ strict_policy() {
     # (docs/plans/drive-office-previews.md).
     # Whiteboards, diagrams and maths (Excalidraw, mermaid, KaTeX) write
     # style attributes into the SVG and HTML they make.
+    # A HEIC or RAW picture's decrypted blob: URL is read back to convert it.
     drive)
+      connect="$connect blob:"
       frames="'self' $editor_origin $calendar_origin blob:"
       style_attrs="; style-src-attr 'unsafe-inline'"
       ;;
@@ -157,8 +159,9 @@ strict_policy() {
       style_attrs="; style-src-attr 'unsafe-inline'"
       ;;
     # Documents and PDFs open in the editor sandbox; viewers in blob: frames.
-    # Whiteboards, diagrams and maths, as in Drive.
+    # Whiteboards, diagrams, maths and converted pictures, as in Drive.
     office)
+      connect="$connect blob:"
       frames="$editor_origin blob:"
       style_attrs="; style-src-attr 'unsafe-inline'"
       ;;

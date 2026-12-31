@@ -399,16 +399,17 @@ The desktop Admin Overview's System card is hidden today because the backend doe
 | Backend: track process start time, parse cert expiry from TLS config | service-level |
 | Frontend: unhide the System card on `AdminOverviewTab` | `frontend/src/components/admin/AdminOverviewTab.tsx` |
 
-### Admin · Required-2FA + Drive-default-quota + trash-retention settings
+### Admin · Required 2FA
 
 `/admin/settings` now exposes registration, the default storage quota for
 new accounts (10 GiB until changed) and mailbox/temporary-media retention in
-desktop-width and mobile-width web layouts. Server-driven required 2FA and
-runtime trash retention remain unimplemented; their cards stay hidden.
+desktop-width and mobile-width web layouts. Trash retention is the site
+setting `drive.trash_retention_days`. Server-driven required 2FA remains
+unimplemented; its card stays hidden.
 
 | What's needed | Where |
 |---|---|
-| Backend: extend `admin_settings` JSON with `require_2fa_users`, `require_2fa_admins`, `default_storage_quota_bytes`, and `trash_retention_days` | `crates/kutup-server/src/handlers/admin.rs` |
+| Backend: extend `admin_settings` JSON with `require_2fa_users` and `require_2fa_admins` | `crates/kutup-server/src/handlers/admin.rs` |
 | Backend: enforce `require_2fa_users` on next sign-in (force-set TOTP within N days or block) | `crates/kutup-server/src/handlers/auth.rs` |
 | Backend: apply `default_storage_quota_bytes` when creating new users | `crates/kutup-server/src/handlers/admin.rs` |
 | Frontend: add the remaining controls without disturbing the shipped Chat-storage controls | `frontend/src/components/admin/AdminSettingsTab.tsx`, mobile equivalent |

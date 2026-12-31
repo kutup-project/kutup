@@ -16,7 +16,7 @@ import type { DriveSource, FileView, FolderView, UploadActions } from '@kutup/dr
 import { loadFolderFiles, useFolderFiles } from '@kutup/drive-core/files'
 import { useFolders } from '@kutup/drive-core/folders'
 import { useCreateFolder, useRenameFile, useRenameFolder, useSetFolderColor, useTrashFile, useTrashFolder } from '@kutup/drive-core/mutations'
-import { useEmptyTrash, usePurge, useRestore, useTrash } from '@kutup/drive-core/trash'
+import { useEmptyTrash, usePurge, useRestore, useTrash, useTrashRetention } from '@kutup/drive-core/trash'
 import type { DriveFile, Folder } from '@kutup/drive-core/model'
 import { uploadOne, useUploadActions } from './kutup/uploads/useUploadActions'
 import type { FolderIndex } from '@kutup/drive-core/folders'
@@ -101,6 +101,7 @@ export const kutupDriveSource: DriveSource = {
   useFolders,
   useFolderFiles: useFolderFiles as DriveSource['useFolderFiles'],
   useTrash,
+  useTrashRetention,
 
   useCreateFolder: useCreateFolder as DriveSource['useCreateFolder'],
   useRenameFolder: useRenameFolder as DriveSource['useRenameFolder'],

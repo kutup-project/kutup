@@ -261,6 +261,7 @@
     "replacedUnsentLost": "This document was replaced; your unsent changes were not kept."
   },
   "viewer": {
+    "imageConverting": "Preparing the image…",
     "imageUnreadable": "This browser can't display this image. Download it to open it on your device."
   },
   "publicFile": {

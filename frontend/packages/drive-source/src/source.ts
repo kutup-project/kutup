@@ -368,6 +368,8 @@ export interface DriveSourceBase {
   /** `live`: kept current while the page is in view. */
   useFolderFiles: (folder: FolderView | undefined, options?: { live?: boolean }) => UseQueryResult<FileView[]>
   useTrash: () => UseQueryResult<TrashedView[]>
+  /** Days an item stays in the trash before it is deleted for good; 0: until emptied. */
+  useTrashRetention: () => UseQueryResult<number>
 
   useCreateFolder: () => UseMutationResult<string, Error, { parent: FolderView; name: string }>
   useRenameFolder: () => UseMutationResult<void, Error, { folder: FolderView; name: string }>
