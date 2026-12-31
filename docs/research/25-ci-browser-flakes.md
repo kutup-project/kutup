@@ -244,3 +244,21 @@ once, waited 62 seconds for an upload to lapse, and by then the home's notary
 named the new one. A client fetches the config again when a notary names
 another; the test's client now does too, and checks that what it gets is newer
 and named. The server and the clients were right.
+
+## Spec 49 (Photos, an interrupted upload): an app bug, fixed 2026-12-31
+
+Master runs 50287693064 and 52889344811 failed at
+`49-resumable-uploads.spec.ts:173`: 120 seconds without a progress bar, no
+dialog or alert on the page.
+
+Photos' Upload button worked as soon as the account's Photos settings were
+here, not the folders. Files chosen in between were dropped with a toast
+("Your upload folder could not be made"). On a first visit that window is
+longest, as the root folder is made then; the test uploads right after it
+registers. Reproduced every time with the folder list held back 6 seconds.
+
+Files now wait for the whole library, with a toast saying so, and then go:
+the folders, and the photos too, since a photo chosen before the list was
+here was not recognised as one the library already has and went up twice. The
+same spec has the early upload as a test. The CI runs don't show the toast,
+so that this is what failed there is very likely, not proven.

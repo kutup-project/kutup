@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { MediaMetadataV1 } from '@kutup/crypto'
 import { hashBlob } from '@kutup/crypto/contentHash'
-import { cachedFolderIndex, foldersKey } from '@kutup/drive-core/folders'
+import { cachedFolderIndex, foldersKey, type FolderIndex } from '@kutup/drive-core/folders'
 import { useDriveIdentity } from '@kutup/drive-core/identity'
 import type { Folder } from '@kutup/drive-core/model'
 import { freeNameIn, uploadUnderFreeName } from '@kutup/drive-core/names'
@@ -13,6 +13,7 @@ import { storeThumbnails } from '@kutup/drive-core/thumbnails'
 import { classifyUploadError, isFolderKeyChanged } from '@kutup/drive-ui/uploadError'
 import { uploads } from '@kutup/drive-ui/uploadStore'
 import { looksLive, mediaKindOf, pairLivePhotos, readMedia } from '@kutup/files/media'
+import { useWhenReady } from './useWhenReady'
 import { matchSidecar, parseSidecar, sidecarKey, withSidecar, type Sidecar } from './takeout'
 import { thumbnailsOfImage, thumbnailsOfVideo } from '@kutup/files/thumbnails'
 import type { PendingUpload } from '@kutup/files/upload/pendingUploads'
@@ -60,7 +61,9 @@ class StillOutcome {
  * the video names it. Anything that is not a photo or a video is left out,
  * and the person is told.
  */
-export function useUploadPhotos(photos: readonly Photo[], preferences: PhotosPreferences | undefined) {
+export function useUploadPhotos(
+  { photos, index, preferences, loading, error }: { photos: readonly Photo[]; index: FolderIndex | undefined; preferences: PhotosPreferences | undefined; loading: boolean; error: boolean },
+) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const identity = useDriveIdentity()
@@ -80,11 +83,19 @@ export function useUploadPhotos(photos: readonly Photo[], preferences: PhotosPre
       .catch(() => {})
   }, [queryClient])
 
+  // Files can be chosen before the library is here (a slow first visit, where
+  // the root folder is made too). They wait for all of it: the folders, to
+  // know where to, and the photos, to know what is there already.
+  const me = identity.data
+  const ready = useMemo(() => (!loading && index && preferences && me ? { index, preferences, me } : undefined), [loading, index, preferences, me])
+  const whenReady = useWhenReady(ready, error || identity.isError)
+  const isReady = ready !== undefined
+
   const uploadFolder = useCallback(async (): Promise<Folder> => {
-    const me = identity.data
-    if (!me || !preferences) throw new Error('the library is not ready')
-    const index = cachedFolderIndex(queryClient)
-    if (!index) throw new Error('the library is not ready')
+    const early = isReady ? undefined : toast.loading(t('upload.waitingForLibrary'))
+    const { index, preferences, me } = await whenReady().finally(() => {
+      if (early !== undefined) toast.dismiss(early)
+    })
     const id = await ensureUploadFolder(index, preferences, me, (next) => save.mutateAsync(next))
     let folder = index.byId.get(id)
     if (!folder) {
@@ -93,7 +104,7 @@ export function useUploadPhotos(photos: readonly Photo[], preferences: PhotosPre
     }
     if (!folder?.key) throw new Error('the upload folder is not available')
     return folder
-  }, [identity.data, preferences, queryClient, save])
+  }, [isReady, whenReady, queryClient, save, t])
 
   /**
    * One file. `still` is the upload its live photo video waits for; `done`

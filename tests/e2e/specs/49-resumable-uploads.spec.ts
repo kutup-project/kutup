@@ -175,6 +175,29 @@ async function interruptedIn(page: Page, name: string, start: () => Promise<void
   await expect(page.getByRole('region', { name: 'Interrupted uploads' }).getByText(name, { exact: true })).toBeVisible({ timeout: 60_000 })
 }
 
+test('Photos: a file chosen before the folders are here is uploaded once they are', async ({ browser }, testInfo) => {
+  const account = newAccount('photoearly', PASSWORD)
+  const context = await browser.newContext()
+  await registerAccount(context, account)
+  const page = await context.newPage()
+  // A slow first visit: the folder list (and the root made after it) comes late.
+  let late = 0
+  await context.route('**/api/v1/drive/collections?**', async (route) => {
+    if (route.request().method() === 'GET' && late++ === 0) await new Promise((resolve) => setTimeout(resolve, 6_000))
+    await route.continue()
+  })
+  await page.goto(appUrl('photos'))
+  const upload = page.getByRole('button', { name: 'Upload', exact: true }).first()
+  await expect(upload).toBeEnabled({ timeout: 120_000 })
+  const path = testInfo.outputPath(`early-${Date.now()}.webm`)
+  await writeFile(path, MB)
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), upload.click()])
+  await chooser.setFiles(path)
+  await expect(page.getByText('Uploads complete')).toBeVisible({ timeout: 60_000 })
+  expect(late).toBeGreaterThan(0)
+  await context.close()
+})
+
 test('Photos: an upload interrupted by a reload goes on', async ({ browser }, testInfo) => {
   test.slow()
   const account = newAccount('photoresume', PASSWORD)
