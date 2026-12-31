@@ -122,6 +122,8 @@ export interface LinkRow {
   /** The owner's optional label for it (Proton's), sealed to the calendar key and signed. */
   purpose?: SealedMetadata | null
   createdAt: string
+  /** Why an administrator blocked the calendar's links; absent or null while they aren't. */
+  blockedReason?: string | null
 }
 
 /** Proton's limit on a link's label; kutup-crypto refuses a longer one. */

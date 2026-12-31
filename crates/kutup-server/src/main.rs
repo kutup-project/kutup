@@ -2770,6 +2770,15 @@ fn build_router(state: AppState) -> Router {
                     "/api/v1/admin/public-links/:id/block",
                     post(link_reports::block_link).delete(link_reports::unblock_link),
                 )
+                .route(
+                    "/api/v1/admin/calendar-links/:id/block",
+                    post(link_reports::block_calendar).delete(link_reports::unblock_calendar),
+                )
+                .route(
+                    "/api/v1/admin/booking-pages/:id/block",
+                    post(link_reports::block_booking_page)
+                        .delete(link_reports::unblock_booking_page),
+                )
                 .route("/api/v1/admin/feedback", get(feedback::list_feedback))
                 .route(
                     "/api/v1/admin/feedback/:id/resolve",

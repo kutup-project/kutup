@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { useQuery } from '@tanstack/react-query'
 import { useCalendarMutation, type Calendar } from '@kutup/calendar-core/api'
 import { useMailAccount } from '@kutup/mail-core/api'
+import { conflictCode } from '@kutup/session/opaque'
 import { useRequiredSession } from '@kutup/session/store'
 import { Alert } from '@kutup/ui/components/alert'
 import { Button } from '@kutup/ui/components/button'
@@ -69,6 +70,7 @@ export function LinksPanel({ calendar }: { calendar: Calendar }) {
   return (
     <div className="mt-4 space-y-4">
       <p className="text-sm text-muted-foreground">{t('sharing.links.description')}</p>
+      {links.data?.some((link) => link.blockedReason) ? <Alert variant="warn">{t('sharing.links.blocked')}</Alert> : null}
       {links.isPending ? (
         <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
       ) : links.isError ? (
@@ -210,7 +212,7 @@ function CreateLinkDialog({ calendar, queryAllowed, onClose }: { calendar: Calen
         )}
         {make.error ? (
           <Alert variant="error">
-            {make.error instanceof TooManyLinks ? t('sharing.links.full', { count: make.error.limit }) : apiErrorMessage(make.error, t('sharing.links.createFailed'))}
+            {conflictCode(make.error) === 'targetBlocked' ? t('sharing.links.blocked') : make.error instanceof TooManyLinks ? t('sharing.links.full', { count: make.error.limit }) : apiErrorMessage(make.error, t('sharing.links.createFailed'))}
           </Alert>
         ) : null}
         <DialogFooter>

@@ -1481,6 +1481,8 @@ pub struct LinkView {
     pub purpose: Option<SealedMetadataV1>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: time::OffsetDateTime,
+    /// Why an operator blocked the calendar's links; none while they aren't.
+    pub blocked_reason: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -1496,13 +1498,16 @@ type LinkRow = (
     Option<Vec<u8>>,
     Option<String>,
     time::OffsetDateTime,
+    Option<String>,
 );
 
 const LINK_COLUMNS: &str = "id, kind, secret, purpose_key_packet,
-    purpose_data_packet, purpose_signature, created_at";
+    purpose_data_packet, purpose_signature, created_at,
+    (SELECT b.reason FROM calendar_link_blocks b WHERE b.calendar_id = calendar_links.calendar_id
+      ORDER BY (b.reason = 'legalOrder') DESC, b.blocked_at LIMIT 1)";
 
 fn link_view(row: LinkRow) -> LinkView {
-    let (id, kind, secret, key_packet, data_packet, signature, created_at) = row;
+    let (id, kind, secret, key_packet, data_packet, signature, created_at, blocked_reason) = row;
     LinkView {
         id,
         kind,
@@ -1516,6 +1521,7 @@ fn link_view(row: LinkRow) -> LinkView {
             _ => None,
         },
         created_at,
+        blocked_reason,
     }
 }
 
@@ -1586,7 +1592,7 @@ pub struct LinkCreate {
         (status = 201, body = LinkView),
         (status = 400, description = "An envelope doesn't check"),
         (status = 403, description = "Only the owner, while public sharing is on; query links off"),
-        (status = 409, description = "The link limit, or the id is in use"),
+        (status = 409, description = "The link limit, the id is in use, or an operator blocked the calendar's links (targetBlocked)"),
     )
 )]
 pub async fn create_link(
@@ -1621,6 +1627,14 @@ pub async fn create_link(
     // A calendar from a URL is read-only and isn't shared (E5a).
     crate::handlers::calendar_feeds::refuse_feed(&mut *tx, id).await?;
     let (newest, generations) = owned_calendar(&mut tx, user_id, id).await?;
+    let blocked = crate::public_sharing::calendar_blocked(
+        &state.pool,
+        crate::public_sharing::CalendarPublication::Calendar(id),
+    )
+    .await?;
+    if let Some(reason) = blocked {
+        return Err(crate::public_sharing::target_blocked(&reason));
+    }
     if let Some(purpose) = &purpose {
         let public_key: Vec<u8> = sqlx::query_scalar(
             "SELECT public_key FROM calendar_keys WHERE calendar_id = $1 AND key_generation = $2",

@@ -120,7 +120,13 @@ async fn open_link(
     let Some((calendar, kind, owner, proof_hash)) = row else {
         return Err(not_found());
     };
-    crate::public_sharing::ensure_calendar_link_up(&state.pool, owner, viewer.is_some()).await?;
+    crate::public_sharing::ensure_calendar_link_up(
+        &state.pool,
+        owner,
+        crate::public_sharing::CalendarPublication::Calendar(calendar),
+        viewer.is_some(),
+    )
+    .await?;
     Ok(Link {
         id: link,
         calendar,

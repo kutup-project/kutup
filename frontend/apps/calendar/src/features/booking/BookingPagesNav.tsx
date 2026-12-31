@@ -32,7 +32,7 @@ function PageRow({ page, onEdit, onDelete }: { page: BookingPage; onEdit: () => 
     <li className="group flex items-center gap-2 rounded-md px-3 py-1.5 text-sm hover:bg-chrome-accent/60" data-testid="booking-page-row">
       <CalendarClock className="size-4 shrink-0 text-chrome-muted" aria-hidden />
       <span className="min-w-0 flex-1 truncate">{page.text.title}</span>
-      {page.paused ? <span className="text-xs text-chrome-muted">{t('booking.paused')}</span> : null}
+      {page.blockedReason ? <span className="text-xs text-destructive" title={t('booking.blockedHint')}>{t('booking.blocked')}</span> : page.paused ? <span className="text-xs text-chrome-muted">{t('booking.paused')}</span> : null}
       {page.openRequests > 0 ? (
         <span className="rounded-full bg-chrome-accent px-1.5 text-xs" aria-label={t('booking.waiting', { count: page.openRequests })}>
           {page.openRequests}

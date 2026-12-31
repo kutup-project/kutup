@@ -132,10 +132,15 @@ pub async fn ensure_target_open(
         .fetch_one(pool)
         .await?;
     match blocked {
-        Some(reason) => Err(AppError::conflict("an operator blocked links to this")
-            .with_details(json!({ "code": "targetBlocked", "reason": reason }))),
+        Some(reason) => Err(target_blocked(&reason)),
         None => Ok(()),
     }
+}
+
+/// A new link to what an operator blocked.
+pub fn target_blocked(reason: &str) -> AppError {
+    AppError::conflict("an operator blocked links to this")
+        .with_details(json!({ "code": "targetBlocked", "reason": reason }))
 }
 
 /// Whether `owner` may make a public link now: `403 sharingOff` while
@@ -195,13 +200,41 @@ pub async fn ensure_link_up(pool: &PgPool, token: &str, signed_in: bool) -> AppR
     Ok(())
 }
 
+/// What a calendar's public address shows.
+#[derive(Clone, Copy, Debug)]
+pub enum CalendarPublication {
+    /// A calendar, by any of its links.
+    Calendar(uuid::Uuid),
+    BookingPage(uuid::Uuid),
+}
+
+/// Why an operator blocked it: a block on one of a calendar's links is on
+/// all of them, new ones too; a booking page's is its own.
+pub async fn calendar_blocked(
+    pool: &PgPool,
+    what: CalendarPublication,
+) -> Result<Option<String>, sqlx::Error> {
+    let (sql, id) = match what {
+        CalendarPublication::Calendar(id) => (
+            "SELECT reason FROM calendar_link_blocks WHERE calendar_id = $1
+              ORDER BY (reason = 'legalOrder') DESC, blocked_at LIMIT 1",
+            id,
+        ),
+        CalendarPublication::BookingPage(id) => (
+            "SELECT reason FROM calendar_link_blocks WHERE kind = 'bookingPage' AND link_id = $1",
+            id,
+        ),
+    };
+    sqlx::query_scalar(sql).bind(id).fetch_optional(pool).await
+}
+
 /// The same answers for a calendar's link (docs/plans/calendar-e3.md §3),
-/// which has no token row of Drive's: its owner's account must be active,
-/// and sharing on for the site and the owner. A calendar link is never
-/// blocked or taken down one by one; deleting it is its owner's.
+/// which has no token row of Drive's: `what` not blocked by an operator, its
+/// owner's account active, and sharing on for the site and the owner.
 pub async fn ensure_calendar_link_up(
     pool: &PgPool,
     owner: uuid::Uuid,
+    what: CalendarPublication,
     signed_in: bool,
 ) -> AppResult<()> {
     let (active, account_sharing): (bool, Option<i64>) = sqlx::query_as(
@@ -216,6 +249,9 @@ pub async fn ensure_calendar_link_up(
     let site = site(pool).await?;
     if site == PublicSharing::SignedIn && !signed_in {
         return Err(sign_in_required());
+    }
+    if let Some(reason) = calendar_blocked(pool, what).await? {
+        return Err(link_blocked(&reason));
     }
     if !active {
         return Err(crate::handlers::link_reports::link_removed());

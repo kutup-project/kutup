@@ -13,7 +13,7 @@ import { apiErrorMessage } from '@kutup/ui/lib/apiError'
 import { formatInstant } from '@kutup/ui/lib/format'
 import { useBlockedLinks, useFoundLink, useUnblockLink, type AdminPublicLink } from './api'
 import { BlockLinkDialog } from './BlockLinkDialog'
-import { linkToken } from './linkToken'
+import { linkToken, type PublicLinkName } from './linkToken'
 
 /**
  * Blocking a link nobody reported, by its address (as a court order names
@@ -22,7 +22,7 @@ import { linkToken } from './linkToken'
 export function BlockedLinks() {
   const { t } = useTranslation()
   const [address, setAddress] = useState('')
-  const [token, setToken] = useState<string | null>(null)
+  const [token, setToken] = useState<PublicLinkName | null>(null)
   const [invalid, setInvalid] = useState(false)
   const [blocking, setBlocking] = useState<AdminPublicLink | null>(null)
   const found = useFoundLink(token)
@@ -32,7 +32,7 @@ export function BlockedLinks() {
     event.preventDefault()
     const next = linkToken(address)
     setInvalid(next === null)
-    if (next !== null && next === token) void found.refetch()
+    if (next !== null && next.kind === token?.kind && next.token === token.token) void found.refetch()
     setToken(next)
   }
 
@@ -57,16 +57,23 @@ export function BlockedLinks() {
         {blocked.data?.length === 0 ? <p className="text-sm text-muted-foreground">{t('admin.links.noneBlocked')}</p> : null}
         <ul className="space-y-3">
           {blocked.data?.map((link) => (
-            <li key={link.shareId}>
+            <li key={`${link.shareType}/${link.shareId}`}>
               <LinkCard link={link} />
             </li>
           ))}
         </ul>
       </section>
-      {blocking ? <BlockLinkDialog shareId={blocking.shareId} ownerUsername={blocking.ownerUsername} onClose={() => setBlocking(null)} /> : null}
+      {blocking ? <BlockLinkDialog link={blocking} onClose={() => setBlocking(null)} /> : null}
     </div>
   )
 }
+
+const LABELS = {
+  file: 'admin.reports.fileLink',
+  collection: 'admin.reports.folderLink',
+  calendar: 'admin.links.calendar',
+  bookingPage: 'admin.links.bookingPage',
+} as const
 
 function LinkCard({ link, onBlock }: { link: AdminPublicLink; onBlock?: () => void }) {
   const { t, i18n } = useTranslation()
@@ -83,7 +90,7 @@ function LinkCard({ link, onBlock }: { link: AdminPublicLink; onBlock?: () => vo
         </dd>
         <dt className="text-muted-foreground">{t('admin.reports.link')}</dt>
         <dd>
-          {t(link.shareType === 'file' ? 'admin.reports.fileLink' : 'admin.reports.folderLink', { date: formatInstant(link.createdAt, i18n.language) })}
+          {t(LABELS[link.shareType], { date: formatInstant(link.createdAt, i18n.language) })}
           {link.removedAt ? ` · ${t('admin.reports.linkRemoved')}` : ''}
           {link.blockedReason ? ` · ${t(`admin.reports.blockedAs.${link.blockedReason}`)}` : ''}
         </dd>
@@ -109,7 +116,7 @@ function LinkCard({ link, onBlock }: { link: AdminPublicLink; onBlock?: () => vo
             className="ml-auto"
             loading={unblock.isPending}
             onClick={() =>
-              unblock.mutate(link.shareId, {
+              unblock.mutate(link, {
                 onSuccess: () => toast.success(t('admin.reports.unblocked')),
                 onError: (error) => toast.error(apiErrorMessage(error, t('admin.reports.actionFailed'))),
               })

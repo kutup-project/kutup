@@ -842,7 +842,7 @@
     "links": {
       "tab": "Bağlantı engelle",
       "address": "Bağlantının adresi",
-      "addressHint": "Kimsenin bildirmediği, örneğin bir mahkeme kararında geçen bağlantı için. Drive, Photos ve Office bağlantıları. Sunucuya yalnızca bağlantıyı belirten kısım gönderilir; anahtarı bu tarayıcıda kalır.",
+      "addressHint": "Kimsenin bildirmediği, örneğin bir mahkeme kararında geçen bağlantı için. Drive, Photos, Office ve Takvim bağlantıları ile randevu sayfaları. Sunucuya yalnızca bağlantıyı belirten kısım gönderilir; anahtarı bu tarayıcıda kalır.",
       "invalid": "Bu, herkese açık bir bağlantının adresi değil.",
       "find": "Bul",
       "notFound": "Burada böyle bir bağlantı yok. Sahibi kaldırmış olabilir.",
@@ -850,7 +850,10 @@
       "noneBlocked": "Engellenen bağlantı yok.",
       "blockedAt": "Engellenme",
       "reference": "Referans",
-      "blockedByOther": "Zaten açılmıyor: aynı dosyaya veya klasöre giden başka bir bağlantı engellenmiş."
+      "blockedByOther": "Zaten açılmıyor: aynı dosyaya, klasöre veya takvime giden başka bir bağlantı engellenmiş.",
+      "calendar": "Takvim bağlantısı, oluşturulma: {{date}}",
+      "bookingPage": "Randevu sayfası, oluşturulma: {{date}}",
+      "wholeCalendar": "Bu takvimin bütün bağlantıları açılmaz olur ve sahibi yenisini oluşturamaz."
     },
     "reports": {
       "block": "Bağlantıyı engelle",

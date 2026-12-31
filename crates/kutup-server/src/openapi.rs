@@ -438,6 +438,10 @@ All file content and metadata are encrypted client-side; the server stores only 
         crate::handlers::link_reports::list_blocked_links,
         crate::handlers::link_reports::block_link,
         crate::handlers::link_reports::unblock_link,
+        crate::handlers::link_reports::block_calendar,
+        crate::handlers::link_reports::unblock_calendar,
+        crate::handlers::link_reports::block_booking_page,
+        crate::handlers::link_reports::unblock_booking_page,
         // --- Drive federation (shared signed stack + per-share capability) ---
         crate::handlers::accounts::by_id,
         crate::handlers::accounts::fed_by_id,

@@ -367,6 +367,7 @@
       "copied": "Copied",
       "copyFailed": "It couldn't be copied: select it and copy it yourself.",
       "created": "Created {{date}}",
+      "blocked": "An administrator of this server blocked this calendar's links: they don't open, and you can't make new ones.",
       "show": "Copy",
       "showFailed": "The link couldn't be opened.",
       "delete": "Delete link",
@@ -484,6 +485,14 @@
       "unreadable": {
         "title": "This calendar can't be opened",
         "body": "The link may have been changed on the way. Copy the whole link again, or ask its owner for a new one."
+      },
+      "blocked": {
+        "title": "This link was blocked",
+        "body": "An administrator of this server blocked it."
+      },
+      "blockedLegal": {
+        "title": "This link is unavailable for legal reasons",
+        "body": "An administrator of this server blocked it under a legal order."
       },
       "events": "The events couldn't be loaded. Try again."
     }
@@ -808,6 +817,8 @@
     "pause": "Pause",
     "resume": "Resume",
     "paused": "Paused",
+    "blocked": "Blocked",
+    "blockedHint": "An administrator of this server blocked this page: its link doesn't open.",
     "delete": "Delete",
     "deleteTitle": "Delete “{{name}}”?",
     "deleteText": "Its link stops working, and bookings not yet added to your calendar are dropped. Events already made stay.",

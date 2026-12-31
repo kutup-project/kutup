@@ -603,3 +603,204 @@ fn booking_pages_offer_hold_and_complete_slots() {
         );
     }
 }
+
+/// An operator's block on one booking page, and on a calendar's link: found
+/// by the address's id, refused to visitors, and not gone around by making
+/// another link; lifted, both open again (docs/plans/server-personal-data.md,
+/// A11).
+#[test]
+fn an_operator_blocks_a_booking_page_and_a_calendars_links() {
+    let Some(base) = live() else { return };
+    let Ok(admin) = std::env::var("KUTUP_LIVE_ADMIN") else {
+        eprintln!("KUTUP_LIVE_ADMIN unset; skipping");
+        return;
+    };
+    let c = client();
+    let (name, password) = admin.split_once(':').expect("name:password");
+    let admin = admin_token(&c, &base, password, name);
+    let owner = person(&c, &base);
+    let (work, _) = make_calendar(&c, &base, &owner, "Work");
+    let (home, _) = make_calendar(&c, &base, &owner, "Home");
+    let day = (time::OffsetDateTime::now_utc().unix_timestamp() / 86_400 + 1) * 86_400;
+    let rules = || one_off(day + 36_000, day + 43_200);
+    let (page, body) = page_body(&owner, &work, rules(), &[]);
+    assert_eq!(
+        create_page(&c, &base, &owner, &body).status(),
+        StatusCode::CREATED
+    );
+    let (other_page, body) = page_body(&owner, &work, rules(), &[]);
+    assert_eq!(
+        create_page(&c, &base, &owner, &body).status(),
+        StatusCode::CREATED
+    );
+    let links = |calendar: &str| format!("{base}/api/v1/calendar/calendars/{calendar}/links");
+    let make_link = |calendar: &str| {
+        let id = uuid::Uuid::new_v4().to_string();
+        let r = bearer(c.post(links(calendar)), &owner.user.token)
+            .json(&json!({ "id": id, "kind": "busy" }))
+            .send()
+            .unwrap();
+        (id, r)
+    };
+    let (link, r) = make_link(&work);
+    assert_eq!(r.status(), StatusCode::CREATED);
+    let (second, _) = make_link(&work);
+    let (elsewhere, _) = make_link(&home);
+    // Every public answer of a link: its page, its times and its feed.
+    let visit = |link: &str| -> Vec<(StatusCode, String)> {
+        [
+            "",
+            "/busy?start=2026-12-05T00:00:00Z&end=2026-12-06T00:00:00Z",
+            "/calendar.ics",
+        ]
+        .iter()
+        .map(|rest| {
+            let r = c
+                .get(format!("{base}/api/v1/calendar/links/{link}{rest}"))
+                .send()
+                .unwrap();
+            if r.status() == StatusCode::OK {
+                (StatusCode::OK, String::new())
+            } else {
+                code(r)
+            }
+        })
+        .collect()
+    };
+    let open = |answers: &[(StatusCode, String)]| answers.iter().all(|a| a.0 == StatusCode::OK);
+    assert!(open(&visit(&link)));
+
+    let lookup = |kind: &str, id: &str| {
+        bearer(
+            c.post(format!("{base}/api/v1/admin/public-links/lookup")),
+            &admin,
+        )
+        .json(&json!({ "kind": kind, "token": id }))
+        .send()
+        .unwrap()
+    };
+    let found: Value = lookup("calendar", &link).json().unwrap();
+    assert_eq!(found["ownerAccountId"], owner.user.id.as_str());
+    assert_eq!(found["shareType"], "calendar");
+    // An id is looked for only as what the address says it is.
+    assert_eq!(lookup("bookingPage", &link).status(), StatusCode::NOT_FOUND);
+    assert_eq!(lookup("calendar", "x").status(), StatusCode::NOT_FOUND);
+    assert_eq!(lookup("bookingPage", &page.id).status(), StatusCode::OK);
+
+    let block_url = |of: &str, id: &str| format!("{base}/api/v1/admin/{of}/{id}/block");
+    let block = |of: &str, id: &str, by: &str, reason: &str| {
+        bearer(c.post(block_url(of, id)), by)
+            .json(&json!({ "reason": reason, "reference": "order 19" }))
+            .send()
+            .unwrap()
+            .status()
+    };
+    assert_eq!(
+        block("calendar-links", &link, &owner.user.token, "legalOrder"),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        block("calendar-links", &link, &admin, "whim"),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        block("calendar-links", &page.id, &admin, "legalOrder"),
+        StatusCode::NOT_FOUND
+    );
+
+    // A calendar's link: with it the calendar's others and new ones, not
+    // another calendar's.
+    assert_eq!(
+        block("calendar-links", &link, &admin, "legalOrder"),
+        StatusCode::NO_CONTENT
+    );
+    let legal = (
+        StatusCode::UNAVAILABLE_FOR_LEGAL_REASONS,
+        "linkBlocked".to_owned(),
+    );
+    for id in [&link, &second] {
+        assert!(visit(id).iter().all(|a| *a == legal), "{:?}", visit(id));
+    }
+    assert!(open(&visit(&elsewhere)));
+    let refused = (StatusCode::CONFLICT, "targetBlocked".to_owned());
+    assert_eq!(code(make_link(&work).1), refused);
+    let listed: Value = bearer(c.get(links(&work)), &owner.user.token)
+        .send()
+        .unwrap()
+        .json()
+        .unwrap();
+    assert_eq!(listed["links"][0]["blockedReason"], "legalOrder");
+    // Deleting the link doesn't end the block, nor hide it.
+    let r = bearer(
+        c.delete(format!("{}/{link}", links(&work))),
+        &owner.user.token,
+    )
+    .send()
+    .unwrap();
+    assert_eq!(r.status(), StatusCode::NO_CONTENT);
+    assert_eq!(code(make_link(&work).1), refused);
+    let blocked = || -> Vec<String> {
+        let all: Value = bearer(
+            c.get(format!("{base}/api/v1/admin/public-links/blocked")),
+            &admin,
+        )
+        .send()
+        .unwrap()
+        .json()
+        .unwrap();
+        all.as_array()
+            .unwrap()
+            .iter()
+            .map(|l| l["shareId"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert!(blocked().contains(&link));
+    assert_eq!(
+        lookup("calendar", &link).json::<Value>().unwrap()["blockedReference"],
+        "order 19"
+    );
+
+    // A booking page: itself alone. Blocked for abuse it is gone, not 451.
+    assert_eq!(public(&c, &base, &page, "", None).status(), StatusCode::OK);
+    assert_eq!(
+        block("booking-pages", &page.id, &admin, "abuse"),
+        StatusCode::NO_CONTENT
+    );
+    let gone = (StatusCode::GONE, "linkBlocked".to_owned());
+    assert_eq!(code(public(&c, &base, &page, "", None)), gone);
+    let times = format!("/slots?from={day}&to={}", day + 86_400);
+    assert_eq!(code(public(&c, &base, &page, &times, None)), gone);
+    // A request from a page opened before the block.
+    let r = c
+        .post(format!(
+            "{base}/api/v1/calendar/booking/{}/requests",
+            page.id
+        ))
+        .header(
+            "X-Kutup-Booking-Proof",
+            booking::booking_access_proof_text(&page.secret, &page.id).unwrap(),
+        )
+        .json(&json!({ "start": day + 36_000, "sealed": b64(b"sealed") }))
+        .send()
+        .unwrap();
+    assert_eq!(code(r), gone);
+    assert_eq!(
+        public(&c, &base, &other_page, "", None).status(),
+        StatusCode::OK
+    );
+    assert!(blocked().contains(&page.id));
+
+    let lift = |of: &str, id: &str| {
+        bearer(c.delete(block_url(of, id)), &admin)
+            .send()
+            .unwrap()
+            .status()
+    };
+    assert_eq!(lift("booking-pages", &page.id), StatusCode::NO_CONTENT);
+    assert_eq!(lift("calendar-links", &link), StatusCode::NO_CONTENT);
+    assert_eq!(lift("calendar-links", &link), StatusCode::NOT_FOUND);
+    assert_eq!(public(&c, &base, &page, "", None).status(), StatusCode::OK);
+    assert!(open(&visit(&second)));
+    assert_eq!(make_link(&work).1.status(), StatusCode::CREATED);
+    purge_accounts(&c, &base, &[&owner.user]);
+}

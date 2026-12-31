@@ -416,7 +416,7 @@ pub async fn remove_reported_link(
 #[serde(rename_all = "camelCase")]
 pub struct AdminPublicLink {
     share_id: Uuid,
-    /// `collection` (a folder or an album) or `file`.
+    /// `collection` (a folder or an album), `file`, `calendar` or `bookingPage`.
     share_type: String,
     #[serde(with = "time::serde::rfc3339")]
     #[schema(value_type = String, format = DateTime)]
@@ -434,7 +434,7 @@ pub struct AdminPublicLink {
     blocked_reason: Option<String>,
     blocked_reference: Option<String>,
     /// Why it doesn't open, by its own block or another link's to the same
-    /// file or folder.
+    /// file, folder or calendar.
     target_blocked_reason: Option<String>,
     owner_account_id: Uuid,
     owner_username: String,
@@ -450,13 +450,69 @@ const ADMIN_LINK_SQL: &str =
             u.state = 'active' AS owner_is_active
        FROM drive_public_shares p JOIN accounts u ON u.id = p.owner_account_id";
 
+/// The calendar links and booking pages `source` names, as [`ADMIN_LINK_SQL`].
+fn calendar_links_sql(source: &str) -> String {
+    format!(
+        "WITH l AS ({source})
+         SELECT l.link_id AS share_id, l.kind AS share_type, l.created_at,
+                NULL::timestamptz AS expires_at, NULL::timestamptz AS removed_at,
+                b.blocked_at, b.reason AS blocked_reason, b.reference AS blocked_reference,
+                COALESCE(b.reason, (SELECT o.reason FROM calendar_link_blocks o
+                                     WHERE o.calendar_id = l.calendar_id
+                                     ORDER BY (o.reason = 'legalOrder') DESC, o.blocked_at LIMIT 1))
+                  AS target_blocked_reason,
+                u.id AS owner_account_id, COALESCE(u.username, '') AS owner_username,
+                u.state = 'active' AS owner_is_active
+           FROM l JOIN accounts u ON u.id = l.owner_account_id
+           LEFT JOIN calendar_link_blocks b ON b.kind = l.kind AND b.link_id = l.link_id"
+    )
+}
+
+/// The one of kind `$1` with id `$2`; a blocked one its owner deleted too.
+const ONE_CALENDAR_LINK: &str =
+    "SELECT 'calendar' AS kind, k.id AS link_id, k.created_at, c.owner_account_id, k.calendar_id
+       FROM calendar_links k JOIN calendars c ON c.id = k.calendar_id
+      WHERE $1 = 'calendar' AND k.id = $2
+     UNION
+     SELECT 'bookingPage', p.id, p.created_at, p.account_id, NULL
+       FROM calendar_booking_pages p WHERE $1 = 'bookingPage' AND p.id = $2
+     UNION
+     SELECT kind, link_id, link_created_at, owner_account_id, calendar_id
+       FROM calendar_link_blocks WHERE kind = $1 AND link_id = $2";
+
+/// What an address names.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PublicLinkKind {
+    /// Drive's, Photos' or Office's (`/s/{token}`).
+    #[default]
+    Share,
+    /// A calendar's (`/l/{id}`, or its feed's address).
+    Calendar,
+    /// `/book/{id}`.
+    BookingPage,
+}
+
 /// `POST /api/v1/admin/public-links/lookup` body.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LookupLinkRequest {
-    /// The address's token (`/s/{token}`). The part after `#` is the link's
-    /// key: a client never sends it.
+    #[serde(default)]
+    kind: PublicLinkKind,
+    /// The address's token or id. The part after `#` (or a feed's `key`) is
+    /// the link's key: a client never sends it.
     token: String,
+}
+
+async fn calendar_link(pool: &PgPool, kind: &str, id: &str) -> AppResult<Option<AdminPublicLink>> {
+    let Ok(id) = Uuid::parse_str(id) else {
+        return Ok(None);
+    };
+    Ok(sqlx::query_as(&calendar_links_sql(ONE_CALENDAR_LINK))
+        .bind(kind)
+        .bind(id)
+        .fetch_optional(pool)
+        .await?)
 }
 
 /// `POST /api/v1/admin/public-links/lookup` — the public link an address
@@ -475,11 +531,18 @@ pub async fn lookup_link(
     _admin: AdminAccount,
     Json(req): Json<LookupLinkRequest>,
 ) -> AppResult<Response> {
-    let link: Option<AdminPublicLink> =
-        sqlx::query_as(&format!("{ADMIN_LINK_SQL} WHERE p.token = $1"))
-            .bind(&req.token)
-            .fetch_optional(&state.pool)
-            .await?;
+    let link: Option<AdminPublicLink> = match req.kind {
+        PublicLinkKind::Share => {
+            sqlx::query_as(&format!("{ADMIN_LINK_SQL} WHERE p.token = $1"))
+                .bind(&req.token)
+                .fetch_optional(&state.pool)
+                .await?
+        }
+        PublicLinkKind::Calendar => calendar_link(&state.pool, "calendar", &req.token).await?,
+        PublicLinkKind::BookingPage => {
+            calendar_link(&state.pool, "bookingPage", &req.token).await?
+        }
+    };
     let link = link.ok_or_else(|| AppError::not_found("not found"))?;
     Ok(Json(link).into_response())
 }
@@ -497,11 +560,23 @@ pub async fn list_blocked_links(
     State(state): State<AppState>,
     _admin: AdminAccount,
 ) -> AppResult<Response> {
-    let links: Vec<AdminPublicLink> = sqlx::query_as(&format!(
+    let mut links: Vec<AdminPublicLink> = sqlx::query_as(&format!(
         "{ADMIN_LINK_SQL} WHERE p.blocked_at IS NOT NULL ORDER BY p.blocked_at DESC LIMIT 500"
     ))
     .fetch_all(&state.pool)
     .await?;
+    let calendars: Vec<AdminPublicLink> = sqlx::query_as(&format!(
+        "{} ORDER BY b.blocked_at DESC LIMIT 500",
+        calendar_links_sql(
+            "SELECT kind, link_id, link_created_at AS created_at, owner_account_id, calendar_id
+               FROM calendar_link_blocks"
+        )
+    ))
+    .fetch_all(&state.pool)
+    .await?;
+    links.extend(calendars);
+    links.sort_by_key(|link| std::cmp::Reverse(link.blocked_at));
+    links.truncate(500);
     Ok(Json(links).into_response())
 }
 
@@ -516,6 +591,175 @@ pub struct BlockLinkRequest {
     reason: String,
     /// An order's number or another reference, for the administrators only.
     reference: Option<String>,
+}
+
+impl BlockLinkRequest {
+    /// The reference to keep, once the reason and it are ones we take.
+    fn checked(&self) -> AppResult<Option<&str>> {
+        if !BLOCK_REASONS.contains(&self.reason.as_str()) {
+            return Err(AppError::bad_request(
+                "reason must be legalOrder, abuse or other",
+            ));
+        }
+        let reference = self
+            .reference
+            .as_deref()
+            .map(str::trim)
+            .filter(|r| !r.is_empty());
+        if reference.is_some_and(|r| r.chars().count() > 200) {
+            return Err(AppError::bad_request("the reference is too long"));
+        }
+        Ok(reference)
+    }
+}
+
+/// Blocks a calendar's link or a booking page (`kind` as in
+/// `calendar_link_blocks`), again to change the reason. Audited as a Drive
+/// link's block is.
+async fn block_calendar_link(
+    state: &AppState,
+    admin: &AdminAccount,
+    kind: &str,
+    id: &str,
+    req: &BlockLinkRequest,
+) -> AppResult<Response> {
+    let id = Uuid::parse_str(id).map_err(|_| AppError::not_found("not found"))?;
+    let reference = req.checked()?;
+    let admin_uuid = admin_id(admin)?;
+    let mut tx = state.pool.begin().await?;
+    let owner: Option<Uuid> = sqlx::query_scalar(&format!(
+        "WITH l AS ({ONE_CALENDAR_LINK})
+         INSERT INTO calendar_link_blocks
+                (kind, link_id, link_created_at, owner_account_id, calendar_id,
+                 reason, reference, blocked_by_account_id)
+         SELECT kind, link_id, created_at, owner_account_id, calendar_id, $3, $4, $5 FROM l
+         ON CONFLICT (kind, link_id) DO UPDATE
+            SET reason = EXCLUDED.reason, reference = EXCLUDED.reference,
+                blocked_by_account_id = EXCLUDED.blocked_by_account_id, blocked_at = now()
+         RETURNING owner_account_id"
+    ))
+    .bind(kind)
+    .bind(id)
+    .bind(&req.reason)
+    .bind(reference)
+    .bind(admin_uuid)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let owner = owner.ok_or_else(|| AppError::not_found("not found"))?;
+    crate::audit_log::append_in(
+        &mut tx,
+        crate::audit_log::Actor::Admin(admin_uuid),
+        AdminAction::ShareBlock,
+        Some(owner),
+        &json!({ "shareId": id, "reason": req.reason, "reference": reference }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// Lifts [`block_calendar_link`]'s block.
+async fn unblock_calendar_link(
+    state: &AppState,
+    admin: &AdminAccount,
+    kind: &str,
+    id: &str,
+) -> AppResult<Response> {
+    let id = Uuid::parse_str(id).map_err(|_| AppError::not_found("not found"))?;
+    let admin_uuid = admin_id(admin)?;
+    let mut tx = state.pool.begin().await?;
+    let lifted: Option<(Uuid, String)> = sqlx::query_as(
+        "DELETE FROM calendar_link_blocks WHERE kind = $1 AND link_id = $2
+         RETURNING owner_account_id, reason",
+    )
+    .bind(kind)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (owner, reason) = lifted.ok_or_else(|| AppError::not_found("not found"))?;
+    crate::audit_log::append_in(
+        &mut tx,
+        crate::audit_log::Actor::Admin(admin_uuid),
+        AdminAction::ShareUnblock,
+        Some(owner),
+        &json!({ "shareId": id, "reason": reason }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// `POST /api/v1/admin/calendar-links/{id}/block` — block a calendar's link,
+/// and with it every link to that calendar, new ones too. Audited.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/calendar-links/{id}/block",
+    tag = "admin",
+    security(("BearerAuth" = [])),
+    params(("id" = String, Path, description = "Calendar link id")),
+    request_body = BlockLinkRequest,
+    responses((status = 204, description = "Blocked"), (status = 404, description = "No such link"))
+)]
+pub async fn block_calendar(
+    State(state): State<AppState>,
+    admin: AdminAccount,
+    Path(id): Path<String>,
+    Json(req): Json<BlockLinkRequest>,
+) -> AppResult<Response> {
+    block_calendar_link(&state, &admin, "calendar", &id, &req).await
+}
+
+/// `DELETE /api/v1/admin/calendar-links/{id}/block` — lift the block. Audited.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/admin/calendar-links/{id}/block",
+    tag = "admin",
+    security(("BearerAuth" = [])),
+    params(("id" = String, Path, description = "Calendar link id")),
+    responses((status = 204, description = "Unblocked"), (status = 404, description = "Not blocked"))
+)]
+pub async fn unblock_calendar(
+    State(state): State<AppState>,
+    admin: AdminAccount,
+    Path(id): Path<String>,
+) -> AppResult<Response> {
+    unblock_calendar_link(&state, &admin, "calendar", &id).await
+}
+
+/// `POST /api/v1/admin/booking-pages/{id}/block` — block one booking page. Audited.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/booking-pages/{id}/block",
+    tag = "admin",
+    security(("BearerAuth" = [])),
+    params(("id" = String, Path, description = "Booking page id")),
+    request_body = BlockLinkRequest,
+    responses((status = 204, description = "Blocked"), (status = 404, description = "No such page"))
+)]
+pub async fn block_booking_page(
+    State(state): State<AppState>,
+    admin: AdminAccount,
+    Path(id): Path<String>,
+    Json(req): Json<BlockLinkRequest>,
+) -> AppResult<Response> {
+    block_calendar_link(&state, &admin, "bookingPage", &id, &req).await
+}
+
+/// `DELETE /api/v1/admin/booking-pages/{id}/block` — lift the block. Audited.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/admin/booking-pages/{id}/block",
+    tag = "admin",
+    security(("BearerAuth" = [])),
+    params(("id" = String, Path, description = "Booking page id")),
+    responses((status = 204, description = "Unblocked"), (status = 404, description = "Not blocked"))
+)]
+pub async fn unblock_booking_page(
+    State(state): State<AppState>,
+    admin: AdminAccount,
+    Path(id): Path<String>,
+) -> AppResult<Response> {
+    unblock_calendar_link(&state, &admin, "bookingPage", &id).await
 }
 
 /// `POST /api/v1/admin/public-links/{id}/block` — block one public link: it answers
@@ -538,19 +782,7 @@ pub async fn block_link(
     Json(req): Json<BlockLinkRequest>,
 ) -> AppResult<Response> {
     let share = Uuid::parse_str(&id).map_err(|_| AppError::not_found("not found"))?;
-    if !BLOCK_REASONS.contains(&req.reason.as_str()) {
-        return Err(AppError::bad_request(
-            "reason must be legalOrder, abuse or other",
-        ));
-    }
-    let reference = req
-        .reference
-        .as_deref()
-        .map(str::trim)
-        .filter(|r| !r.is_empty());
-    if reference.is_some_and(|r| r.chars().count() > 200) {
-        return Err(AppError::bad_request("the reference is too long"));
-    }
+    let reference = req.checked()?;
     let admin_uuid = admin_id(&admin)?;
     let mut tx = state.pool.begin().await?;
     let owner: Option<Uuid> = sqlx::query_scalar(
