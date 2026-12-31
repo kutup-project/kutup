@@ -32,6 +32,19 @@ test('a visitor books a time on a booking page and the owner’s Calendar makes 
   await editor.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByTestId('booking-page-row').filter({ hasText: 'Tanışma' })).toBeVisible()
 
+  // Every notice the owner's page shows from here on: one stays a few
+  // seconds, which a busy page can spend before a look at it gets through.
+  await page.evaluate(() => {
+    const w = window as unknown as { notices: string[] }
+    w.notices = []
+    new MutationObserver(() => {
+      for (const toast of document.querySelectorAll('[data-sonner-toast]')) {
+        const text = toast.textContent ?? ''
+        if (!w.notices.includes(text)) w.notices.push(text)
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true })
+  })
+
   // The visitor: no account, the link only.
   const visitorContext = await istanbulContext(browser)
   const visitor = await visitorContext.newPage()
@@ -49,9 +62,9 @@ test('a visitor books a time on a booking page and the owner’s Calendar makes 
   // The owner's Calendar completes it when it next looks (on focus here).
   await page.bringToFront()
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  // Any word about it first: which line fails says whether it was late or went wrong.
-  await expect(page.getByText(new RegExp(guest.address.replace(/[.+]/g, '\\$&'))).first()).toBeVisible({ timeout: 90_000 })
-  await expect(page.getByText(`Booking added to your calendar; ${guest.address} is invited.`)).toBeVisible({ timeout: 60_000 })
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { notices: string[] }).notices), { timeout: 90_000 })
+    .toEqual([expect.stringContaining(`Booking added to your calendar; ${guest.address} is invited.`)])
 
   // The event now holds the time: the visitor sees five times left.
   await visitor.reload()

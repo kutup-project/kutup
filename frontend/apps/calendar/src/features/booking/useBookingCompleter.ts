@@ -27,19 +27,20 @@ export function useBookingCompleter() {
   // The latest of each, read by the pass without restarting the timer.
   const latest = useRef({ account: account.data, pinned, calendars: calendars.data?.calendars, lng: i18n.language })
   latest.current = { account: account.data, pinned, calendars: calendars.data?.calendars, lng: i18n.language }
-  const ready = !!account.data && !!calendars.data
+  // The pinned keys too: an invitation must not go without the key pinned for its address.
+  const ready = !!account.data && !!calendars.data && !!pinned
 
   useEffect(() => {
     if (!ready) return
     const runner = passes(async () => {
       const { account, pinned, calendars, lng } = latest.current
-      if (!account || !calendars) return false
+      if (!account || !calendars || !pinned) return false
       const own = calendars.filter((c) => c.owned)
       const settings = await loadInviteSettings().catch(() => undefined)
       const outcomes = await completeBookings(session, account.serverDomain, new Set(own.map((c) => c.id)), async ({ calendarId, fields, attendees, newId }) => {
         const calendar = own.find((c) => c.id === calendarId)!
         const save = (who: typeof attendees) =>
-          saveInvitedEvent({ session, account, pinned: pinned ?? (() => undefined), calendar, fields, attendees: who, newId, lng: sendLanguage(settings, lng) })
+          saveInvitedEvent({ session, account, pinned, calendar, fields, attendees: who, newId, lng: sendLanguage(settings, lng) })
         try {
           const saved = await save(attendees)
           return { unsent: saved.failures.length > 0 }
