@@ -147,7 +147,7 @@ export function useListSession(file: DriveFile | null, readOnly: boolean, folder
           username: identity.current.username,
           cursorColor: identity.current.color,
           seed: {
-            update: () => deterministicSeed(file.id, (doc) => fillDoc(doc, initial)),
+            update: () => deterministicSeed(crypto, (doc) => fillDoc(doc, initial)),
             isEmpty: (doc) => placesMap(doc).size === 0,
           },
           replaceContent: replacePlaces,

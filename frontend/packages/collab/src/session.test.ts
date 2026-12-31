@@ -66,6 +66,7 @@ function fakeCrypto(account: string, over: Partial<CollabCrypto> = {}) {
       Promise.resolve({ next: () => Promise.resolve({ account, deviceId: ++device }) }),
     ),
     socketUrl: vi.fn((sender: CollabSender) => Promise.resolve(`relay:${sender.account}#${sender.deviceId}`)),
+    seedClientId: (content: Uint8Array) => Promise.resolve(content.length + 1),
     seal: vi.fn((sender: CollabSender, frame: Parameters<CollabCrypto['seal']>[1]) =>
       Promise.resolve(
         encode({

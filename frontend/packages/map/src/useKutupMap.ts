@@ -2,11 +2,11 @@ import type { StyleSpecification } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useRef, useState } from 'react'
 import { useTheme } from 'next-themes'
-import { freshAccessToken } from '@kutup/session/client'
 import { pmtilesStyle, type BasemapTheme } from './basemap'
 import { useEffectiveMap, type EffectiveMap } from './config'
 import { maplibregl } from './maplibre'
 import { absoluteStyle, relayRequest } from './relay'
+import { useMapSource } from './source'
 
 export { maplibregl }
 
@@ -54,6 +54,7 @@ export function useKutupMap({
   interactive?: boolean
 }): KutupMap {
   const effective = useEffectiveMap()
+  const { relay } = useMapSource()
   const [element, container] = useState<HTMLDivElement | null>(null)
   const [map, setMap] = useState<maplibregl.Map | null>(null)
   const initial = useRef({ center, zoom })
@@ -74,9 +75,11 @@ export function useKutupMap({
       // instead (the licence requires the credit; the control would cover
       // half of it).
       attributionControl: interactive ? { compact: true } : false,
-      transformRequest: (url) => relayRequest(url),
+      transformRequest: (url) => relayRequest(url, relay?.token() ?? null),
     })
-    const load = () => built.setStyle(style, { transformStyle: (_previous, next) => absoluteStyle(next) })
+    // `diff: false`: the same style given again is loaded anew, tiles and
+    // all. Compared with the one in place it would change nothing.
+    const load = () => built.setStyle(style, { diff: false, transformStyle: (_previous, next) => absoluteStyle(next) })
     load()
     if (interactive) built.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
 
@@ -87,9 +90,10 @@ export function useKutupMap({
       // A failed request arrives as maplibre's AJAXError, which carries the
       // HTTP status.
       const status = event.error instanceof maplibregl.AJAXError ? event.error.status : undefined
-      if (status !== 401 || refreshing || !effective.viaProxy) return
+      if (status !== 401 || refreshing || !effective.viaProxy || !relay) return
       refreshing = true
-      void freshAccessToken()
+      void relay
+        .refresh()
         .then(load)
         .catch(() => undefined)
         .finally(() => {

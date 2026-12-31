@@ -14,7 +14,6 @@
 //   6. the relay transport, which replays everything after that state.
 import * as Y from 'yjs'
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness'
-import { yjsSeedClientId } from '@kutup/crypto/yjsSeed'
 import type { CollabCrypto, SenderVerifier } from './crypto'
 import { LogPosition } from './logPosition'
 import { KIND } from './envelope'
@@ -25,14 +24,14 @@ import { CollabTransport, type HelloMsg, type PositionMsg } from './transport'
 
 /**
  * The first content of a file no one has edited yet, as one Yjs update by a
- * client id derived from the file and that content (`yjsSeedClientId`):
+ * client id derived from the file and that content (`crypto.seedClientId`):
  * every peer seeding from the same content builds the same bytes, so an
  * editor's seed and a viewer's local copy are the same item and merge
  * instead of doubling, while seeds from different content (an older and a
  * newer upload) are different items and never overwrite each other. `fill`
  * writes the content into the fresh document.
  */
-export async function deterministicSeed(fileId: string, fill: (doc: Y.Doc) => void): Promise<Uint8Array> {
+export async function deterministicSeed(crypto: Pick<CollabCrypto, 'seedClientId'>, fill: (doc: Y.Doc) => void): Promise<Uint8Array> {
   const encode = (clientID: number) => {
     const doc = new Y.Doc()
     doc.clientID = clientID
@@ -41,7 +40,7 @@ export async function deterministicSeed(fileId: string, fill: (doc: Y.Doc) => vo
     doc.destroy()
     return update
   }
-  return encode(await yjsSeedClientId(fileId, encode(0)))
+  return encode(await crypto.seedClientId(encode(0)))
 }
 
 export type RestoreChoice = 'save-and-restore' | 'restore-only'

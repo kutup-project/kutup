@@ -14,6 +14,7 @@ import { FileShareDialog } from '@kutup/drive-ui/FileShareDialog'
 import { useEffectiveMap } from '@kutup/map/config'
 import { toGpx, toKml } from '@kutup/map/exchange'
 import { addPlace, encodeListJson, isListName, LIST_EXTENSION, LIST_MIME, listTitle, removePlace, updatePlace, type Place } from '@kutup/map/list'
+import { useMapSource } from '@kutup/map/source'
 import { appUrl } from '@kutup/session/apps'
 import { useRequiredSession } from '@kutup/session/store'
 import { Alert } from '@kutup/ui/components/alert'
@@ -181,8 +182,9 @@ function Workspace({
   const atlas = useAtlas()
   // Here or on another server (through this one): the same live session.
   const effectiveMap = useEffectiveMap()
+  const { relay } = useMapSource()
   // Its saves also redraw its picture in Drive: this map, the list's colour.
-  const list = useListSession(opened, readOnly, folder, { map: effectiveMap, color: atlas.colorOf(file.id) })
+  const list = useListSession(opened, readOnly, folder, { map: effectiveMap, relay, color: atlas.colorOf(file.id) })
   const rename = useRenameFile()
   const trash = useTrashFile()
   const writable = useWritableLists()

@@ -4,11 +4,14 @@ import { thumbnailsOfPicture } from '@kutup/files/thumbnails'
 import type { EffectiveMap } from '@kutup/map/config'
 import type { Place } from '@kutup/map/list'
 import { drawListPreview } from '@kutup/map/preview'
+import type { MapRelay } from '@kutup/map/source'
 
 /** What a picture is drawn with, read when it is drawn. */
 export interface ListLook {
   /** The map this person uses; null while maps are off (nothing is drawn). */
   map: EffectiveMap | null
+  /** How relayed tile requests are signed. */
+  relay: MapRelay | null
   /** The list's colour in Maps, for its pins. */
   color: string
 }
@@ -28,7 +31,7 @@ export function drawListThumbnail(target: ThumbnailTarget, source: string, place
   if (!map) return
   const color = look.color
   enqueueThumbnail(target.fileId, async () => {
-    const png = await drawListPreview(map, places, color)
+    const png = await drawListPreview(map, look.relay, places, color)
     return png ? storeThumbnails(target, await thumbnailsOfPicture(png, true), source) : false
   })
 }

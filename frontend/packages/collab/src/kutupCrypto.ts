@@ -11,6 +11,7 @@ import {
   TooManyDevicesError,
   type CurrentDevice,
 } from '@kutup/session/currentDevice'
+import { yjsSeedClientId } from '@kutup/crypto/yjsSeed'
 import { localBase } from './api'
 import type { CollabCrypto, CollabSender } from './crypto'
 import { encryptCollabFrame, openCollabFrame, openCollabFrameAtGeneration } from './cryptoFrame'
@@ -92,5 +93,6 @@ export function kutupCrypto(options: KutupCryptoOptions): CollabCrypto {
       return { sender, deviceId, kind, sequence, plaintext }
     },
     senders: (callbacks) => new SenderCheck({ ...callbacks, authority: options.authority, name: options.name }),
+    seedClientId: (content) => yjsSeedClientId(fileId, content),
   }
 }

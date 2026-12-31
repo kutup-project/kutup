@@ -2,6 +2,7 @@ import { BookmarkPlus, ExternalLink, MapPin, Pencil, X } from 'lucide-react'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Folder } from '@kutup/drive-core/model'
+import { useMapSource } from '@kutup/map/source'
 import { appUrl } from '@kutup/session/apps'
 import { Button } from '@kutup/ui/components/button'
 import { formatBytes } from '@kutup/ui/lib/format'
@@ -41,6 +42,7 @@ export function InfoPanel({ photo, onClose, onEdit, onSavePlace, inPlaces = [] }
   inPlaces?: readonly string[]
 }) {
   const { t, i18n } = useTranslation()
+  const { settingsUrl } = useMapSource()
   const { file, folder, media } = photo
   const taken = formatTaken(photo, i18n.language)
   const place = media?.lat !== undefined && media.lon !== undefined ? { lat: media.lat, lon: media.lon } : null
@@ -49,9 +51,11 @@ export function InfoPanel({ photo, onClose, onEdit, onSavePlace, inPlaces = [] }
   const placeholder = (
     <div className="flex h-40 w-full flex-col items-center justify-center gap-1 bg-muted px-4 text-center text-sm text-muted-foreground">
       <MapPin className="size-5" aria-hidden />
-      <a href={appUrl('account', '/settings/maps')} className="text-xs text-primary underline-offset-4 hover:underline">
-        {t('info.mapsOff')}
-      </a>
+      {settingsUrl && (
+        <a href={settingsUrl} className="text-xs text-primary underline-offset-4 hover:underline">
+          {t('info.mapsOff')}
+        </a>
+      )}
     </div>
   )
 

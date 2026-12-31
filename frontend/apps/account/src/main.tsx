@@ -10,6 +10,8 @@ import { initI18n } from '@kutup/i18n'
 import { configureClient } from '@kutup/session/client'
 import { App } from './App'
 import { WebAssemblyGate } from '@kutup/ui/components/webassembly-gate'
+import { kutupMapSource } from '@kutup/map/kutupSource'
+import { MapSourceProvider } from '@kutup/map/provider'
 import en from './locales/en.json'
 import tr from './locales/tr.json'
 
@@ -28,7 +30,9 @@ createRoot(document.getElementById('root')!).render(
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey="kutup.ui.theme">
       <QueryClientProvider client={queryClient}>
         <WebAssemblyGate>
-          <App />
+          <MapSourceProvider source={kutupMapSource}>
+            <App />
+          </MapSourceProvider>
         </WebAssemblyGate>
       </QueryClientProvider>
     </ThemeProvider>
