@@ -41,6 +41,7 @@
   "upload": {
     "button": "Upload",
     "drop": "Drop photos and videos to upload them",
+    "waitingForLibrary": "Loading your library. The upload starts as soon as it is here.",
     "noFolder": "Your upload folder could not be made. Try again.",
     "notMedia_one": "{{count}} file was left out: only photos and videos go into the library.",
     "notMedia_other": "{{count}} files were left out: only photos and videos go into the library.",

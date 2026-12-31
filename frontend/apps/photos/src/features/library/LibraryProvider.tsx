@@ -12,7 +12,7 @@ import { useMarks } from './marks'
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const session = useRequiredSession()
   const library = useLibrary()
-  const upload = useUploadPhotos(library.photos, library.preferences)
+  const upload = useUploadPhotos(library)
   const marks = useMarks()
   const { inArchivedAlbums, inHiddenAlbums, pending } = useAlbumMarkedPhotos(marks.archivedAlbums, marks.hiddenAlbums, library.index, library.photos)
   useLibraryCatchUp(library.photos, session.accountId, !library.loading)

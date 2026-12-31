@@ -41,6 +41,7 @@
   "upload": {
     "button": "Yükle",
     "drop": "Yüklemek için fotoğraf ve videoları bırakın",
+    "waitingForLibrary": "Arşiviniz açılıyor. Yükleme, arşiv açılır açılmaz başlayacak.",
     "noFolder": "Yükleme klasörünüz oluşturulamadı. Yeniden deneyin.",
     "notMedia_one": "{{count}} dosya dışarıda bırakıldı: kitaplığa yalnızca fotoğraf ve video girer.",
     "notMedia_other": "{{count}} dosya dışarıda bırakıldı: kitaplığa yalnızca fotoğraf ve video girer.",
