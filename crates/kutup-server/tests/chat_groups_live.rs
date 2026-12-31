@@ -19,9 +19,9 @@ use kutup_chat_proto::group::{
 };
 use kutup_chat_proto::group_route::{
     pad_group_avatar, unpad_group_avatar, GroupGatewayKeyConfigV1, GroupHomePinV1, GroupJoinInfoV1,
-    GroupLogEntryV1, GroupLogPageV1, GroupLogQueryV1, GroupOperationV1, GroupRequestStateV1,
-    GroupRequestStatusV1, GroupRequestV1, GroupResponseStatusV1, GroupResponseV1,
-    GroupStateAnswerV1, PSEUDONYM_USED,
+    GroupLogEntryV1, GroupLogPageV1, GroupLogQueryV1, GroupNotaryV1, GroupOperationV1,
+    GroupRequestStateV1, GroupRequestStatusV1, GroupRequestV1, GroupResponseStatusV1,
+    GroupResponseV1, GroupStateAnswerV1, PSEUDONYM_USED,
 };
 use kutup_chat_proto::group_send::{
     GroupEndorsementPageV1, GroupEndorsementQueryV1, GroupEndorsementUploadV1,
@@ -71,20 +71,49 @@ struct Home {
     config: GroupGatewayKeyConfigV1,
     key_id: u8,
     public_key: [u8; kutup_crypto::oblivious::PUBLIC_KEY_LEN],
+    /// Whose token fetched it, to fetch it again.
+    token: String,
 }
 
-fn home(c: &Client, base: &str, user: &User) -> Home {
-    let name = server_name(c, base);
-    let answer: Value = bearer(
+impl Home {
+    /// Whether the home's notary names the config this client holds or, as a
+    /// client does when it doesn't, the one it fetches again: the home's
+    /// config changes weekly (Thursday 00:00 UTC, served from two minutes
+    /// before), which a run may cross.
+    fn is_named_by(&self, notary: &GroupNotaryV1) -> bool {
+        if notary.names(&self.config).unwrap() {
+            return true;
+        }
+        let answer = gateway_key(
+            &crate::common::client(),
+            &self.base,
+            &self.name,
+            &self.token,
+        );
+        let config: GroupGatewayKeyConfigV1 =
+            serde_json::from_value(answer["config"].clone()).unwrap();
+        config.verify(&self.history, now()).unwrap();
+        config.accept_after(Some(&self.config), now()).unwrap();
+        notary.names(&config).unwrap()
+    }
+}
+
+fn gateway_key(c: &Client, base: &str, name: &str, token: &str) -> Value {
+    bearer(
         c.get(format!(
             "{base}/api/v1/chat/groups/gateway-key?server={name}&fromSequence=0"
         )),
-        &user.token,
+        token,
     )
     .send()
     .unwrap()
     .json()
-    .unwrap();
+    .unwrap()
+}
+
+fn home(c: &Client, base: &str, user: &User) -> Home {
+    let name = server_name(c, base);
+    let answer = gateway_key(c, base, &name, &user.token);
     let history: Vec<FederationIdentityDocumentV1> =
         serde_json::from_value(answer["identityHistory"].clone()).unwrap();
     let config: GroupGatewayKeyConfigV1 = serde_json::from_value(answer["config"].clone()).unwrap();
@@ -104,6 +133,7 @@ fn home(c: &Client, base: &str, user: &User) -> Home {
         config,
         key_id,
         public_key,
+        token: user.token.clone(),
     }
 }
 
@@ -214,7 +244,7 @@ fn apply(group: &mut Group, home: &Home, entry: &GroupLogEntryV1) {
             &next.hash().unwrap(),
         )
         .unwrap();
-    assert!(entry.notary.names(&home.config).unwrap());
+    assert!(home.is_named_by(&entry.notary));
     group.notary_sequence = entry.notary.identity_sequence;
     group.head = change.hash().unwrap();
     group.state = next;
