@@ -10,3 +10,4 @@ specs/52-storage-usage.spec.ts
 specs/61-sign-in-link-csrf.spec.ts
 specs/73-mail-label-colour.spec.ts
 specs/75-feedback.spec.ts
+specs/261-maps-lists.spec.ts

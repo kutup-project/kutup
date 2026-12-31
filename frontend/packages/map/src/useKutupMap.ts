@@ -77,7 +77,9 @@ export function useKutupMap({
       attributionControl: interactive ? { compact: true } : false,
       transformRequest: (url) => relayRequest(url, relay?.token() ?? null),
     })
-    const load = () => built.setStyle(style, { transformStyle: (_previous, next) => absoluteStyle(next) })
+    // `diff: false`: the same style given again is loaded anew, tiles and
+    // all. Compared with the one in place it would change nothing.
+    const load = () => built.setStyle(style, { diff: false, transformStyle: (_previous, next) => absoluteStyle(next) })
     load()
     if (interactive) built.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
 

@@ -168,7 +168,10 @@ goes beyond Signal parity.
      first, upstream lifetimes within 1 hour–30 days, an expired copy served
      when the provider is down;
    - `@kutup/map`: `useMapConfig`, `effectiveMap`, and `MapView` (MapLibre,
-     loaded lazily), which sends the session token only to the relay.
+     loaded lazily), which sends the session token only to the relay. When a
+     relayed tile is refused because the token ran out, the map takes a new
+     token and loads its style anew, so the refused tiles are asked for again
+     (spec 261; until 2026-12-31 they stayed blank until the map was moved).
    Checked in a browser against the real providers: OpenFreeMap and
    OpenStreetMap through the relay with no request reaching the provider,
    and directly; the admin's "always" reaching people's pages.
