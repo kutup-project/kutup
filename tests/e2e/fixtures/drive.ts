@@ -80,8 +80,8 @@ export async function createFolder(page: Page, name: string) {
  * names: the sanitized CI reporter passes `DRIVE DIAGNOSTIC` lines): the
  * spec line that called it, the rename request's status, the listings
  * fetched after it, and whether the list shows the new name, the old one,
- * or a row it could not open ("Encrypted item"). Spec 50 failed here on CI
- * only (docs/roadmap.md).
+ * the new name typed after the old one, or a row it could not open
+ * ("Encrypted item"). Spec 50 failed here on CI only.
  */
 export async function renameItem(page: Page, name: string, to: string) {
   const at = /specs\/([\w-]+\.spec\.ts):(\d+)/.exec(new Error().stack ?? '')
@@ -113,6 +113,7 @@ export async function renameItem(page: Page, name: string, to: string) {
       `DRIVE DIAGNOSTIC rename at=${at ? `${at[1]}:${at[2]}` : 'unknown'}`
         + ` writes=${writes.join(',') || 'none'} listingsAfter=${listings.join(',') || 'none'}`
         + ` newShown=${await count(item(page, to))} oldShown=${await count(item(page, name))}`
+        + ` afterOld=${await count(item(page, name + to))}`
         + ` unopened=${await count(page.getByRole('button', { name: 'Actions for Encrypted item', exact: true }))}`,
     )
     throw error

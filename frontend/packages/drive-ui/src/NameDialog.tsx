@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Alert } from '@kutup/ui/components/alert'
 import { Button } from '@kutup/ui/components/button'
@@ -16,23 +16,25 @@ const MAX_NAME = 255
  * editors depend on, only the part before it is selected on open, the way
  * desktop file managers do it — the extension stays but is not locked.
  */
-export function NameDialog({
-  open,
-  title,
-  description,
-  initial,
-  submit,
-  pending,
-  error,
-  taken,
-  nameTaken,
-  creating = false,
-  onClose,
-  onSubmit,
-}: {
-  open: boolean
-  title: string
-  description?: string
+export function NameDialog({ open, title, description, ...form }: NameFormProps & { open: boolean; title: string; description?: string }) {
+  // Each opening starts anew, also one while the last is still closing.
+  const [opening, setOpening] = useState({ open, count: 0 })
+  if (opening.open !== open) setOpening({ open, count: opening.count + (open ? 1 : 0) })
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && form.onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          {description ? <DialogDescription>{description}</DialogDescription> : null}
+        </DialogHeader>
+        <NameForm key={opening.count} {...form} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+interface NameFormProps {
+  /** The name to start from, as it is when the dialog opens. */
   initial: string
   submit: string
   pending: boolean
@@ -46,19 +48,23 @@ export function NameDialog({
   creating?: boolean
   onClose: () => void
   onSubmit: (name: string) => void
-}) {
+}
+
+/**
+ * The name being typed. Made when the dialog opens, so its box holds the
+ * right name, selected, from the first frame: someone who starts typing at
+ * once types over it, not after it.
+ */
+function NameForm({ initial: given, submit, pending, error, taken, nameTaken, creating = false, onClose, onSubmit }: NameFormProps) {
   const { t } = useTranslation()
+  const [initial] = useState(given)
   const [value, setValue] = useState(initial)
   const input = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (!open) return
-    setValue(initial)
+  useLayoutEffect(() => {
     // Select the base name, leaving ".docx" in place.
-    requestAnimationFrame(() => {
-      const dot = initial.lastIndexOf('.')
-      input.current?.setSelectionRange(0, dot > 0 ? dot : initial.length)
-    })
-  }, [open, initial])
+    const dot = initial.lastIndexOf('.')
+    input.current?.setSelectionRange(0, dot > 0 ? dot : initial.length)
+  }, [initial])
 
   const name = value.trim()
   const problem =
@@ -79,31 +85,23 @@ export function NameDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description ? <DialogDescription>{description}</DialogDescription> : null}
-        </DialogHeader>
-        <form className="space-y-4" onSubmit={handle}>
-          <Field label={t('nameDialog.label')} error={value !== initial ? (problem ?? undefined) : undefined} required>
-            {(field) => (
-              <Input {...field} ref={input} value={value} onChange={(e) => setValue(e.target.value)} autoFocus autoComplete="off" />
-            )}
-          </Field>
-          {error ? (
-            <Alert variant="error">{nameTaken(error) ? t('nameDialog.taken') : apiErrorMessage(error, t('nameDialog.failed'))}</Alert>
-          ) : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="submit" loading={pending} disabled={Boolean(problem) && name !== initial}>
-              {submit}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <form className="space-y-4" onSubmit={handle}>
+      <Field label={t('nameDialog.label')} error={value !== initial ? (problem ?? undefined) : undefined} required>
+        {(field) => (
+          <Input {...field} ref={input} value={value} onChange={(e) => setValue(e.target.value)} autoFocus autoComplete="off" />
+        )}
+      </Field>
+      {error ? (
+        <Alert variant="error">{nameTaken(error) ? t('nameDialog.taken') : apiErrorMessage(error, t('nameDialog.failed'))}</Alert>
+      ) : null}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button type="submit" loading={pending} disabled={Boolean(problem) && name !== initial}>
+          {submit}
+        </Button>
+      </DialogFooter>
+    </form>
   )
 }
