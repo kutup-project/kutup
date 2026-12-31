@@ -261,6 +261,7 @@
     "replacedUnsentLost": "Bu belge değiştirildi; gönderilmemiş değişiklikleriniz korunmadı."
   },
   "viewer": {
+    "imageConverting": "Görsel hazırlanıyor…",
     "imageUnreadable": "Bu tarayıcı bu görseli gösteremiyor. Cihazında açmak için indir."
   },
   "publicFile": {

@@ -3,12 +3,13 @@
 // FileEditorPage tries chooseEditor first, then chooseViewer, then falls back
 // to the download-only details panel.
 import { lazy, type ComponentType } from 'react'
+import { isRawName } from '@kutup/files/media/raw'
 
 const ImageViewer = lazy(() => import('./ImageViewer'))
 const PdfViewer = lazy(() => import('./PdfViewer'))
 const MediaViewer = lazy(() => import('./MediaViewer'))
 
-const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif', 'heic'])
+const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif', 'heic', 'heif'])
 const PDF_EXT = new Set(['pdf'])
 const VIDEO_EXT = new Set(['mp4', 'webm', 'mov', 'mkv', 'avi'])
 const AUDIO_EXT = new Set(['mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac'])
@@ -16,7 +17,7 @@ const AUDIO_EXT = new Set(['mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac'])
 const MIME_BY_EXT: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
   webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml', avif: 'image/avif',
-  heic: 'image/heic',
+  heic: 'image/heic', heif: 'image/heif',
   pdf: 'application/pdf',
   mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska',
   avi: 'video/x-msvideo',
@@ -44,7 +45,8 @@ export function chooseViewer(filename: string): {
 } | null {
   const ext = filename.split('.').pop()?.toLowerCase() ?? ''
   const mimeType = MIME_BY_EXT[ext] ?? 'application/octet-stream'
-  if (IMAGE_EXT.has(ext)) return { Component: ImageViewer, kind: 'image', mimeType }
+  // Camera RAW: the viewer shows the JPEG it embeds.
+  if (IMAGE_EXT.has(ext) || isRawName(filename)) return { Component: ImageViewer, kind: 'image', mimeType }
   if (PDF_EXT.has(ext))   return { Component: PdfViewer,   kind: 'pdf',   mimeType }
   if (VIDEO_EXT.has(ext)) return { Component: MediaViewer, kind: 'video', mimeType }
   if (AUDIO_EXT.has(ext)) return { Component: MediaViewer, kind: 'audio', mimeType }

@@ -13,6 +13,7 @@
     "./provider": "./src/provider.tsx",
     "./kinds": "./src/kinds.ts",
     "./restore": "./src/restore.ts",
+    "./trash": "./src/trash.ts",
     "./tree": "./src/tree.ts",
     "./names": "./src/names.ts",
     "./editorKind": "./src/editorKind.ts",

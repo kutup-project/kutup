@@ -14,6 +14,7 @@ import { filterItems, itemKey, sortItems, type ExplorerItem } from '../explorer/
 import { Toolbar } from '../explorer/Toolbar'
 import { useDriveSource } from '@kutup/drive-source/context'
 import { RestoreCancelled } from '@kutup/drive-source/restore'
+import { daysUntilPurge } from '@kutup/drive-source/trash'
 import type { TrashedView } from '@kutup/drive-source/source'
 import { useRestoreNameDialog } from '@kutup/drive-ui/RestoreNameDialog'
 
@@ -26,6 +27,8 @@ export function TrashPage() {
   const { t, i18n } = useTranslation()
   const source = useDriveSource()
   const trash = source.useTrash()
+  // Unknown until read: nothing is said about when things go before then.
+  const retention = source.useTrashRetention().data
   const restoreName = useRestoreNameDialog()
   const restore = source.useRestore(restoreName.ask)
   const purge = source.usePurge()
@@ -76,7 +79,7 @@ export function TrashPage() {
         <Toolbar prefs={prefs} update={updatePrefs} />
       </div>
       {trash.isError ? <div className="p-4"><Alert variant="error">{apiErrorMessage(trash.error, t('drive.loadFailed'))}</Alert></div> : null}
-      {items.length > 0 ? <p className="px-4 pt-3 text-xs text-muted-foreground md:px-6">{t('trash.retention')}</p> : null}
+      {items.length > 0 ? <p className="px-4 pt-3 text-xs text-muted-foreground md:px-6">{`${t('trash.counted')} ${retention ? t('trash.retention', { count: retention }) : retention === 0 ? t('trash.kept') : ''}`.trim()}</p> : null}
       {shown.length === 0 ? (
         <EmptyState title={t('trash.emptyTitle')} description={t('trash.emptyDescription')} />
       ) : (
@@ -91,7 +94,13 @@ export function TrashPage() {
           onSelectionChange={setSelection}
           subtitleFor={(item) => {
             const e = entries.get(itemKey(item))
-            return e?.type === 'folder' && e.files ? t('trash.withFiles', { count: e.files }) : null
+            if (!e) return null
+            const days = retention ? daysUntilPurge(e.deletedAt, retention) : null
+            const parts = [
+              e.type === 'folder' && e.files ? t('trash.withFiles', { count: e.files }) : null,
+              days === null ? null : days === 0 ? t('trash.dueNow') : t('trash.daysLeft', { count: days }),
+            ].filter(Boolean)
+            return parts.length ? parts.join(' · ') : null
           }}
           onOpen={() => {}}
           actionsFor={(item) => {

@@ -23,6 +23,7 @@ describe('kutupDriveSource', () => {
     expect(s.useFolders).toBe(folders.useFolders)
     expect(s.useFolderFiles).toBe(files.useFolderFiles)
     expect(s.useTrash).toBe(trash.useTrash)
+    expect(s.useTrashRetention).toBe(trash.useTrashRetention)
     expect(s.useCreateFolder).toBe(mutations.useCreateFolder)
     expect(s.useRenameFolder).toBe(mutations.useRenameFolder)
     expect(s.useRenameFile).toBe(mutations.useRenameFile)

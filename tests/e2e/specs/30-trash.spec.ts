@@ -21,6 +21,9 @@ test('file: move to trash, restore, then delete forever', async ({ browser }) =>
   await trashItem(page, name)
   await openSection(page, 'Trash')
   await expect(item(page, name)).toBeVisible({ timeout: 30_000 })
+  // When it goes for good, on the item and for the whole trash.
+  await expect(page.getByText(/deleted forever in \d+ days?$/)).toBeVisible()
+  await expect(page.getByText(/deleted forever \d+ days? after they were moved here/)).toBeVisible()
   await itemAction(page, name, 'Restore')
   await expect(item(page, name)).toHaveCount(0, { timeout: 30_000 })
   await openSection(page, 'My files')

@@ -102,7 +102,7 @@ Both are cheapest before the wipe.
 | Feature | Proton | Kutup |
 |---|---|---|
 | Restore, delete forever, empty | `sections/trash/TrashView/TrashView.tsx` | ✅ `trash/TrashPage.tsx`; Undo after Move to trash |
-| Automatic purge | (none: items stay until deleted) | 🟡 the server sweeps after `trash_retention_days` from the environment (`jobs.rs`); not an admin setting yet (roadmap, "trash-retention settings"), and items do not say when they go |
+| Automatic purge | (none: items stay until deleted) | ✅ after the site setting `drive.trash_retention_days` (Admin; default 30, 0 keeps everything); each item says how many days it has left, in Drive as in Photos |
 
 ## Search
 
@@ -117,7 +117,7 @@ Both are cheapest before the wipe.
 | Feature | Proton | Kutup |
 |---|---|---|
 | Preview with previous and next | `modals/preview/Preview.tsx` | ✅ Quick look on Space (`quicklook/QuickLook.tsx`), ← and → |
-| Images, HEIC, RAW, SVG | `filePreview/ImagePreview.tsx`, `packages/raw-images` | 🟡 images and SVG; RAW as its large thumbnail; HEIC only where the browser draws it (Safari), elsewhere "cannot be shown" although Photos converts it (libheif); no zoom |
+| Images, HEIC, RAW, SVG | `filePreview/ImagePreview.tsx`, `packages/raw-images` | 🟡 all four, in Quick Look, on the file's page and in Version history: HEIC (outside Safari, by libheif) and RAW (the JPEG it embeds) are converted on the device up to 4096 px, as in Photos (`editors/src/viewers/ImageViewer.tsx`); no zoom, and a public link offers pictures for download only |
 | Video and audio, streamed | `VideoStreamingPreview.tsx`, `modals/preview/mseStreaming.ts` | ✅ ranged playback (`drive-core/playback.ts`), a cap on streams per tab |
 | PDF | `filePreview` | ✅ |
 | Text and code, edit and save from the preview | `TextPreview.tsx` | ✅ preview; editing in the note and code editor |
@@ -191,11 +191,14 @@ What people hit first, with whether the fix needs the server or the schema:
     server upload path for links.
 12. **Computers section** for `kutup sync` roots: **schema** (sync roots per
     device, or a collection kind; the `drive_collections` kind CHECK).
-13. **Trash retention as an admin setting** and "deleted in N days" on
-    items: site setting, no schema.
-14. **Synced layout and sort:** `account_ui_preferences`, no schema.
+13. ~~**Trash retention as an admin setting** and "deleted in N days" on
+    items~~: built.
+14. **Synced layout and sort:** to decide. Proton keeps them in the account;
+    [`../settings-model.md`](../settings-model.md) puts sort order with the
+    device's settings.
 15. **Download count for links:** **schema** (a counter column).
-16. Invite people without an account, Google import, malware scan, a
+16. **Pictures behind a public link** shown on the page, not only downloaded.
+17. Invite people without an account, Google import, malware scan, a
     desktop sync app, native apps: later, each with its own plan.
 
 **Schema before the wipe:** items 1, 2, 6, 7, 11, 12, 15. Items 1, 2 and 11 all touch `drive_public_shares`:
