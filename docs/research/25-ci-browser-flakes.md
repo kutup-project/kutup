@@ -274,3 +274,10 @@ the folders, and the photos too, since a photo chosen before the list was
 here was not recognised as one the library already has and went up twice. The
 same spec has the early upload as a test. The CI runs don't show the toast,
 so that this is what failed there is very likely, not proven.
+
+## Spec 254 (live updates): a test that did not wait, fixed 2026-12-31
+
+Failed once locally: "first.txt" never showed in the open folder. The upload
+panel said "In My files": the test gave the page its file right after the
+click that opens "Team", before that folder was open, so it went to the one
+that was. The spec now waits for the breadcrumb first, as others do.

@@ -24,6 +24,8 @@ test('what someone else adds, renames and deletes shows in an open folder', asyn
   await dialog.getByRole('button', { name: 'Share', exact: true }).click()
   await expect(dialog).toHaveCount(0, { timeout: 30_000 })
   await openItem(a, 'Team')
+  // An upload goes to the folder open now: not before it is this one.
+  await expect(a.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Team', { timeout: 30_000 })
   const upload = (name: string) =>
     a.locator('input[type="file"]').first().setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(name) })
   await upload('first.txt')
