@@ -842,7 +842,7 @@
     "links": {
       "tab": "Block a link",
       "address": "The link's address",
-      "addressHint": "For a link nobody reported, such as one a court order names. Drive, Photos and Office links. Only the part that names the link is sent to the server; its key stays in this browser.",
+      "addressHint": "For a link nobody reported, such as one a court order names. Drive, Photos, Office and Calendar links, and booking pages. Only the part that names the link is sent to the server; its key stays in this browser.",
       "invalid": "This isn't a public link's address.",
       "find": "Find",
       "notFound": "No such link here. Its owner may have removed it already.",
@@ -850,7 +850,10 @@
       "noneBlocked": "No link is blocked.",
       "blockedAt": "Blocked",
       "reference": "Reference",
-      "blockedByOther": "It already doesn't open: another link to the same file or folder is blocked."
+      "blockedByOther": "It already doesn't open: another link to the same file, folder or calendar is blocked.",
+      "calendar": "Link to a calendar, made {{date}}",
+      "bookingPage": "Booking page, made {{date}}",
+      "wholeCalendar": "Every link to this calendar stops opening, and its owner can't make new ones."
     },
     "reports": {
       "block": "Block link",

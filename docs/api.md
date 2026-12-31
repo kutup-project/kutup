@@ -6206,10 +6206,12 @@ close every open report on it. `204`; `404` for no such open report. Logged as
 
 ### POST /api/v1/admin/public-links/lookup
 
-The public link an address names (`{ "token": "…" }`, from `/s/{token}`), so
-one nobody reported, such as a link a court order names, can be blocked. A
+The public link an address names, `{ "kind"?: "share" | "calendar" |
+"bookingPage", "token": "…" }`: `share` (the default) from `/s/{token}`,
+`calendar` from `/l/{id}` or a feed's address, `bookingPage` from
+`/book/{id}`. So one nobody reported, such as a link a court order names, can be blocked. A
 client never sends the address's `#` part: it is the link's key. Answers
-`shareId`, `shareType`, `createdAt`, `expiresAt`, `removedAt`, `blockedAt`,
+`shareId`, `shareType` (`collection`, `file`, `calendar` or `bookingPage`), `createdAt`, `expiresAt`, `removedAt`, `blockedAt`,
 `blockedReason`, `blockedReference`, `targetBlockedReason` (its own block's or
 that of another link to the same file or folder), `ownerAccountId`,
 `ownerUsername` and `ownerIsActive`; `404` for no such link.
@@ -6217,6 +6219,17 @@ that of another link to the same file or folder), `ownerAccountId`,
 ### GET /api/v1/admin/public-links/blocked
 
 The blocked links, the latest 500 first, each as the lookup answers.
+
+### POST /api/v1/admin/calendar-links/:id/block · DELETE /api/v1/admin/calendar-links/:id/block
+
+As a public link's block below, on a calendar's link: every link to that
+calendar answers `linkBlocked`, its feed included, and new ones are refused
+(`409 targetBlocked`), until the block is lifted, even once its owner deleted
+the link. The owner's list gives each link's `blockedReason`.
+
+### POST /api/v1/admin/booking-pages/:id/block · DELETE /api/v1/admin/booking-pages/:id/block
+
+The same on one booking page, and only that one.
 
 ### POST /api/v1/admin/public-links/:id/block · DELETE /api/v1/admin/public-links/:id/block
 

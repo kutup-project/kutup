@@ -170,6 +170,8 @@ pub struct BookingPageView {
     pub rules: serde_json::Value,
     pub conflict_calendar_ids: Vec<Uuid>,
     pub paused: bool,
+    /// Why an operator blocked the page; none while it isn't blocked.
+    pub blocked_reason: Option<String>,
     /// Requests waiting for the owner's Kutup.
     pub open_requests: i64,
     #[serde(with = "time::serde::rfc3339")]
@@ -191,16 +193,30 @@ type PageRow = (
     i64,
     OffsetDateTime,
     OffsetDateTime,
+    Option<String>,
 );
 
 const PAGE_COLUMNS: &str = "p.id, p.calendar_id, p.content, p.owner_secret, p.rules,
     p.conflict_calendar_ids, p.paused,
     (SELECT count(*) FROM calendar_booking_requests r WHERE r.page_id = p.id),
-    p.created_at, p.updated_at";
+    p.created_at, p.updated_at,
+    (SELECT b.reason FROM calendar_link_blocks b
+      WHERE b.kind = 'bookingPage' AND b.link_id = p.id)";
 
 fn page_view(row: PageRow) -> BookingPageView {
-    let (id, calendar_id, content, owner_secret, rules, conflicts, paused, open, created, updated) =
-        row;
+    let (
+        id,
+        calendar_id,
+        content,
+        owner_secret,
+        rules,
+        conflicts,
+        paused,
+        open,
+        created,
+        updated,
+        blocked_reason,
+    ) = row;
     BookingPageView {
         id,
         calendar_id,
@@ -209,6 +225,7 @@ fn page_view(row: PageRow) -> BookingPageView {
         rules,
         conflict_calendar_ids: conflicts,
         paused,
+        blocked_reason,
         open_requests: open,
         created_at: created,
         updated_at: updated,
@@ -562,7 +579,13 @@ async fn public_page(
     if !kutup_crypto::primitives::ct_eq(&hash, &proof_digest(&proof)) {
         return Err(not_found());
     }
-    crate::public_sharing::ensure_calendar_link_up(&state.pool, owner, signed_in).await?;
+    crate::public_sharing::ensure_calendar_link_up(
+        &state.pool,
+        owner,
+        crate::public_sharing::CalendarPublication::BookingPage(id),
+        signed_in,
+    )
+    .await?;
     let rules = serde_json::to_vec(&rules)
         .ok()
         .and_then(|bytes| BookingRulesV1::decode(&bytes).ok())

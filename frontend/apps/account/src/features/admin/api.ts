@@ -4,6 +4,7 @@ import { conflictCode, opaqueRegister } from '@kutup/session/opaque'
 import { accountGrant, type OneUseSecret } from '@kutup/session/reauth'
 import api from '@kutup/session/client'
 import type { LegalDocument } from '../auth/legal'
+import type { PublicLinkName } from './linkToken'
 import type {
   AdminActivityResponse,
   AdminFederationPolicy,
@@ -447,10 +448,12 @@ export function useDismissReport() {
 /** Why an operator blocks a link (docs/plans/server-personal-data.md, A11). */
 export type BlockReason = 'legalOrder' | 'abuse' | 'other'
 
+export type PublicLinkType = 'collection' | 'file' | 'calendar' | 'bookingPage'
+
 /** A public link as an administrator sees it; the server can't read what it shows. */
 export interface AdminPublicLink {
   shareId: string
-  shareType: 'collection' | 'file'
+  shareType: PublicLinkType
   createdAt: string
   expiresAt: string | null
   removedAt: string | null
@@ -458,7 +461,7 @@ export interface AdminPublicLink {
   /** This link's own block. */
   blockedReason: BlockReason | null
   blockedReference: string | null
-  /** Its own block, or another link's to the same file or folder. */
+  /** Its own block, or another link's to the same file, folder or calendar. */
   targetBlockedReason: BlockReason | null
   ownerAccountId: string
   ownerUsername: string
@@ -474,15 +477,15 @@ export function useBlockedLinks() {
   })
 }
 
-/** The link with this token (`linkToken`); null for none. Never the address: it holds the link's key. */
-export function useFoundLink(token: string | null) {
+/** The link `linkToken` read off an address; null for none. Never the address: it holds the link's key. */
+export function useFoundLink(name: PublicLinkName | null) {
   return useQuery({
-    queryKey: [...adminKey, 'public-link', token],
-    enabled: token !== null,
+    queryKey: [...adminKey, 'public-link', name],
+    enabled: name !== null,
     retry: false,
     queryFn: async () => {
       try {
-        return (await api.post<AdminPublicLink>('/admin/public-links/lookup', { token })).data
+        return (await api.post<AdminPublicLink>('/admin/public-links/lookup', name)).data
       } catch (error) {
         if (isAxiosError(error) && error.response?.status === 404) return null
         throw error
@@ -491,16 +494,23 @@ export function useFoundLink(token: string | null) {
   })
 }
 
+export type LinkToBlock = Pick<AdminPublicLink, 'shareId' | 'shareType'>
+
+function blockPath({ shareId, shareType }: LinkToBlock): string {
+  const of = shareType === 'calendar' ? 'calendar-links' : shareType === 'bookingPage' ? 'booking-pages' : 'public-links'
+  return `/admin/${of}/${encodeURIComponent(shareId)}/block`
+}
+
 /** Blocks a public link: 451 for a legal order, 410 otherwise; its open reports close. */
 export function useBlockLink() {
-  return useAdminMutation(async ({ shareId, reason, reference }: { shareId: string; reason: BlockReason; reference: string }) => {
-    await api.post(`/admin/public-links/${encodeURIComponent(shareId)}/block`, { reason, reference: reference.trim() || undefined })
+  return useAdminMutation(async ({ link, reason, reference }: { link: LinkToBlock; reason: BlockReason; reference: string }) => {
+    await api.post(blockPath(link), { reason, reference: reference.trim() || undefined })
   })
 }
 
 export function useUnblockLink() {
-  return useAdminMutation(async (shareId: string) => {
-    await api.delete(`/admin/public-links/${encodeURIComponent(shareId)}/block`)
+  return useAdminMutation(async (link: LinkToBlock) => {
+    await api.delete(blockPath(link))
   })
 }
 

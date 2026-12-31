@@ -28,6 +28,8 @@ export interface BookingPageRow {
   rules: BookingRules
   conflictCalendarIds: string[]
   paused: boolean
+  /** Why an administrator blocked the page; absent or null while it isn't. */
+  blockedReason?: string | null
   openRequests: number
   createdAt: string
   updatedAt: string

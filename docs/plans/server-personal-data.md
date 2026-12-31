@@ -372,9 +372,12 @@ keeps them; reports on them are operator tooling.
 - A link nobody reported is found by its address on the Reports page's "Block
   a link" tab, which also lists the blocked ones (2026-12-31). Before, only a
   reported link could be blocked, and a blocked file still opened through its
-  folder's or an album's link; both fixed. Calendar links and booking pages
-  can still only be closed with their owner's switch or the site's
-  (docs/roadmap.md).
+  folder's or an album's link; both fixed.
+- Calendar links and booking pages are blocked the same way, by address
+  (`calendar_link_blocks`). A calendar link's block is on the calendar: all
+  its links, and new ones are refused (`409 targetBlocked`), so deleting the
+  link and making another doesn't go around it. A booking page's is on that
+  page. The owner sees both in Calendar.
 - The public pages (Drive folder, Office file, Photos album) say why a link
   doesn't open, and send the viewer's sign-in when they have one, downloads
   included; the share dialogs say why links are off instead of offering one.

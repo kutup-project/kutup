@@ -58,6 +58,21 @@ export class LinkNotFound extends Error {
   }
 }
 
+/** An administrator of this server blocked it; `legal` under a legal order. */
+export class LinkBlocked extends Error {
+  constructor(readonly legal: boolean) {
+    super('this link was blocked')
+    this.name = 'LinkBlocked'
+  }
+}
+
+/** Throws {@link LinkBlocked} when a public address was refused for that. */
+export async function refuseBlocked(response: Response): Promise<void> {
+  if (response.status !== 451 && response.status !== 410) return
+  const body = (await response.json().catch(() => null)) as { code?: unknown } | null
+  if (body?.code === 'linkBlocked') throw new LinkBlocked(response.status === 451)
+}
+
 /** A full link opened without its key (the fragment lost on the way). */
 export class LinkKeyMissing extends Error {
   constructor() {
@@ -78,6 +93,7 @@ async function getJson<T>(path: string, params?: Record<string, string>, proof?:
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (proof) headers[PROOF_HEADER] = proof
   const response = await fetch(`${base}${path}${query}`, { credentials: 'omit', headers, cache: 'no-store' })
+  await refuseBlocked(response)
   if (response.status === 404 || response.status === 410) throw new LinkNotFound()
   if (!response.ok) throw new Error(`the server answered ${response.status}`)
   return (await response.json()) as T

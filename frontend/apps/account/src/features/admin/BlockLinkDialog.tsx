@@ -5,12 +5,12 @@ import { ConfirmDestructive } from '@kutup/ui/components/confirm-destructive'
 import { Field } from '@kutup/ui/components/field'
 import { Input } from '@kutup/ui/components/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@kutup/ui/components/select'
-import { useBlockLink, type BlockReason } from './api'
+import { useBlockLink, type BlockReason, type LinkToBlock } from './api'
 
 const BLOCK_REASONS: BlockReason[] = ['legalOrder', 'abuse', 'other']
 
 /** Why a link is blocked, and the order's number, before it is. */
-export function BlockLinkDialog({ shareId, ownerUsername, onClose }: { shareId: string; ownerUsername: string; onClose: () => void }) {
+export function BlockLinkDialog({ link, onClose }: { link: LinkToBlock & { ownerUsername: string }; onClose: () => void }) {
   const { t } = useTranslation()
   const block = useBlockLink()
   const [reason, setReason] = useState<BlockReason>('legalOrder')
@@ -22,7 +22,8 @@ export function BlockLinkDialog({ shareId, ownerUsername, onClose }: { shareId: 
       title={t('admin.reports.blockTitle')}
       description={
         <div className="space-y-3">
-          <p>{t('admin.reports.blockDescription', { name: ownerUsername })}</p>
+          <p>{t('admin.reports.blockDescription', { name: link.ownerUsername })}</p>
+          {link.shareType === 'calendar' ? <p>{t('admin.links.wholeCalendar')}</p> : null}
           <Select value={reason} onValueChange={(value) => setReason(value as BlockReason)}>
             <SelectTrigger aria-label={t('admin.reports.blockReason')}>
               <SelectValue placeholder={t('admin.reports.blockReason')} />
@@ -46,7 +47,7 @@ export function BlockLinkDialog({ shareId, ownerUsername, onClose }: { shareId: 
       errorFallback={t('admin.reports.actionFailed')}
       onConfirm={() =>
         block.mutate(
-          { shareId, reason, reference },
+          { link, reason, reference },
           {
             onSuccess: () => {
               toast.success(t('admin.reports.blocked'))

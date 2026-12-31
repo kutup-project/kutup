@@ -93,9 +93,9 @@ function Reports({ status }: { status: 'open' | 'resolved' }) {
               onRemove={() => setPending({ kind: 'remove', report })}
               onDisable={() => setPending({ kind: 'disable', report })}
               onBlock={() => setPending({ kind: 'block', report })}
-              unblocking={unblock.isPending && unblock.variables === report.shareId}
+              unblocking={unblock.isPending && unblock.variables?.shareId === report.shareId}
               onUnblock={() =>
-                unblock.mutate(report.shareId, {
+                unblock.mutate(report, {
                   onSuccess: () => toast.success(t('admin.reports.unblocked')),
                   onError: (error) => toast.error(apiErrorMessage(error, t('admin.reports.actionFailed'))),
                 })
@@ -125,7 +125,7 @@ function Reports({ status }: { status: 'open' | 'resolved' }) {
         />
       ) : null}
       {pending?.kind === 'block' ? (
-        <BlockLinkDialog shareId={pending.report.shareId} ownerUsername={pending.report.ownerUsername} onClose={close} />
+        <BlockLinkDialog link={pending.report} onClose={close} />
       ) : null}
       {pending?.kind === 'disable' ? (
         <ConfirmDestructive

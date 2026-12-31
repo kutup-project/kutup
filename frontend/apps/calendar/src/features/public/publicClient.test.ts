@@ -80,6 +80,8 @@ describe('a full link', () => {
   })
 
   it('says a deleted link is gone', async () => {
+    http.routes.set('/api/v1/calendar/links/blocked', [{ status: 451, body: { code: 'linkBlocked', reason: 'legalOrder' } }])
+    await expect(loadPublicLink('blocked')).rejects.toMatchObject({ name: 'LinkBlocked', legal: true })
     http.routes.set('/api/v1/calendar/links/gone', [{ status: 410, body: {} }])
     await expect(loadPublicLink('gone')).rejects.toBeInstanceOf(LinkNotFound)
   })

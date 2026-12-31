@@ -10,7 +10,7 @@ import { Button } from '@kutup/ui/components/button'
 import { LoadingPanel } from '@kutup/ui/components/states'
 import { formatLongDate, formatTime, formatTitle } from '../format'
 import { covers, placeAll, type Placed } from '../placement'
-import { closePublicCalendar, LinkKeyMissing, LinkNotFound, linkProof, loadBusyBlocks, loadPublicEvents, loadPublicLink, openPublicCalendar, type BusyBlock } from './publicClient'
+import { closePublicCalendar, LinkBlocked, LinkKeyMissing, LinkNotFound, linkProof, loadBusyBlocks, loadPublicEvents, loadPublicLink, openPublicCalendar, type BusyBlock } from './publicClient'
 
 /** The viewer's own zone: a link has no account, so no calendar zone to read. */
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
@@ -95,7 +95,7 @@ export function PublicCalendarPage() {
   const title = link.data?.kind === 'busy' ? t('publicLink.busyTitle') : (calendar.data?.name ?? '')
 
   if (failure) {
-    const key = failure instanceof LinkNotFound ? 'gone' : failure instanceof LinkKeyMissing ? 'incomplete' : 'unreadable'
+    const key = failure instanceof LinkBlocked ? (failure.legal ? 'blockedLegal' : 'blocked') : failure instanceof LinkNotFound ? 'gone' : failure instanceof LinkKeyMissing ? 'incomplete' : 'unreadable'
     return (
       <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-4 p-6">
         <Alert variant="error" title={t(`publicLink.errors.${key}.title`)}>

@@ -367,6 +367,7 @@
       "copied": "Kopyalandı",
       "copyFailed": "Kopyalanamadı: seçip kendiniz kopyalayın.",
       "created": "{{date}} oluşturuldu",
+      "blocked": "Bu sunucunun bir yöneticisi bu takvimin bağlantılarını engelledi: açılmazlar ve yenisini oluşturamazsınız.",
       "show": "Kopyala",
       "showFailed": "Bağlantı açılamadı.",
       "delete": "Bağlantıyı sil",
@@ -484,6 +485,14 @@
       "unreadable": {
         "title": "Bu takvim açılamıyor",
         "body": "Bağlantı yolda değişmiş olabilir. Tamamını yeniden kopyalayın ya da sahibinden yenisini isteyin."
+      },
+      "blocked": {
+        "title": "Bu bağlantı engellendi",
+        "body": "Bu sunucunun bir yöneticisi engelledi."
+      },
+      "blockedLegal": {
+        "title": "Bu bağlantı hukuki nedenlerle kullanılamıyor",
+        "body": "Bu sunucunun bir yöneticisi hukuki bir karar gereği engelledi."
       },
       "events": "Etkinlikler yüklenemedi. Yeniden deneyin."
     }
@@ -808,6 +817,8 @@
     "pause": "Duraklat",
     "resume": "Sürdür",
     "paused": "Duraklatıldı",
+    "blocked": "Engellendi",
+    "blockedHint": "Bu sunucunun bir yöneticisi bu sayfayı engelledi: bağlantısı açılmaz.",
     "delete": "Sil",
     "deleteTitle": "“{{name}}” silinsin mi?",
     "deleteText": "Bağlantısı çalışmaz olur; henüz takviminize eklenmemiş randevular düşer. Oluşturulmuş etkinlikler kalır.",

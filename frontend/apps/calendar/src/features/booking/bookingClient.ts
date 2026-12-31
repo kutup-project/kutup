@@ -8,6 +8,7 @@
 
 import { bookingAccessProof, openBookingPage, sealBookingRequest, type BookingPageText, type BookingSlot } from '@kutup/crypto/calendar'
 import { resolveApiBase } from '@kutup/session/apiBase'
+import { refuseBlocked } from '../public/publicClient'
 
 const PROOF_HEADER = 'X-Kutup-Booking-Proof'
 
@@ -65,6 +66,7 @@ async function call(path: string, proof: string, init?: { method: 'POST'; body: 
     headers,
     body: init ? JSON.stringify(init.body) : undefined,
   })
+  await refuseBlocked(response)
   if (response.status === 404 || response.status === 410) throw new BookingNotFound()
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { code?: unknown } | null

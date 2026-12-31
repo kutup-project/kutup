@@ -10,6 +10,7 @@ import { Input } from '@kutup/ui/components/input'
 import { Label } from '@kutup/ui/components/label'
 import { LoadingPanel } from '@kutup/ui/components/states'
 import { Textarea } from '@kutup/ui/components/textarea'
+import { LinkBlocked } from '../public/publicClient'
 import { BookingNotFound, BookingRefused, loadFreeSlots, openPublicBooking, requestBooking } from './bookingClient'
 
 // A booking page as a visitor opens it, without an account
@@ -66,6 +67,16 @@ export function BookingPublicPage() {
   const longDay = (seconds: number) =>
     new Intl.DateTimeFormat(i18n.language, { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(seconds * 1000))
 
+  if (page.error instanceof LinkBlocked) {
+    const key = page.error.legal ? 'blockedLegal' : 'blocked'
+    return (
+      <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-4 p-6">
+        <Alert variant="error" title={t(`publicLink.errors.${key}.title`)}>
+          {t(`publicLink.errors.${key}.body`)}
+        </Alert>
+      </main>
+    )
+  }
   if (page.error) {
     return (
       <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-4 p-6">
