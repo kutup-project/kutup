@@ -4,12 +4,25 @@ import type { CivilDate } from '@kutup/calendar-core/time'
 // formatted as if in UTC, so the browser's own zone never shifts it: the
 // view's zone has already been applied (`utcToLocal`).
 
+const formatters = new Map<string, Intl.DateTimeFormat>()
+
+/**
+ * A formatter, made once per locale and options: making one costs far more
+ * than using it, and the week grid names 336 slots each time it draws.
+ */
+function formatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale} ${JSON.stringify(options)}`
+  let made = formatters.get(key)
+  if (!made) formatters.set(key, (made = new Intl.DateTimeFormat(locale, options)))
+  return made
+}
+
 function asUtc(local: string): Date {
   return new Date(local.length === 10 ? `${local}T00:00:00Z` : `${local}Z`)
 }
 
 export function formatTime(local: string, locale: string, hour12: boolean | null): string {
-  return new Intl.DateTimeFormat(locale, {
+  return formatter(locale, {
     hour: 'numeric',
     minute: '2-digit',
     timeZone: 'UTC',
@@ -18,29 +31,29 @@ export function formatTime(local: string, locale: string, hour12: boolean | null
 }
 
 export function formatHour(hour: number, locale: string, hour12: boolean | null): string {
-  return new Intl.DateTimeFormat(locale, { hour: 'numeric', timeZone: 'UTC', ...(hour12 === null ? {} : { hour12 }) }).format(
+  return formatter(locale, { hour: 'numeric', timeZone: 'UTC', ...(hour12 === null ? {} : { hour12 }) }).format(
     new Date(Date.UTC(2026, 0, 1, hour)),
   )
 }
 
 export function formatWeekday(date: CivilDate, locale: string, width: 'narrow' | 'short' | 'long' = 'short'): string {
-  return new Intl.DateTimeFormat(locale, { weekday: width, timeZone: 'UTC' }).format(asUtc(date))
+  return formatter(locale, { weekday: width, timeZone: 'UTC' }).format(asUtc(date))
 }
 
 export function formatDayNumber(date: CivilDate, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { day: 'numeric', timeZone: 'UTC' }).format(asUtc(date))
+  return formatter(locale, { day: 'numeric', timeZone: 'UTC' }).format(asUtc(date))
 }
 
 /** The toolbar's title: "October 2026", or a day. */
 export function formatTitle(view: 'day' | 'week' | 'month' | 'agenda', date: CivilDate, locale: string): string {
   if (view === 'day') {
-    return new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(asUtc(date))
+    return formatter(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(asUtc(date))
   }
-  return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(asUtc(date))
+  return formatter(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(asUtc(date))
 }
 
 export function formatLongDate(date: CivilDate, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(asUtc(date))
+  return formatter(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(asUtc(date))
 }
 
 /** The zones to choose from, `current` among them even when the database doesn't name it. */

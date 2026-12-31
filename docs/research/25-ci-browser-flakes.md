@@ -218,7 +218,7 @@ toasts 65, open lists and menus 70. Popovers stay with the dialogs, because a
 dialog can open from one. The spec opens the list at that place and checks the
 order.
 
-## Spec 246 (booking pages): 2026-12-30, cause not proven
+## Spec 246 (booking pages): 2026-12-30, found and fixed 2026-12-31
 
 Failed once on master (run 52773520463, #536): "Booking added to your
 calendar" did not show within a minute of the request. It passed 12 of 12
@@ -232,6 +232,18 @@ test waited exactly one); and a pass that failed waited the same minute.
 Also, a request that could not be deleted after its event was made lost the
 notice. The spec now waits for any word about the booking first, so a next
 failure's line tells a late one from a wrong one.
+
+It failed again on run 52903883968 at the second line: a word about the
+booking had shown, the expected one did not follow. Reproduced locally with
+the browser slowed 6×: the event was made, the invitation sent, and the
+notice shown for its few seconds, all right, while one look at the page took
+5 to 10 seconds. The first line saw the notice as it left; the second came too
+late. The spec now records the notices as they show.
+
+The page was that busy because the week grid drew itself again five times,
+about 300 ms each at normal speed. Each drawing made two date formatters for
+each of its 336 half-hour slots (1.06 s of the 1.35 s spent there), and so did
+every step of a drag. Formatters are now made once and the slots' names kept.
 
 ## Not a browser: the group avatar's live test across the weekly key change, fixed 2026-12-31
 

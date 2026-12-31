@@ -1,6 +1,6 @@
 import { ShieldAlert } from 'lucide-react'
 import { useNewEventDefaults } from './newEventDefaults'
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { addDays, minutesOf, type CivilDate } from '@kutup/calendar-core/time'
 import { cn } from '@kutup/ui/lib/cn'
@@ -92,6 +92,16 @@ export function TimeGrid({
   // Focus follows the keyboard only: never on opening (scroll to now stays).
   const keyMoved = useRef(false)
   const [said, setSaid] = useState('')
+  // Hundreds of names, the same through a drag or a refetch.
+  const daysKey = days.join(' ')
+  const slotLabels = useMemo(
+    () =>
+      daysKey.split(' ').map((day) => {
+        const long = formatLongDate(day, i18n.language)
+        return Array.from({ length: SLOTS }, (_, slot) => t('grid.slot', { day: long, time: formatTime(localAt(day, slot * SNAP_MINUTES), i18n.language, prefs.hour12) }))
+      }),
+    [daysKey, t, i18n.language, prefs.hour12],
+  )
 
   // Proton's scroll to now: the current time in the middle, on opening, on Today and on a change of view.
   useLayoutEffect(() => {
@@ -405,7 +415,7 @@ export function TimeGrid({
                     }}
                     type="button"
                     tabIndex={focusDay === dayIndex && focus.slot === slot ? 0 : -1}
-                    aria-label={t('grid.slot', { day: formatLongDate(day, i18n.language), time: formatTime(localAt(day, slot * SNAP_MINUTES), i18n.language, prefs.hour12) })}
+                    aria-label={slotLabels[dayIndex][slot]}
                     onFocus={() => (focusDay !== dayIndex || focus.slot !== slot ? setFocus({ day: dayIndex, slot, anchor: null }) : undefined)}
                     // A Shift selection ends when focus leaves the grid's slots.
                     onBlur={(e) => {
