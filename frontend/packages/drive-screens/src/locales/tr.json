@@ -252,6 +252,8 @@
     "emptyDescription": "Bu klasörde şu anda dosya yok.",
     "footer": "Kutup · uçtan uca şifreli. Sunucu bu dosyaların içeriğini hiç görmedi.",
     "player": {
+      "view": "Görüntüle",
+      "pictureDescription": "Bu bağlantıdaki anahtarla çözülerek tarayıcınızda gösterilir.",
       "play": "Oynat",
       "description": "Bu bağlantıdaki anahtarla çözülerek tarayıcında oynar.",
       "loading": "Açılıyor…"
